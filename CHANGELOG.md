@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Support Paseo 0.18.x (`>=0.17.4 <0.19.0`); build against SDK 0.18.1.
 - Support État-major 0.2.x for Planning and Discover alongside 0.1.x.
 - Discover view, reached from the Planning screen: decisions (rejected ones marked) and research with review status,
   provenance and citation state always shown; source URLs as plain text. New RPCs `etat-major.discover.get` and

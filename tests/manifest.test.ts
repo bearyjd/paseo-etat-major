@@ -10,7 +10,7 @@ const pkg = read("package.json");
 test("manifest identity and requirements", () => {
   assert.equal(manifest.id, "etat-major");
   assert.equal(manifest.name, "État-major");
-  assert.equal(manifest.requirements.paseo, ">=0.17.4 <0.18.0");
+  assert.equal(manifest.requirements.paseo, ">=0.17.4 <0.19.0");
 });
 
 test("manifest has no entries key (raw TS entry files by convention)", () => {
@@ -28,9 +28,9 @@ test("build step only present with zod in dependencies and a lockfile", () => {
 
 test("SDK packages present in devDependencies are pinned exactly", () => {
   const names = ["@getpaseo/plugin", "@getpaseo/client", "@getpaseo/protocol"];
-  assert.equal(pkg.devDependencies["@getpaseo/plugin"], "0.17.4");
+  assert.equal(pkg.devDependencies["@getpaseo/plugin"], "0.18.1");
   for (const n of names) {
-    if (n in pkg.devDependencies) assert.equal(pkg.devDependencies[n], "0.17.4", n);
+    if (n in pkg.devDependencies) assert.equal(pkg.devDependencies[n], "0.18.1", n);
   }
 });
 
