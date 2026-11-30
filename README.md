@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-Paseo plugin (SDK 0.17.4, Paseo `>=0.17.4 <0.18.0`) that shows read-only État-major views: a sidebar row
+Paseo plugin (SDK 0.18.1, Paseo `>=0.17.4 <0.19.0`) that shows read-only État-major views: a sidebar row
 "État-major" opens the Planning screen, which leads to the Discover view (research and decisions). The server half has
 host-scoped settings and five RPCs (below). Raw TypeScript, no bundling.
 
@@ -163,8 +163,8 @@ Still unproven for 0.1.0:
   cleanup); the venv and a manual `env -i` check were done by hand.
 - The remove-then-install update path with a newer tag.
 - Proven on the tested host only; on another host the `--omit=dev` build may fail to resolve `@getpaseo/plugin` (a
-  devDependency); if so move it to `dependencies`, still pinned to 0.17.4.
-- Behaviour on Paseo versions outside `>=0.17.4 <0.18.0`, and on etat-major versions other than the one tested.
+  devDependency); if so move it to `dependencies`, still pinned to 0.18.1.
+- Behaviour on Paseo versions outside `>=0.17.4 <0.19.0`, and on etat-major versions other than the one tested.
 - CI actions are referenced by tag, not by commit SHA (SHAs could not be verified offline).
 - The version is a constant in `shared/version.ts`, checked against `package.json` by a test (no JSON import).
 
