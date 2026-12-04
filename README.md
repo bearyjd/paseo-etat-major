@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-Paseo plugin (SDK 0.18.1, Paseo `>=0.17.4 <0.19.0`) that shows read-only État-major views: a sidebar row
+Paseo plugin (SDK 0.19.1, Paseo `>=0.17.4 <0.20.0`) that shows read-only État-major views: a sidebar row
 "État-major" opens the Planning screen, which leads to the Discover view (research and decisions). The server half has
 host-scoped settings and five RPCs (below). Raw TypeScript, no bundling.
 
@@ -104,13 +104,15 @@ Install from a release tag, never a branch (replace the tag with the current rel
     paseo plugin install git:bearyjd/paseo-etat-major --ref v0.1.0
     paseo plugin ls
 
+If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
+
 Update: remove first, then install the new tag. Reinstalling over an existing install is not supported.
 
     paseo plugin remove etat-major
     paseo plugin install git:bearyjd/paseo-etat-major --ref v0.1.1
 
-Uninstall: `paseo plugin remove etat-major`. Settings stay in the host until you clear them. If a smoke or test plugin
-is installed, remove it first (`paseo plugin remove etat-major-smoke`). The manifest build step runs
+Uninstall with `paseo plugin remove etat-major`. Save your settings paths before removing a configured installation.
+The manifest build step runs
 `npm ci --omit=dev --ignore-scripts`, so the host needs Node `>=22.6` and no network access beyond npm.
 
 ## Deployment host
@@ -167,24 +169,19 @@ Runner logs carry a code and a redacted line, never a setting value.
     npm run typecheck
     npm test
 
+## Verification
+
+Paseo 0.19.1 with État-major v0.2.0 ran Planning, Discover, and the task-to-decision round trip against the Harbor
+fixture in the bundled Chromium web client. The test covered the client trust prompt, dark theme, a rejected decision,
+and a 390-pixel viewport. Earlier Paseo 0.17.4 smoke checks compared task lanes and Discover titles with CLI output and
+exercised invalid settings and the older-exporter hint.
+
 ## Unproven
-On a temporary Paseo 0.17.4 daemon, the bundled Chromium web client opened Planning from the sidebar and displayed
-the Harbor fixture through État-major v0.2.0. The desktop check matched all task lanes and Discover list titles to the
-CLI. It opened a rejected decision, verified that a source URL was plain text, and checked the 390-pixel viewport for
-horizontal overflow. A pinned 0.1.0 build without Discover showed the upgrade hint. The settings screen also showed
-the expected errors for invalid executable, workspace and recorded input paths.
 
-Still unproven for 0.1.0:
-
-- Install from the public release tag, native phone rendering, and the full acceptance checklist with a real project.
+- Native phone rendering and the full acceptance checklist with a real project.
 - An export run by the plugin's runner on the deployment host (daemon-user permissions, timeout and process-group
-  cleanup); the venv and a manual `env -i` check were done by hand.
+  cleanup).
 - The remove-then-install update path with a newer tag.
-- Proven on the tested host only; on another host the `--omit=dev` build may fail to resolve `@getpaseo/plugin` (a
-  devDependency); if so move it to `dependencies`, still pinned to 0.18.1.
-- Behaviour on Paseo versions outside `>=0.17.4 <0.19.0`, and on etat-major versions other than the one tested.
-- CI actions are referenced by tag, not by commit SHA (SHAs could not be verified offline).
-- The version is a constant in `shared/version.ts`, checked against `package.json` by a test (no JSON import).
 
 ## Layout
 - `index.server.ts`, `index.client.tsx`: thin `contribute()` wiring, both return cleanup functions.
