@@ -56,7 +56,7 @@ test("README states every executable rule and scopes the unproven claims honestl
   assert.match(readme, /every ancestor directory owned by that user or root/);
   assert.match(readme, /not inside the workspace/);
   assert.match(readme, /created as the daemon user/);
-  assert.match(readme, /Proven on the tested host only/);
+  assert.match(readme, /Native phone rendering and the full acceptance checklist with a real project/);
   assert.match(readme, /export run by the plugin's runner on the deployment host/);
   assert.doesNotMatch(readme, /resolves @getpaseo\/plugin \(a devDependency\) at runtime on the host that was tested/);
 });
@@ -79,8 +79,9 @@ test("README says what fills In progress and Review, and what is still never pas
   assert.match(readme, /never fetches/i);
 });
 
-test("CHANGELOG records the prs and releases settings under Unreleased, above 0.1.0", () => {
-  assert.match(changelog, /^## Unreleased\b[\s\S]*`prs`[\s\S]*`releases`[\s\S]*^## 0\.1\.0\b/m);
+test("CHANGELOG records the prs and releases settings in the first release", () => {
+  const release = changelog.split(/^## /m).find((section) => section.startsWith("0.1.0")) ?? "";
+  assert.match(release, /`prs`[\s\S]*`releases`/);
   assert.doesNotMatch(changelog, /no releases setting/i);
 });
 
@@ -93,6 +94,7 @@ test("README documents the Discover view, its command and the old-exporter hint"
   assert.doesNotMatch(readme, /three RPCs|three handlers/);
 });
 
-test("CHANGELOG records the Discover view under Unreleased", () => {
-  assert.match(changelog, /^## Unreleased\b[\s\S]*Discover view[\s\S]*`DISCOVER_UNSUPPORTED`[\s\S]*^## 0\.1\.0\b/m);
+test("CHANGELOG records the Discover view in the first release", () => {
+  const release = changelog.split(/^## /m).find((section) => section.startsWith("0.1.0")) ?? "";
+  assert.match(release, /Discover view[\s\S]*`DISCOVER_UNSUPPORTED`/);
 });
