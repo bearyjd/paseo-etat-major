@@ -1,53 +1,49 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
 import { discoverGet, discoverRefresh } from "../shared/contracts.ts";
 import { DiscoverBoard, type DiscoverSection } from "./DiscoverBoard.tsx";
+import { DeliverySection } from "./TraceSections.tsx";
 import { Button } from "./controls.tsx";
-import { buildDiscoverVm, discoverErrorView, type DiscoverVm } from "./discover-view-model.ts";
+import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
+import { findOne } from "./links.ts";
 import type { Styles } from "./styles.ts";
-import { LOAD_ERROR_VIEW, freshness, settleLoad, type Loaded } from "./view-model.ts";
+import { useExport } from "./use-export.ts";
+import { freshness } from "./view-model.ts";
 
 // Loads the Discover export and keeps the selection; DiscoverBoard draws it.
-export function DiscoverView({ styles, nowMs, onOpenSettings }: { styles: Styles; nowMs: number; onOpenSettings: () => void }) {
+interface DiscoverViewProps {
+  readonly styles: Styles;
+  readonly nowMs: number;
+  readonly onOpenSettings: () => void;
+  // A decision to open once the export has loaded.
+  readonly focusDecision?: string | null;
+  readonly onOpenTask: (taskId: string) => void;
+}
+
+export function DiscoverView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask }: DiscoverViewProps) {
   const getRpc = useRpc(discoverGet);
   const refreshRpc = useRpc(discoverRefresh);
-  const rpcs = useRef({ getRpc, refreshRpc });
-  rpcs.current = { getRpc, refreshRpc };
-  const alive = useRef(true);
-  const [loaded, setLoaded] = useState<Loaded<DiscoverVm>>({ kind: "loading" });
-  const loadedRef = useRef<Loaded<DiscoverVm>>(loaded);
-  const [running, setRunning] = useState(false);
+  const pending = useRef(focusDecision);
   const [section, setSection] = useState<DiscoverSection>("decisions");
   const [selected, setSelected] = useState<string | null>(null);
-
-  const run = useCallback(async (force: boolean) => {
-    setRunning(true);
-    let next: Loaded<DiscoverVm>;
-    try {
-      const r = await (force ? rpcs.current.refreshRpc({}) : rpcs.current.getRpc({}));
-      next = r.ok
-        ? { kind: "vm", vm: buildDiscoverVm({ data: r.data, exportedAt: r.exportedAt, version: r.version }) }
-        : { kind: "error", view: discoverErrorView(r.code), code: r.code };
-    } catch {
-      next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
-    }
-    if (!alive.current) return;
-    const settled = settleLoad(loadedRef.current, next, force);
-    // Row keys are positional, so a new export drops the selection.
-    if (settled.kind !== "vm" || loadedRef.current.kind !== "vm" || settled.vm !== loadedRef.current.vm) setSelected(null);
-    loadedRef.current = settled;
-    setLoaded(settled);
-    setRunning(false);
-  }, []);
-
-  useEffect(() => {
-    alive.current = true;
-    void run(false);
-    return () => {
-      alive.current = false;
-    };
-  }, [run]);
+  const [focusNote, setFocusNote] = useState<string | null>(null);
+  const { loaded, running, run } = useExport({
+    get: () => getRpc({}),
+    refresh: () => refreshRpc({}),
+    build: buildDiscoverVm,
+    errorFor: discoverErrorView,
+    onSettled: (next, prev) => {
+      // Row keys are positional, so a new export drops the selection.
+      if (next.kind !== "vm" || prev.kind !== "vm" || next.vm !== prev.vm) setSelected(null);
+      const wanted = pending.current;
+      if (next.kind !== "vm" || wanted === null) return;
+      pending.current = null;
+      const hit = findOne(next.vm.decisions, (d) => d.linkId, wanted);
+      if (hit.kind === "one") setSelected(hit.row.key);
+      else setFocusNote(hit.kind === "none" ? `Decision ${wanted} is not in this export.` : `More than one decision has the id ${wanted}.`);
+    },
+  });
 
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
@@ -87,13 +83,16 @@ export function DiscoverView({ styles, nowMs, onOpenSettings }: { styles: Styles
               <Text style={styles.text.body}>{fresh!.stale.hint}</Text>
             </View>
           ) : null}
+          {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
           <DiscoverBoard
             styles={styles}
             vm={loaded.vm}
             section={section}
             selected={selected}
-            onSection={(next) => { setSection(next); setSelected(null); }}
-            onSelect={setSelected}
+            onSection={(next) => { setSection(next); setSelected(null); setFocusNote(null); }}
+            onSelect={(key) => { setSelected(key); setFocusNote(null); }}
+            onOpenDecision={(key) => { setSection("decisions"); setSelected(key); }}
+            delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask} />}
           />
         </>
       )}

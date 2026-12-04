@@ -1,0 +1,53 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ErrorCode } from "../shared/errors.ts";
+import { LOAD_ERROR_VIEW, settleLoad, type ErrorView, type Loaded } from "./view-model.ts";
+
+type Reply<D> = { ok: true; data: D; exportedAt: string; version: string } | { ok: false; code: ErrorCode };
+
+export interface ExportSource<D, T> {
+  readonly get: () => Promise<Reply<D>>;
+  readonly refresh: () => Promise<Reply<D>>;
+  readonly build: (input: { data: D; exportedAt: string; version: string }) => T;
+  readonly errorFor: (code: ErrorCode) => ErrorView;
+  // Called with the new state before it is drawn.
+  readonly onSettled?: (next: Loaded<T>, prev: Loaded<T>) => void;
+}
+
+// Loads one export when mounted; run(true) is the only forced refresh.
+export function useExport<D, T>(source: ExportSource<D, T>) {
+  const latest = useRef(source);
+  latest.current = source;
+  const alive = useRef(true);
+  const [loaded, setLoaded] = useState<Loaded<T>>({ kind: "loading" });
+  const loadedRef = useRef<Loaded<T>>(loaded);
+  const [running, setRunning] = useState(false);
+
+  const run = useCallback(async (force: boolean) => {
+    setRunning(true);
+    let next: Loaded<T>;
+    try {
+      const r = await (force ? latest.current.refresh() : latest.current.get());
+      next = r.ok
+        ? { kind: "vm", vm: latest.current.build({ data: r.data, exportedAt: r.exportedAt, version: r.version }) }
+        : { kind: "error", view: latest.current.errorFor(r.code), code: r.code };
+    } catch {
+      next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
+    }
+    if (!alive.current) return;
+    const settled = settleLoad(loadedRef.current, next, force);
+    latest.current.onSettled?.(settled, loadedRef.current);
+    loadedRef.current = settled;
+    setLoaded(settled);
+    setRunning(false);
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    void run(false);
+    return () => {
+      alive.current = false;
+    };
+  }, [run]);
+
+  return { loaded, running, run };
+}

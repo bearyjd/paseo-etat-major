@@ -1,0 +1,197 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import * as contracts from "../shared/contracts.ts";
+import { DiscoverPayload } from "../shared/discover-schema.ts";
+import { PlanningPayload } from "../shared/planning-schema.ts";
+import * as discoverModel from "../client/discover-view-model.ts";
+import * as links from "../client/links.ts";
+import * as styles from "../client/styles.ts";
+import * as summaryStore from "../client/summary-store.ts";
+import * as traceModel from "../client/trace-view-model.ts";
+import * as viewModel from "../client/view-model.ts";
+import { sentinelTheme } from "./sentinel-theme.ts";
+import { hookRuntime, load, press, texts, type Node, type Props } from "./ui-harness.ts";
+
+const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
+const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISOString(), version: "0.1.0" });
+const planningReply = () => envelope(PlanningPayload.parse(read("harbor-prs.json")));
+const discoverReply = () => envelope(DiscoverPayload.parse(read("harbor-discover.json")));
+const reply = (name: string): unknown => (name.startsWith("etat-major.planning") ? planningReply() : discoverReply());
+const themed = styles.makeStyles(sentinelTheme, { compact: true });
+
+const controls = load("controls.tsx");
+const boards = load("TraceBoards.tsx", { "./controls.tsx": controls });
+const planning = viewModel.buildPlanningVm(planningReply() as never);
+const discover = discoverModel.buildDiscoverVm(discoverReply() as never);
+const taskRow = traceModel.allTasks(planning).find((t) => t.task.id === "harbor/0003")!.task;
+
+// A hooks runtime plus a useRpc that records the contract name of every call.
+function host(answer: (name: string) => unknown) {
+  const rt = hookRuntime();
+  const calls: string[] = [];
+  const modules = {
+    react: rt.react,
+    "@getpaseo/plugin/client": { useRpc: (c: { name: string }) => async () => (calls.push(c.name), answer(c.name)) },
+    "../shared/contracts.ts": contracts,
+    "./view-model.ts": viewModel,
+    "./discover-view-model.ts": discoverModel,
+    "./trace-view-model.ts": traceModel,
+    "./links.ts": links,
+    "./controls.tsx": controls,
+    "./use-export.ts": load("use-export.ts", { react: rt.react, "./view-model.ts": viewModel }),
+  };
+  return { rt, calls, modules };
+}
+
+function section(name: "TaskTraceSection" | "DeliverySection", props: Props, answer = reply) {
+  const h = host(answer);
+  const component = load("TraceSections.tsx", { ...h.modules, "./TraceBoards.tsx": boards })[name];
+  const all = { styles: themed, nowMs: Date.now(), ...props };
+  return { ...h, render: () => h.rt.render(component, all), settle: () => h.rt.settle(component, all) };
+}
+
+test("the task trace loads Discover once and follows the citation to its finding", async () => {
+  const opened: string[] = [];
+  const s = section("TaskTraceSection", { planning, task: taskRow, onOpenDecision: (id: string) => opened.push(id) });
+  const first = texts(s.render());
+  assert.ok(first.includes("Loading the Discover export."));
+  assert.ok(first.includes("Flag silent sensors"), "the feature comes from Planning and shows at once");
+  const tree = await s.settle();
+  assert.deepEqual(s.calls, ["etat-major.discover.get"]);
+  const all = texts(tree);
+  for (const line of ["research:0001#f1", "Teams look first for sensors that stopped reporting.", "https://example.org/harbor/notes/1", "Status: Approved"]) {
+    assert.ok(all.includes(line), line);
+  }
+  assert.ok(all.some((t) => t.startsWith("Discover exported ")));
+  assert.ok(all.some((t) => t.startsWith("Not taken: Show raw timestamps only.")));
+  press(tree, "Open decision 0001");
+  assert.deepEqual(opened, ["0001"]);
+});
+
+test("a failed Discover export leaves the links unknown, with the reason and a retry", async () => {
+  const s = section("TaskTraceSection", { planning, task: taskRow, onOpenDecision: () => {} }, () => ({ ok: false, code: "DISCOVER_UNSUPPORTED" }));
+  const tree = await s.settle();
+  const all = texts(tree);
+  assert.ok(all.includes(discoverModel.discoverErrorView("DISCOVER_UNSUPPORTED").sentence));
+  assert.ok(all.some((t) => t.endsWith("The links that need this export are unknown, not absent.")));
+  assert.equal(all.some((t) => t.startsWith("No decision")), false);
+  press(tree, "Try Discover again");
+  await s.settle();
+  assert.deepEqual(s.calls, ["etat-major.discover.get", "etat-major.discover.refresh"]);
+});
+
+test("a stale export is announced", async () => {
+  const s = section("TaskTraceSection", { planning, task: taskRow, onOpenDecision: () => {} }, () => ({ ...discoverReply(), exportedAt: "2020-01-01T00:00:00Z" }));
+  assert.ok(texts(await s.settle()).some((t) => t.startsWith("Possibly stale:")));
+});
+
+test("the delivery section loads Planning and opens a task by its id", async () => {
+  const opened: string[] = [];
+  const s = section("DeliverySection", { decision: discover.decisions[0], onOpenTask: (id: string) => opened.push(id) });
+  const tree = await s.settle();
+  assert.deepEqual(s.calls, ["etat-major.planning.get"]);
+  assert.ok(texts(tree).includes("Human acceptance: unverified"));
+  assert.ok(texts(tree).includes("Human acceptance: recorded"));
+  press(tree, "Open task harbor/0003");
+  assert.deepEqual(opened, ["harbor/0003"]);
+});
+
+function planningScreen() {
+  const h = host(reply);
+  const seen: { discover: Props | null; trace: Props | null } = { discover: null, trace: null };
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((seen.discover = p), { type: "DiscoverViewStub", props: {} }) },
+      "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, theme: sentinelTheme, layout: { compact: true } };
+  const settle = () => h.rt.settle(PlanningScreen, props);
+  return { seen, settle };
+}
+const openTaskRow = (tree: Node[], title: string) => press(tree, title);
+
+test("the screen goes from a task to a decision and back to a task by id", async () => {
+  const s = planningScreen();
+  let tree = await s.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("Human acceptance: unverified"));
+  assert.equal((s.seen.trace!.task as { id: string }).id, "harbor/0003");
+
+  (s.seen.trace!.onOpenDecision as (id: string) => void)("0001");
+  tree = await s.settle();
+  assert.equal(s.seen.discover!.focusDecision, "0001");
+
+  (s.seen.discover!.onOpenTask as (id: string) => void)("harbor/0001");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("Human acceptance: recorded"));
+  assert.ok(texts(tree).includes("harbor/0001 · Done"));
+
+  press(tree, "Back to list");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("Store each reading with its sensor id"), "back lands on the task's own lane");
+
+  press(tree, "Discover");
+  await s.settle();
+  assert.equal(s.seen.discover!.focusDecision, null, "the Discover button opens the list, not an old decision");
+});
+
+test("the screen says when a followed task is not in the planning export", async () => {
+  const s = planningScreen();
+  let tree = await s.settle();
+  press(tree, "Discover");
+  await s.settle();
+  (s.seen.discover!.onOpenTask as (id: string) => void)("harbor/0099");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("Task harbor/0099 is not in this planning export."));
+});
+
+function discoverViewWith(focusDecision: string) {
+  const h = host(reply);
+  const { DiscoverView } = load("DiscoverView.tsx", {
+    ...h.modules,
+    "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": controls, "./trace-view-model.ts": traceModel }),
+    "./TraceSections.tsx": { DeliverySection: () => ({ type: "DeliveryStub", props: {} }) },
+  });
+  const props: Props = { styles: themed, nowMs: Date.now(), onOpenSettings: () => {}, focusDecision, onOpenTask: () => {} };
+  return { settle: () => h.rt.settle(DiscoverView, props) };
+}
+
+test("Discover opens the decision it was asked for, with its delivery section", async () => {
+  const v = discoverViewWith("0002");
+  let tree = await v.settle();
+  assert.ok(texts(tree).includes(discover.decisions[1]!.question));
+  assert.ok(tree.some((n) => n.type === "DeliveryStub"));
+  press(tree, "Back to list");
+  tree = await v.settle();
+  assert.equal(tree.some((n) => n.type === "DeliveryStub"), false, "the request is used once");
+});
+
+test("Discover says when the asked-for decision is not in the export", async () => {
+  const tree = await discoverViewWith("0099").settle();
+  assert.ok(texts(tree).includes("Decision 0099 is not in this export."));
+});
+
+test("research detail links back to a citing decision", async () => {
+  const v = discoverViewWith("0001");
+  let tree = await v.settle();
+  press(tree, "Back to list");
+  tree = await v.settle();
+  press(tree, "Research 3");
+  tree = await v.settle();
+  press(tree, "How do small teams monitor sensor fleets?");
+  tree = await v.settle();
+  assert.ok(texts(tree).includes("Cited by"));
+  press(tree, "Cites f1");
+  tree = await v.settle();
+  assert.ok(tree.some((n) => n.type === "DeliveryStub"));
+});

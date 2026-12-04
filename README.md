@@ -17,6 +17,7 @@ Settings (executable, workspace, project, optional pull requests and releases fi
 (`initialPage=settings` param or the Settings button). The sidebar row shows a task-count summary (with a spoken label) only after the screen has loaded data; it
 never runs an export itself. The SDK's `SidebarRow` has no accessibility-label prop, so the label sits on the row's
 trailing text.
+A task also shows whether human acceptance is recorded, and the [trace](#trace) behind it.
 All payload text goes through `shared/sanitize.ts` in `client/view-model.ts` (pure, unit tested) and is rendered as
 plain `<Text>`: no Markdown, links or images. A test restricts `client/` to react, react-native, zod, the plugin SDK
 and `shared/` files. Colors come only from the host theme (`client/styles.ts`); tests reject color literals and
@@ -37,12 +38,27 @@ Two tabs, Decisions and Research, in the exporter's order; tapping a row shows i
   (`ok`, `unsourced`, `missing`), plus the cited record's review status and provenance.
 - Every research record shows its review status and provenance, in the list and in the detail. A finding without both
   a source URL and a date is marked `unsourced`. Source URLs are selectable plain text, never links.
-- Omitted records, findings, alternatives and citations are counted on screen, and records that failed to load are
-  announced (`etat-major workspace validate` gives the details).
+- Omitted records, findings, alternatives and citations are counted on screen, and issues the workspace reports in
+  research or decisions are announced (`etat-major workspace validate` gives the details). A record with an issue, such
+  as a citation to a missing record, still shows.
 - The Discover export needs an etat-major that has the command. An older one reports the same version number, so the
   plugin recognises its "invalid choice" usage error (exit 2) and shows `DISCOVER_UNSUPPORTED` with an "Update
   etat-major" hint. Any other failure is `EXPORT_FAILED`; one cause is a project with no planning records (features,
   tasks, milestones or components), which the exporter refuses even when it has research and decisions.
+
+## Trace
+The two exports are joined on screen (`client/trace-view-model.ts`); nothing new is run or requested from etat-major.
+- Task to reason: under a task's evidence, "Why this task" shows each feature that lists it, the decisions linked to that
+  feature (status, chosen option, alternatives not taken), and each cited finding with its source URL (plain text) and
+  date. "Open decision" jumps to Discover.
+- Reason to delivery: under a decision, "Delivery" shows each linked feature and its tasks with their lane, the recorded
+  evidence and human acceptance. "Open task" jumps back. A research record lists the decisions that cite it.
+- Acceptance is reported apart from delivery evidence. A merged task without recorded acceptance says so.
+- Joins use only ids in the exporter's own format. A missing, unrecognised or duplicated id is named, never guessed.
+- Each section shows when the other export was made, warns when it is older than 15 minutes, and has its own retry
+  button. If that export fails, the links are shown as unknown, not absent.
+- The Discover export carries at most 20 features per record without counting the rest, so a list of 20 is flagged as
+  possibly incomplete. Omitted or failed records are flagged the same way.
 
 ## Recorded inputs
 Both optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
@@ -79,6 +95,8 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 9. Discover: decisions and research match `etat-major export discover --json` run by hand; rejected decisions stand
    out; status and provenance are visible in lists and details; no source URL opens anything. With an older etat-major:
    the update hint.
+10. Trace: follow one real feature from a task to its decision and finding and back again, on phone and web. Check a
+    rejected alternative, a missing citation and a merged task without acceptance.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
@@ -170,8 +188,8 @@ Still unproven for 0.1.0:
 
 ## Layout
 - `index.server.ts`, `index.client.tsx`: thin `contribute()` wiring, both return cleanup functions.
-- `client/`: the Planning screen, Discover view, settings page, pure `view-model.ts` and `discover-view-model.ts`,
-  shared `controls.tsx`, and the summary store behind the sidebar row.
+- `client/`: the Planning screen, Discover view, settings page, pure `view-model.ts`, `discover-view-model.ts`,
+  `trace-view-model.ts` and `links.ts`, the trace sections, shared `use-export.ts` and `controls.tsx`, and the summary store behind the sidebar row.
 - `shared/`: RPC contracts, the fixed error codes, the zod schema for the `etat-major/planning@1` export
   (`planning-schema.ts`; rejects other markers and `version` other than 1, strips unknown keys; an unrecognised task
   `state` is kept and mapped to `"unknown"` so the screen can show an Unrecognised lane), the one for

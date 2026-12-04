@@ -120,7 +120,7 @@ test("omitted records and load failures are stated, never hidden", () => {
   data.decisions[0]!.omitted_cites = 2;
   const v = vm(data);
   assert.deepEqual(v.notices, [
-    "3 research or decision records failed to load. Run etat-major workspace validate on the host for details.",
+    "3 issues found in research or decision records. Run etat-major workspace validate on the host for details.",
     "1 decision is not included in this export.",
     "2 research records are not included in this export.",
   ]);
