@@ -1,10 +1,14 @@
 import type { DiscoverPayload } from "../shared/discover-schema.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
-import { errorView, freshness, type ErrorView, type PlanningVm } from "./view-model.ts";
+import { findingId, globalId, localId, researchTarget, type ResearchTarget } from "./links.ts";
+import { errorView, freshness, type ErrorView, type PlanningVm, type RecordRef } from "./view-model.ts";
 
 // Pure mapping from the validated Discover payload to view rows. Every payload string goes
 // through sanitizeText here, so the screen only ever renders already-clean plain text.
+
+// The exporter keeps at most this many features for one record and does not count the rest.
+export const FEATURE_CAP = 20;
 
 type Research = DiscoverPayload["research"][number];
 type Decision = DiscoverPayload["decisions"][number];
@@ -14,11 +18,14 @@ export interface CiteRow {
   readonly ref: string;
   readonly detail: string;
   readonly needsCheck: boolean;
+  readonly state: Decision["cites"][number]["state"];
+  readonly target: ResearchTarget | null;
 }
 export interface DecisionRow {
   // Unique per row and never rendered: displayed ids can collide after sanitizing.
   readonly key: string;
   readonly id: string;
+  readonly linkId: string | null;
   readonly question: string;
   readonly statusText: string;
   readonly tone: "rejected" | "pending" | "plain";
@@ -29,12 +36,14 @@ export interface DecisionRow {
   readonly cites: readonly CiteRow[];
   readonly evidenceText: string;
   readonly evidenceNeedsCheck: boolean;
-  readonly features: readonly string[];
+  readonly features: readonly RecordRef[];
+  readonly featuresCapped: boolean;
   readonly omitted: readonly string[];
 }
 export interface FindingRow {
   readonly key: string;
   readonly id: string;
+  readonly linkId: string | null;
   readonly text: string;
   readonly unsourced: boolean;
   // Shown as plain text only; never opened or turned into a link.
@@ -44,6 +53,7 @@ export interface FindingRow {
 export interface ResearchRow {
   readonly key: string;
   readonly id: string;
+  readonly linkId: string | null;
   readonly title: string;
   readonly statusText: string;
   readonly provenanceText: string;
@@ -60,6 +70,8 @@ export interface DiscoverVm {
   readonly exportedAtText: string;
   readonly stale: PlanningVm["stale"];
   readonly notices: readonly string[];
+  // True when the workspace reports issues in research or decisions, or records were left out of the export.
+  readonly incomplete: boolean;
   readonly decisionsLabel: string;
   readonly researchLabel: string;
   readonly decisions: readonly DecisionRow[];
@@ -109,6 +121,8 @@ function citeRow(c: Decision["cites"][number], i: number): CiteRow {
     ref: ref(c.ref),
     detail: `Evidence: ${c.state}. Status: ${label(RESEARCH_STATUS, c.status)}. Provenance: ${label(PROVENANCE, c.provenance)}.`,
     needsCheck: c.state !== "ok" || c.status !== "reviewed",
+    state: c.state,
+    target: researchTarget(c.ref),
   };
 }
 
@@ -130,6 +144,7 @@ function decisionRow(d: Decision, i: number): DecisionRow {
   return {
     key: `${i}:${ref(d.id)}`,
     id: ref(d.id),
+    linkId: globalId(d.id),
     question: title(d.question),
     statusText: `Status: ${DECISION_STATUS[d.status]}`,
     tone: d.status === "rejected" ? "rejected" : d.status === "proposed" ? "pending" : "plain",
@@ -139,7 +154,8 @@ function decisionRow(d: Decision, i: number): DecisionRow {
     alternatives: d.alternatives.map(([option, whyNot]) => ({ option: prose(option), whyNot: prose(whyNot) })),
     cites,
     ...evidence(cites, d.omitted_cites),
-    features: d.features.map(ref),
+    features: d.features.map((f) => ({ id: ref(f), linkId: localId(f) })),
+    featuresCapped: d.features.length >= FEATURE_CAP,
     omitted: [...omitted(d.omitted_alternatives, "alternative"), ...omitted(d.omitted_cites, "citation")],
   };
 }
@@ -150,6 +166,7 @@ function findingRow(f: Research["findings"][number], i: number): FindingRow {
   return {
     key: `${i}:${ref(f.id)}`,
     id: ref(f.id),
+    linkId: findingId(f.id),
     text: prose(f.text),
     // Without both a URL and a date a finding is unsourced, whatever the flag says.
     unsourced: f.unsourced || sourceUrl === null || sourceDate === null,
@@ -166,6 +183,7 @@ function researchRow(r: Research, i: number): ResearchRow {
   return {
     key: `${i}:${ref(r.id)}`,
     id: ref(r.id),
+    linkId: globalId(r.id),
     title: title(r.title),
     statusText: `Status: ${RESEARCH_STATUS[r.status]}`,
     provenanceText: `Provenance: ${PROVENANCE[r.provenance]}`,
@@ -183,7 +201,7 @@ function notices(data: DiscoverPayload): string[] {
   return [
     ...(failed === 0
       ? []
-      : [`${count(failed, "research or decision record")} failed to load. Run etat-major workspace validate on the host for details.`]),
+      : [`${count(failed, "issue")} found in research or decision records. Run etat-major workspace validate on the host for details.`]),
     ...omitted(data.omitted_decisions, "decision", "decisions", " in this export"),
     ...omitted(data.omitted_research, "research record", "research records", " in this export"),
   ];
@@ -203,6 +221,7 @@ export function buildDiscoverVm(input: DiscoverInput, now: () => number = Date.n
     exportedAt: input.exportedAt,
     ...freshness(input.exportedAt, now()),
     notices: notices(data),
+    incomplete: data.issue_count + data.omitted_decisions + data.omitted_research > 0 || data.research.some((r) => r.omitted_findings > 0),
     decisionsLabel: `Decisions ${data.decisions.length}${rejected === 0 ? "" : ` (${rejected} rejected)`}`,
     researchLabel: `Research ${data.research.length}`,
     decisions: data.decisions.map(decisionRow),

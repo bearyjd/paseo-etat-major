@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Button, Pill } from "./controls.tsx";
 import type { DecisionRow, DiscoverVm, ResearchRow } from "./discover-view-model.ts";
 import type { Styles } from "./styles.ts";
+import { citingDecisions } from "./trace-view-model.ts";
 
 // Stateless: section and selection come from the caller. Every payload string arrives already
 // sanitized from discover-view-model.ts and is rendered as plain Text; source URLs included.
@@ -34,7 +36,7 @@ function Notes({ styles, features, omitted }: { styles: Styles; features: readon
   );
 }
 
-function DecisionDetail({ styles, row }: { styles: Styles; row: DecisionRow }) {
+function DecisionDetail({ styles, row, delivery }: { styles: Styles; row: DecisionRow; delivery: ReactNode }) {
   return (
     <View style={styles.stack}>
       <View style={row.tone === "rejected" ? styles.rowDanger : row.tone === "pending" ? styles.rowWarning : styles.taskRow}>
@@ -69,12 +71,30 @@ function DecisionDetail({ styles, row }: { styles: Styles; row: DecisionRow }) {
           <Text style={c.needsCheck ? styles.text.warning : styles.text.body}>{c.detail}</Text>
         </View>
       ))}
-      <Notes styles={styles} features={row.features} omitted={row.omitted} />
+      <Notes styles={styles} features={row.features.map((f) => f.id)} omitted={row.omitted} />
+      {delivery}
     </View>
   );
 }
 
-function ResearchDetail({ styles, row }: { styles: Styles; row: ResearchRow }) {
+function CitedBy({ styles, vm, row, onOpen }: { styles: Styles; vm: DiscoverVm; row: ResearchRow; onOpen: (key: string) => void }) {
+  const citing = citingDecisions(vm, row);
+  return (
+    <View style={styles.tight}>
+      <Text style={styles.text.heading}>Cited by</Text>
+      {citing.length === 0 ? <Text style={styles.text.muted}>No decision in this export cites this record.</Text> : null}
+      {citing.map((c) => (
+        <Pressable key={c.row.key} accessibilityRole="button" accessibilityLabel={`Open decision. ${c.row.statusText}. ${c.row.question}. ${c.citedText}`} onPress={() => onOpen(c.row.key)} style={c.row.tone === "rejected" ? styles.rowDanger : c.row.tone === "pending" ? styles.rowWarning : styles.taskRow}>
+          <DecisionStatus styles={styles} row={c.row} />
+          <Text style={styles.text.body}>{c.row.question}</Text>
+          <Text style={styles.text.muted}>{c.citedText}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function ResearchDetail({ styles, row, citedBy }: { styles: Styles; row: ResearchRow; citedBy: ReactNode }) {
   return (
     <View style={styles.stack}>
       <View style={row.needsCheck ? styles.cardWarning : styles.card}>
@@ -92,6 +112,7 @@ function ResearchDetail({ styles, row }: { styles: Styles; row: ResearchRow }) {
         </View>
       ))}
       <Notes styles={styles} features={row.features} omitted={row.omitted} />
+      {citedBy}
     </View>
   );
 }
@@ -133,16 +154,23 @@ export interface DiscoverBoardProps {
   readonly selected: string | null;
   readonly onSection: (section: DiscoverSection) => void;
   readonly onSelect: (key: string | null) => void;
+  readonly onOpenDecision: (key: string) => void;
+  // Drawn under an open decision: where its features stand in delivery.
+  readonly delivery?: (row: DecisionRow) => ReactNode;
 }
 
-export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect }: DiscoverBoardProps) {
+export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery }: DiscoverBoardProps) {
   const decision = section === "decisions" ? vm.decisions.find((d) => d.key === selected) : undefined;
   const research = section === "research" ? vm.research.find((r) => r.key === selected) : undefined;
   if (decision || research) {
     return (
       <View style={styles.stack}>
         <Button styles={styles} label="Back to list" onPress={() => onSelect(null)} />
-        {decision ? <DecisionDetail styles={styles} row={decision} /> : <ResearchDetail styles={styles} row={research!} />}
+        {decision ? (
+          <DecisionDetail styles={styles} row={decision} delivery={delivery?.(decision)} />
+        ) : (
+          <ResearchDetail styles={styles} row={research!} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
+        )}
       </View>
     );
   }

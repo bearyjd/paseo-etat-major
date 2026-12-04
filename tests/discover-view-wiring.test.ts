@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import * as contracts from "../shared/contracts.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
+import * as links from "../client/links.ts";
+import * as traceModel from "../client/trace-view-model.ts";
 import * as viewModel from "../client/view-model.ts";
 import * as styles from "../client/styles.ts";
 import * as summaryStore from "../client/summary-store.ts";
@@ -27,6 +29,9 @@ function host(reply: (name: string) => unknown) {
     "../shared/contracts.ts": contracts,
     "./view-model.ts": viewModel,
     "./controls.tsx": load("controls.tsx"),
+    "./links.ts": links,
+    "./trace-view-model.ts": traceModel,
+    "./use-export.ts": load("use-export.ts", { react: rt.react, "./view-model.ts": viewModel }),
   };
   return { rt, calls, modules };
 }
@@ -36,7 +41,8 @@ function discoverView(reply: (name: string) => unknown) {
   const { DiscoverView } = load("DiscoverView.tsx", {
     ...h.modules,
     "./discover-view-model.ts": discoverModel,
-    "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": h.modules["./controls.tsx"] }),
+    "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": h.modules["./controls.tsx"], "./trace-view-model.ts": traceModel }),
+    "./TraceSections.tsx": { DeliverySection: () => null },
   });
   const opened: string[] = [];
   const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => opened.push("settings") };
@@ -68,7 +74,7 @@ test("DiscoverView shows failed and omitted records as an alert", async () => {
   data.omitted_research = 3;
   const v = discoverView(() => ok(data));
   assert.deepEqual(alerts(await v.settle()), [[
-    "2 research or decision records failed to load. Run etat-major workspace validate on the host for details.",
+    "2 issues found in research or decision records. Run etat-major workspace validate on the host for details.",
     "1 decision is not included in this export.",
     "3 research records are not included in this export.",
   ]]);
@@ -106,6 +112,7 @@ test("the Planning screen switches to the Discover view and back, and from there
       ...h.modules,
       "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((discoverProps = p), { type: "DiscoverViewStub", props: {} }) },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
       "./styles.ts": styles,
       "./summary-store.ts": summaryStore,

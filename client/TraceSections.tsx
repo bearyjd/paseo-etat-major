@@ -1,0 +1,77 @@
+import { Text, View } from "react-native";
+import { useRpc } from "@getpaseo/plugin/client";
+import { discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { DeliveryBoard, TaskTraceBoard } from "./TraceBoards.tsx";
+import { Button } from "./controls.tsx";
+import { buildDiscoverVm, discoverErrorView, type DecisionRow } from "./discover-view-model.ts";
+import type { Styles } from "./styles.ts";
+import { decisionDelivery, taskTrace } from "./trace-view-model.ts";
+import { useExport } from "./use-export.ts";
+import { buildPlanningVm, errorView, freshness, type ErrorView, type Loaded, type PlanningVm, type TaskRow } from "./view-model.ts";
+
+// Each section loads the other view's export, shows how old it is, and draws the join.
+
+interface StatusProps {
+  readonly styles: Styles;
+  readonly name: "Planning" | "Discover";
+  readonly loaded: Loaded<{ readonly exportedAt: string; readonly version: string }>;
+  readonly running: boolean;
+  readonly nowMs: number;
+  readonly onRetry: () => void;
+}
+
+function ErrorCard({ styles, view, extra }: { styles: Styles; view: ErrorView; extra: string }) {
+  return (
+    <View accessibilityRole="alert" style={styles.cardDanger}>
+      <Text style={styles.text.dangerStrong}>{view.sentence}</Text>
+      <Text style={styles.text.body}>{`${view.hint} ${extra}`}</Text>
+    </View>
+  );
+}
+
+function ExportStatus({ styles, name, loaded, running, nowMs, onRetry }: StatusProps) {
+  if (loaded.kind === "loading") return <Text style={styles.text.muted}>{`Loading the ${name} export.`}</Text>;
+  const fresh = loaded.kind === "vm" ? freshness(loaded.vm.exportedAt, nowMs) : null;
+  return (
+    <View style={styles.tight}>
+      {loaded.kind === "error" ? (
+        <ErrorCard styles={styles} view={loaded.view} extra="The links that need this export are unknown, not absent." />
+      ) : (
+        <Text style={styles.text.muted}>{`${name} exported ${fresh!.exportedAtText} · ${loaded.vm.version}`}</Text>
+      )}
+      {loaded.kind === "vm" && loaded.refreshError ? (
+        <ErrorCard styles={styles} view={loaded.refreshError} extra="The links below are from the last export that loaded." />
+      ) : null}
+      {fresh?.stale ? <Text style={styles.text.warningStrong}>{fresh.stale.sentence}</Text> : null}
+      <View style={styles.row}>
+        <Button styles={styles} label={running ? `Trying ${name} again` : `Try ${name} again`} disabled={running} onPress={onRetry} />
+      </View>
+    </View>
+  );
+}
+
+export function TaskTraceSection({ styles, nowMs, planning, task, onOpenDecision }: { styles: Styles; nowMs: number; planning: PlanningVm; task: TaskRow; onOpenDecision: (decisionId: string) => void }) {
+  const get = useRpc(discoverGet);
+  const refresh = useRpc(discoverRefresh);
+  const { loaded, running, run } = useExport({ get: () => get({}), refresh: () => refresh({}), build: buildDiscoverVm, errorFor: discoverErrorView });
+  return (
+    <View style={styles.stack}>
+      <Text style={styles.text.heading}>Why this task</Text>
+      <ExportStatus styles={styles} name="Discover" loaded={loaded} running={running} nowMs={nowMs} onRetry={() => void run(true)} />
+      <TaskTraceBoard styles={styles} trace={taskTrace(planning, task, loaded.kind === "vm" ? loaded.vm : null)} onOpenDecision={onOpenDecision} />
+    </View>
+  );
+}
+
+export function DeliverySection({ styles, nowMs, decision, onOpenTask }: { styles: Styles; nowMs: number; decision: DecisionRow; onOpenTask: (taskId: string) => void }) {
+  const get = useRpc(planningGet);
+  const refresh = useRpc(planningRefresh);
+  const { loaded, running, run } = useExport({ get: () => get({}), refresh: () => refresh({}), build: buildPlanningVm, errorFor: errorView });
+  return (
+    <View style={styles.stack}>
+      <Text style={styles.text.heading}>Delivery</Text>
+      <ExportStatus styles={styles} name="Planning" loaded={loaded} running={running} nowMs={nowMs} onRetry={() => void run(true)} />
+      {loaded.kind === "vm" ? <DeliveryBoard styles={styles} delivery={decisionDelivery(decision, loaded.vm)} onOpenTask={onOpenTask} /> : null}
+    </View>
+  );
+}

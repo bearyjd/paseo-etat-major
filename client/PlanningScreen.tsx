@@ -6,9 +6,12 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { planningGet, planningRefresh } from "../shared/contracts.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
+import { TaskTraceSection } from "./TraceSections.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
+import { findOne } from "./links.ts";
+import { acceptance, allTasks } from "./trace-view-model.ts";
 import {
   LOAD_ERROR_VIEW,
   buildPlanningVm,
@@ -36,18 +39,27 @@ function Section({ styles, title, children }: { styles: Styles; title: string; c
   );
 }
 
-function TaskDetail({ styles, task, lane, onBack }: { styles: Styles; task: TaskRow; lane: string; onBack: () => void }) {
+// An open task, named by its row key (tapped here) or by its id (followed from Discover).
+type OpenTask = { readonly by: "key" | "link"; readonly value: string } | null;
+
+function TaskDetail({ styles, task, lane, onBack, trace }: { styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode }) {
+  const accepted = acceptance(task);
   return (
     <View style={styles.stack}>
       <Button styles={styles} label="Back to list" onPress={onBack} />
       <Text style={styles.text.detailTitle}>{task.title}</Text>
       <Text style={styles.text.muted}>{`${task.id} · ${lane}`}</Text>
+      <View style={accepted.warning === null ? styles.card : styles.cardWarning}>
+        <Text style={styles.text.strong}>{accepted.text}</Text>
+        {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
+      </View>
       {task.evidence.map((e) => (
         <View key={e.key} style={styles.card}>
           <Text style={styles.text.strong}>{e.label}</Text>
           {e.unverified ? <Pill styles={styles} text="unverified" /> : e.refs.map((r, i) => <Text key={`${r}:${i}`} style={styles.text.body}>{r}</Text>)}
         </View>
       ))}
+      {trace}
     </View>
   );
 }
@@ -66,22 +78,34 @@ function Lane({ styles, lane, onOpen }: { styles: Styles; lane: LaneVm; onOpen: 
   );
 }
 
-function Board({ styles, vm }: { styles: Styles; vm: PlanningVm }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const [taskId, setTaskId] = useState<string | null>(null);
+interface BoardProps {
+  readonly styles: Styles;
+  readonly vm: PlanningVm;
+  readonly picked: string | null;
+  readonly open: OpenTask;
+  readonly onPick: (lane: string) => void;
+  readonly onOpen: (open: OpenTask) => void;
+  readonly trace: (task: TaskRow) => ReactNode;
+}
+
+function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) {
+  const found = open === null ? null : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
+  if (found?.kind === "one") {
+    const { task, lane } = found.row;
+    return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }} trace={trace(task)} />;
+  }
   const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
-  const task = taskId === null ? undefined : lane.tasks.find((t) => t.key === taskId);
-  if (task) return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => setTaskId(null)} />;
   return (
     <View style={styles.loose}>
+      {open?.by === "link" ? <Text style={styles.text.warning}>{found?.kind === "many" ? `More than one task has the id ${open.value}.` : `Task ${open.value} is not in this planning export.`}</Text> : null}
       <View accessibilityRole="tablist" style={styles.row}>
         {vm.lanes.map((l) => (
-          <Pressable key={l.state} accessibilityRole="tab" accessibilityState={{ selected: l.state === lane.state }} onPress={() => { setPicked(l.state); setTaskId(null); }} style={l.state === lane.state ? styles.tabSelected : styles.tab}>
+          <Pressable key={l.state} accessibilityRole="tab" accessibilityState={{ selected: l.state === lane.state }} onPress={() => { onPick(l.state); onOpen(null); }} style={l.state === lane.state ? styles.tabSelected : styles.tab}>
             <Text style={l.state === lane.state ? styles.text.tabSelected : styles.text.tab}>{`${l.label} ${l.count}`}</Text>
           </Pressable>
         ))}
       </View>
-      <Lane styles={styles} lane={lane} onOpen={setTaskId} />
+      <Lane styles={styles} lane={lane} onOpen={(key) => onOpen({ by: "key", value: key })} />
       <Section styles={styles} title="Features">
         {vm.features.length === 0 ? <Text style={styles.text.muted}>No features.</Text> : vm.features.map((f) => (
           <View key={f.id} style={styles.card}>
@@ -121,6 +145,9 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState<OpenTask>(null);
+  const [focusDecision, setFocusDecision] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Freshness is derived at render time from the raw export time, so a screen left open
@@ -168,14 +195,20 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
           {vm && page !== "discover" ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
           <View style={styles.row}>
             {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : "Try again"} disabled={running || page === "settings"} onPress={() => void run(true)} />}
-            <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => setPage(page === "planning" ? "discover" : "planning")} />
+            <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
           </View>
         </View>
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
         ) : page === "discover" ? (
-          <DiscoverView styles={styles} nowMs={nowMs} onOpenSettings={() => setPage("settings")} />
+          <DiscoverView
+            styles={styles}
+            nowMs={nowMs}
+            onOpenSettings={() => setPage("settings")}
+            focusDecision={focusDecision}
+            onOpenTask={(taskId) => { setOpen({ by: "link", value: taskId }); setPage("planning"); }}
+          />
         ) : loaded.kind === "loading" ? (
           <Text style={styles.text.muted}>Loading the planning export.</Text>
         ) : loaded.kind === "error" ? (
@@ -199,7 +232,24 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
                 <Text style={styles.text.body}>{fresh!.stale.hint}</Text>
               </View>
             ) : null}
-            <Board styles={styles} vm={loaded.vm} />
+            <Board
+              styles={styles}
+              vm={loaded.vm}
+              picked={picked}
+              open={open}
+              onPick={setPicked}
+              onOpen={setOpen}
+              trace={(task) => (
+                <TaskTraceSection
+                  key={task.key}
+                  styles={styles}
+                  nowMs={nowMs}
+                  planning={loaded.vm}
+                  task={task}
+                  onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
+                />
+              )}
+            />
           </>
         )}
       </View>

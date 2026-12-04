@@ -1,4 +1,5 @@
 import type { ErrorCode } from "../shared/errors.ts";
+import { localId } from "./links.ts";
 import { TASK_STATES, UNKNOWN_STATE, type PlanningPayload, type TaskState } from "../shared/planning-schema.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 
@@ -34,6 +35,8 @@ export interface TaskRow {
   // Unique per task and never rendered: displayed ids can collide after sanitizing.
   readonly key: string;
   readonly id: string;
+  // Never rendered unchecked: the validated id used to join exports, or null.
+  readonly linkId: string | null;
   readonly title: string;
   readonly evidence: readonly EvidenceRow[];
   readonly unverifiedCount: number;
@@ -52,8 +55,14 @@ export interface IssueRow {
   readonly field: string | null;
   readonly blocking: boolean;
 }
+export interface RecordRef {
+  readonly id: string;
+  readonly linkId: string | null;
+}
 export interface FeatureRow {
   readonly id: string;
+  readonly linkId: string | null;
+  readonly tasks: readonly RecordRef[];
   readonly title: string;
   readonly status: string;
   readonly state: string;
@@ -120,7 +129,7 @@ function lanes(tasks: PlanningPayload["tasks"]): LaneVm[] {
         .filter(({ t }) => t.state === state)
         .map(({ t, key }): TaskRow => {
           const evidence = evidenceRows(t.evidence);
-          return { key, id: ref(t.id), title: title(t.title), evidence, unverifiedCount: evidence.filter((e) => e.unverified).length };
+          return { key, id: ref(t.id), linkId: localId(t.id), title: title(t.title), evidence, unverifiedCount: evidence.filter((e) => e.unverified).length };
         });
       const noun = state === UNKNOWN_STATE ? "unrecognised" : LANE_LABELS[state].toLowerCase().replace(" ", "-");
       return { state, label: LANE_LABELS[state], count: rows.length, tasks: rows, emptyLine: `No ${noun} tasks.` };
@@ -160,6 +169,8 @@ export function buildPlanningVm(input: PlanningInput, now: () => number = Date.n
     sources: data.sources.map((s) => ({ label: title(s.label), status: title(s.status) })),
     features: data.features.map((f) => ({
       id: ref(f.id),
+      linkId: localId(f.id),
+      tasks: f.tasks.map((t) => ({ id: ref(t), linkId: localId(t) })),
       title: title(f.title),
       status: title(f.status),
       state: title(f.state),

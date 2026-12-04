@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Discover says "N issues found in research or decision records" instead of "failed to load": the count is of
+  workspace issues, and an affected record still shows.
+- Trace between the two views: from a task to its feature, decisions and cited findings, and from a decision or
+  research record back to tasks, with recorded evidence and human acceptance. Missing, omitted, stale and failed
+  data are shown as such.
 - Support Paseo 0.18.x (`>=0.17.4 <0.19.0`); build against SDK 0.18.1.
 - Support État-major 0.2.x for Planning and Discover alongside 0.1.x.
 - Discover view, reached from the Planning screen: decisions (rejected ones marked) and research with review status,

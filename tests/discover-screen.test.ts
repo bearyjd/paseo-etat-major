@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { buildDiscoverVm } from "../client/discover-view-model.ts";
 import { makeStyles } from "../client/styles.ts";
+import * as traceModel from "../client/trace-view-model.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hosts, load, textOf, texts, type Node } from "./ui-harness.ts";
 
 // DiscoverBoard is stateless, so the real source can be expanded into a tree without React.
 const controls = load("controls.tsx", {});
-const { DiscoverBoard } = load("DiscoverBoard.tsx", { "./controls.tsx": controls }) as { DiscoverBoard: (p: unknown) => Node };
+const { DiscoverBoard } = load("DiscoverBoard.tsx", { "./controls.tsx": controls, "./trace-view-model.ts": traceModel }) as { DiscoverBoard: (p: unknown) => Node };
 
 const styles = makeStyles(sentinelTheme, { compact: true });
 const data = DiscoverPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-discover.json", import.meta.url), "utf8")));
