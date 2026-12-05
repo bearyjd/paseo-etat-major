@@ -1,6 +1,6 @@
 # Paseo État-major roadmap
 
-**Proposed · 28 November 2026**
+**Updated · 5 December 2026**
 
 Help maintainers and reviewers of agent-assisted projects answer three questions from a task in Paseo: why are we doing it, what does the delivery evidence show, and what still needs a human decision? Start with one Git-backed project and one trace from research through decision, feature, task, and evidence. État-major owns the records and derivation rules. Paseo provides the review surface and owns session access. [État-major traceability model](https://github.com/bearyjd/etat-major/blob/main/docs/TRACEABILITY.md)
 
@@ -19,14 +19,14 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-Planning, recorded PR and release inputs, and Discover are merged. A release recording currently shows source status and supplies no shipped proof. Discover displays decisions and research with provenance and citation status. GitHub had no published tag or release at the time of the Discover merge. Live-host, web, and phone acceptance remains open. [Changelog](https://github.com/bearyjd/paseo-etat-major/blob/main/CHANGELOG.md) · [Manual acceptance](https://github.com/bearyjd/paseo-etat-major/blob/main/README.md#manual-acceptance) · [Discover PR](https://github.com/bearyjd/paseo-etat-major/pull/8)
+The first public release includes Planning, Discover, and links between tasks, decisions, and cited research. A recorded release file shows source status. Shipped evidence still requires local Git data outside the plugin's current export configuration. Installation and trace navigation passed on the bundled Paseo 0.19.1 web client at desktop and compact widths with the Harbor fixture. Native phone and real-project acceptance remain open. [v0.1.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.1.0) · [Verification](README.md#verification)
 
 ## Delivery milestones
 
 | Priority | Proposed increment | Acceptance |
 | --- | --- | --- |
-| **Now · 1. Prove the install and ship Discover** | Pin the supported Paseo and exporter versions. Run Planning and Discover acceptance on an isolated host with one real project at the merged revision, then publish and reinstall the verified release tag. | Record host, web, phone, plugin, and exporter versions. Load both views and compare them to CLI output. Exercise refresh, concurrent export handling, older-exporter messaging, and reinstall. Confirm rejected and unsourced records render correctly, then record the results. |
-| **Next · 2. Connect the first trace** | Link a Planning task to its feature, decision, and cited finding, with reverse navigation from Discover. Use stable État-major IDs and display the relevant evidence rungs and human acceptance. Start with Planning and Discover export fixtures. Propose a bounded upstream export addition if the current contracts omit a required relation. | On web and phone, a reviewer can follow one real feature in both directions. Cover a rejected alternative, missing citation, and merged-but-unaccepted task. Missing, omitted, and stale data are visible, and absent proof reads `unverified`. |
+| **Released · 1. Planning and Discover** | Shipped in `v0.1.0` and verified from the public Git tag on an isolated host. | Finish the native phone and real-project acceptance checklist. [Manual acceptance](README.md#manual-acceptance) |
+| **Released · 2. Connect the first trace** | Navigate from a task to its feature, decision, and cited finding, then back to the linked tasks and human acceptance. [Trace PR](https://github.com/bearyjd/paseo-etat-major/pull/12) | Run the real-project pilot below on web and phone. Cover a rejected alternative, a missing citation, and a merged task awaiting acceptance. |
 | **Next · 3. Show what a milestone needs** | Add a compact Now/Next/Later view with milestones, blockers, and open acceptance items. Reuse upstream milestone and dependency semantics. Add recording timestamps and distinct missing, invalid, and stale source states where the upstream contract supplies them. [Upstream planning and progress phases](https://github.com/bearyjd/etat-major/blob/main/docs/VISUALIZATION-ROADMAP.md#phase-4-planning-visualization) | A reviewer can pick the next milestone, name the dependency holding it up, and inspect the remaining evidence from phone or web. Stale or partial recordings cannot make a milestone appear verified. |
 | **Later · 4. Connect code and existing sessions** | If the trace pilot shows demand, add a feature-to-component inspector using versioned upstream recordings. Separately validate an explicit open-existing-session action with the supported Paseo SDK and host-side authorization. [Upstream Understand MVP](https://github.com/bearyjd/etat-major/blob/main/docs/UNDERSTAND-MVP.md) | A matching recording shows the component and revision, while stale or missing recordings explain the gap. A session action opens only an authorized existing session and can return to the original task. |
 
