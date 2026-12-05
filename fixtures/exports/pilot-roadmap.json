@@ -1,0 +1,156 @@
+{
+  "components": [],
+  "features": [
+    {
+      "architecture": [],
+      "id": "paseo-etat-major/0001",
+      "outcome": "Navigate from a real task to its decision and cited research, then back to the task.",
+      "state": "implementing",
+      "status": "planned",
+      "tasks": [
+        "paseo-etat-major/0012"
+      ],
+      "title": "Review task rationale and evidence"
+    },
+    {
+      "architecture": [],
+      "id": "paseo-etat-major/0002",
+      "outcome": "Install a pinned release that loads Planning and Discover on Paseo 0.19.",
+      "state": "implementing",
+      "status": "planned",
+      "tasks": [
+        "paseo-etat-major/0013"
+      ],
+      "title": "Install the first public release"
+    }
+  ],
+  "issues": [],
+  "project": "paseo-etat-major",
+  "roadmap": {
+    "complete": true,
+    "feature_details": [
+      {
+        "acceptance": [
+          {
+            "id": "a1",
+            "state": "unverified",
+            "text": "A reviewer follows the task and decision in both directions on a real project."
+          }
+        ],
+        "id": "paseo-etat-major/0001"
+      },
+      {
+        "acceptance": [
+          {
+            "id": "a1",
+            "state": "unverified",
+            "text": "A reviewer opens both views from the released tag in the native phone app."
+          }
+        ],
+        "id": "paseo-etat-major/0002"
+      }
+    ],
+    "milestones": [
+      {
+        "feature_ids": [
+          "paseo-etat-major/0001",
+          "paseo-etat-major/0002"
+        ],
+        "horizon": "now",
+        "id": "paseo-etat-major/m1",
+        "outcome": "Reviewers can install the release and follow a real task through its rationale and delivery evidence.",
+        "target_date": null,
+        "task_ids": [
+          "paseo-etat-major/0012",
+          "paseo-etat-major/0013"
+        ],
+        "title": "First public release and trace pilot"
+      }
+    ],
+    "omitted": {},
+    "task_details": [
+      {
+        "acceptance": [
+          "A reviewer opens the cited finding and follows Delivery back to this task."
+        ],
+        "blockers": [],
+        "explicitly_blocked": false,
+        "id": "paseo-etat-major/0012"
+      },
+      {
+        "acceptance": [
+          "A reviewer opens Planning and Discover in the native Paseo app using the public tag."
+        ],
+        "blockers": [],
+        "explicitly_blocked": false,
+        "id": "paseo-etat-major/0013"
+      }
+    ]
+  },
+  "schema": "etat-major/planning@1",
+  "sources": [
+    {
+      "label": "Component declarations",
+      "status": "missing"
+    },
+    {
+      "label": "Floorplan graph",
+      "status": "missing"
+    },
+    {
+      "label": "Trail wiring",
+      "status": "missing"
+    },
+    {
+      "label": "Pull requests",
+      "status": "recorded"
+    },
+    {
+      "label": "Releases",
+      "status": "missing"
+    },
+    {
+      "label": "Local Git",
+      "status": "missing"
+    }
+  ],
+  "tasks": [
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": [
+          "pr:12"
+        ],
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": [
+          "pr:12/check:1"
+        ]
+      },
+      "id": "paseo-etat-major/0012",
+      "state": "review",
+      "title": "Connect task and decision navigation"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": [
+          "pr:13"
+        ],
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": [
+          "pr:13/check:1"
+        ]
+      },
+      "id": "paseo-etat-major/0013",
+      "state": "review",
+      "title": "Prepare the public release for Paseo 0.19"
+    }
+  ],
+  "version": 1
+}

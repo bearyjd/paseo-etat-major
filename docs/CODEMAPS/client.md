@@ -5,6 +5,7 @@
 | Sidebar | [`index.client.tsx`](../../index.client.tsx), [`summary-store.ts`](../../client/summary-store.ts) | The footer row opens the screen. Planning publishes the summary the row subscribes to. |
 | Planning | [`PlanningScreen.tsx`](../../client/PlanningScreen.tsx), [`view-model.ts`](../../client/view-model.ts) | Select a lane, open a task, and inspect its seven evidence fields and human acceptance. |
 | Discover | [`DiscoverView.tsx`](../../client/DiscoverView.tsx), [`DiscoverBoard.tsx`](../../client/DiscoverBoard.tsx), [`discover-view-model.ts`](../../client/discover-view-model.ts) | Select decisions or research, then open a record for rationale, citations, or findings. |
+| Milestones | [`MilestoneView.tsx`](../../client/MilestoneView.tsx), [`roadmap-view-model.ts`](../../client/roadmap-view-model.ts) | Use the shared Planning snapshot to group milestones by horizon, inspect blockers and acceptance, and open a task. |
 | Settings | [`SettingsPage.tsx`](../../client/SettingsPage.tsx), [`settings-def.ts`](../../client/settings-def.ts) | Save the host-scoped paths and project with the settings revision. [`server/settings.ts`](../../server/settings.ts) validates the saved values. |
 | Shared presentation | [`use-export.ts`](../../client/use-export.ts), [`styles.ts`](../../client/styles.ts), [`controls.tsx`](../../client/controls.tsx) | Discover and the trace sections use the shared export hook. Planning and the hook share `settleLoad`, which preserves the last successful view on a failed manual refresh. Controls and colors follow the host theme. |
 

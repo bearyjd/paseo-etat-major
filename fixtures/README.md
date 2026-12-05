@@ -39,6 +39,13 @@ decision records. A `missing` citation would be a workspace error, so tests add 
 Discover payload shape, built to attack the screen: the same character classes as below, markup, `javascript:` source
 URLs and oversized strings. Never produced by the exporter.
 
+## exports/pilot-roadmap.json (recorded)
+
+Planning output of the upstream roadmap implementation against [the real pilot workspace](../pilot/README.md).
+It contains a Now milestone and two tasks with merged PRs awaiting human acceptance. To regenerate it, run
+`etat-major export planning --json --workspace=<repo>/pilot --project=paseo-etat-major --prs=<repo>/pilot/prs.json`
+with a roadmap-capable exporter.
+
 ## exports/hostile.handcrafted.json (HAND-CRAFTED, not recorded)
 Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 control characters, `<script>`,
 `[x](javascript:alert(1))`, invisible, tag and variation-selector characters, long combining runs, newline runs, Markdown and HTML, a 10,000-character title, oversized refs. It carries a `_note` key

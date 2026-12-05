@@ -5,6 +5,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { planningGet, planningRefresh } from "../shared/contracts.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
+import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
 import { Button, Pill } from "./controls.tsx";
@@ -141,7 +142,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
   const rpcs = useRef({ getRpc, refreshRpc });
   rpcs.current = { getRpc, refreshRpc };
   const alive = useRef(true);
-  const [page, setPage] = useState<"planning" | "discover" | "settings">(params.initialPage === "settings" ? "settings" : "planning");
+  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "settings">(params.initialPage === "settings" ? "settings" : "planning");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
@@ -187,6 +188,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
+  const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.column}>
@@ -196,6 +198,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
           <View style={styles.row}>
             {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : "Try again"} disabled={running || page === "settings"} onPress={() => void run(true)} />}
             <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
+            {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => setPage("milestones")} /> : null}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
           </View>
         </View>
@@ -207,7 +210,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
             nowMs={nowMs}
             onOpenSettings={() => setPage("settings")}
             focusDecision={focusDecision}
-            onOpenTask={(taskId) => { setOpen({ by: "link", value: taskId }); setPage("planning"); }}
+            onOpenTask={openTask}
           />
         ) : loaded.kind === "loading" ? (
           <Text style={styles.text.muted}>Loading the planning export.</Text>
@@ -232,7 +235,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
                 <Text style={styles.text.body}>{fresh!.stale.hint}</Text>
               </View>
             ) : null}
-            <Board
+            {page === "milestones" ? <MilestoneView styles={styles} roadmap={loaded.vm.roadmap} onOpenTask={openTask} /> : <Board
               styles={styles}
               vm={loaded.vm}
               picked={picked}
@@ -249,7 +252,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
                   onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
                 />
               )}
-            />
+            />}
           </>
         )}
       </View>

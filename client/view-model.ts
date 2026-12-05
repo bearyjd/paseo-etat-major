@@ -1,5 +1,6 @@
 import type { ErrorCode } from "../shared/errors.ts";
 import { localId } from "./links.ts";
+import { buildRoadmapVm, type RoadmapVm } from "./roadmap-view-model.ts";
 import { TASK_STATES, UNKNOWN_STATE, type PlanningPayload, type TaskState } from "../shared/planning-schema.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 
@@ -79,6 +80,7 @@ export interface PlanningVm {
   readonly lanes: readonly LaneVm[];
   readonly sources: readonly { label: string; status: string }[];
   readonly features: readonly FeatureRow[];
+  readonly roadmap?: RoadmapVm | null | undefined;
   readonly taskCount: number;
   readonly issueCount: number;
 }
@@ -159,7 +161,7 @@ export interface PlanningInput {
 
 export function buildPlanningVm(input: PlanningInput, now: () => number = Date.now): PlanningVm {
   const { data } = input;
-  return {
+  const planning: PlanningVm = {
     project: title(data.project),
     version: title(input.version),
     exportedAt: input.exportedAt,
@@ -185,6 +187,8 @@ export function buildPlanningVm(input: PlanningInput, now: () => number = Date.n
     taskCount: data.tasks.length,
     issueCount: data.issues.length,
   };
+  return data.roadmap ? { ...planning, roadmap: buildRoadmapVm(data.roadmap, planning) }
+    : data.roadmap === null ? { ...planning, roadmap: null } : planning;
 }
 
 // Sidebar summary: nothing until data exists, then a short visible text and a spoken label.

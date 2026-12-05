@@ -1,0 +1,34 @@
+import { z } from "zod";
+
+export const HORIZONS = ["now", "next", "later"] as const;
+const ScopedId = z.string().max(128).regex(/^[a-z0-9][a-z0-9_-]*\/[a-z0-9]+$/);
+const Count = z.number().int().nonnegative();
+
+export const RoadmapPayload = z.object({
+  milestones: z.array(z.object({
+    id: ScopedId,
+    title: z.string(),
+    horizon: z.enum(HORIZONS),
+    outcome: z.string(),
+    target_date: z.iso.date().nullable(),
+    task_ids: z.array(ScopedId).max(20),
+    feature_ids: z.array(ScopedId).max(20),
+  })).max(100),
+  task_details: z.array(z.object({
+    id: ScopedId,
+    explicitly_blocked: z.boolean(),
+    blockers: z.array(z.object({ id: ScopedId, status: z.enum(["open", "missing", "unavailable"]) })).max(20),
+    acceptance: z.array(z.string()).max(20),
+  })).max(100),
+  feature_details: z.array(z.object({
+    id: ScopedId,
+    acceptance: z.array(z.object({ id: z.string(), text: z.string(), state: z.literal("unverified") })).max(20),
+  })).max(100),
+  complete: z.boolean(),
+  omitted: z.object({
+    milestones: Count.optional(), task_details: Count.optional(), feature_details: Count.optional(),
+    references: Count.optional(), acceptance_items: Count.optional(),
+  }),
+});
+
+export type RoadmapPayload = z.infer<typeof RoadmapPayload>;

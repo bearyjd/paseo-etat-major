@@ -1,10 +1,10 @@
 # Milestone data for Planning
 
-**Proposed upstream contract.** The Now / Next / Later view needs the milestone horizon, linked work, and unresolved dependencies from État-major. The current `etat-major/planning@1` export includes task lanes, evidence, and feature-to-task references. It omits milestone records, task and feature membership, dependency links, and the authored acceptance checklist. The plugin can keep these in one bounded Planning snapshot if the exporter supplies them. [Current Planning payload](https://github.com/bearyjd/etat-major/blob/main/src/etat_major/planning_view.py) · [CLI JSON contract](https://github.com/bearyjd/etat-major/blob/main/docs/contracts/cli-json.md#export-planning---json)
+The Now / Next / Later view needs the milestone horizon, linked work, and unresolved dependencies from État-major. The released 0.2.0 exporter omits these fields. The plugin reads them from an optional `roadmap` object supplied by a compatible exporter. [CLI JSON contract](https://github.com/bearyjd/etat-major/blob/main/docs/contracts/cli-json.md#export-planning---json)
 
-## Proposed payload
+## Payload
 
-Add an optional `roadmap` object to `planning@1` and update the upstream JSON Schema in the same change. Existing exports omit the object. A present object with no milestones can represent an empty roadmap, provided the exporter confirms it has a complete view of the project.
+Existing exports can omit the object. An empty milestone list represents an empty roadmap when the exporter confirms it has a complete view of the project.
 
 | Field | Content and source |
 | --- | --- |
@@ -23,4 +23,4 @@ Keep the existing task `state` and `evidence` authoritative for the plugin's tas
 - Older exporters should keep Planning and Discover usable. Show **Milestone data unavailable** when the roadmap field is missing and a distinct empty state when a complete snapshot contains no milestones.
 - Display stale or partial data as such. A missing dependency or an unverified acceptance item must stay visible and must not produce a completed milestone.
 
-Review the additive export with the upstream État-major project before wiring the view. The client can reuse the existing Planning refresh and task detail navigation. [Plugin exporter map](CODEMAPS/exporter.md)
+The client reuses the existing Planning refresh and task detail navigation. [Plugin exporter map](CODEMAPS/exporter.md)
