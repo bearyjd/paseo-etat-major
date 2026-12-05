@@ -4,6 +4,8 @@ Paseo plugin (SDK 0.19.1, Paseo `>=0.17.4 <0.20.0`) that shows read-only État-m
 "État-major" opens the Planning screen, which leads to the Discover view (research and decisions). The server half has
 host-scoped settings and five RPCs (below). Raw TypeScript, no bundling.
 
+[Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
+
 ## Planning screen
 Mobile-first single column (`client/PlanningScreen.tsx`). Header: project, export age, etat-major version, and a
 "Try again" button (the only refresh; disabled while an export runs; no polling). Below it, in order: an issues banner
@@ -47,7 +49,8 @@ Two tabs, Decisions and Research, in the exporter's order; tapping a row shows i
   tasks, milestones or components), which the exporter refuses even when it has research and decisions.
 
 ## Trace
-The two exports are joined on screen (`client/trace-view-model.ts`); nothing new is run or requested from etat-major.
+The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
+view's export if it is missing from the cache.
 - Task to reason: under a task's evidence, "Why this task" shows each feature that lists it, the decisions linked to that
   feature (status, chosen option, alternatives not taken), and each cited finding with its source URL (plain text) and
   date. "Open decision" jumps to Discover.
@@ -106,18 +109,14 @@ Install from a release tag, never a branch (replace the tag with the current rel
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-Update: remove first, then install the new tag. Reinstalling over an existing install is not supported.
-
-    paseo plugin remove etat-major
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.1.1
-
-Uninstall with `paseo plugin remove etat-major`. Save your settings paths before removing a configured installation.
-The manifest build step runs
-`npm ci --omit=dev --ignore-scripts`, so the host needs Node `>=22.6` and no network access beyond npm.
+To install a newer pinned release, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
+then run the install command with the new published tag. Use the same remove command to uninstall.
+The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
+manifest's `npm ci --omit=dev --ignore-scripts` step.
 
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
-1. Create a venv and install etat-major at a pinned tag or commit, without the `[web]` extra (the export needs no
+1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
    web dependencies). The runner accepts `>=0.1.0 <0.3.0`. Use `v0.2.0` for both Planning and Discover.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
@@ -126,11 +125,11 @@ The maintainer runs these steps by hand; the plugin never touches the host beyon
        <venv>/bin/pip install "git+https://github.com/bearyjd/etat-major@<tag-or-sha>"
        # or: uv venv <venv> && uv pip install --python <venv>/bin/python "git+https://github.com/bearyjd/etat-major@<tag-or-sha>"
 
-2. The `executable` setting is `<venv>/bin/etat-major` as a clean absolute path. Its basename must be `etat-major`, and
-   neither the file nor any ancestor directory may be group or world writable. The file must be
-   owned by the user the Paseo daemon runs as, with every ancestor directory owned by that user or root, and it is
-   not inside the workspace. The venv should be created as the daemon user; one built by another user fails with
-   `EXE_INVALID`.
+2. Set `executable` to the clean absolute path `<venv>/bin/etat-major`. The file must be regular and
+   owned by the user the Paseo daemon runs as. It must be outside the workspace. Every ancestor directory must be
+   owned by that user or root.
+   The file and its ancestors must deny group and world writes, with an exception for root-owned sticky directories
+   such as `/tmp`. Create the venv as the daemon user to avoid `EXE_INVALID`.
 3. Verify with the environment the runner uses (`server/runner.ts`), run from the workspace, before configuring:
 
        cd <workspace> && env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$(mktemp -d)" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 <venv>/bin/etat-major --version
@@ -171,9 +170,9 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
-Paseo 0.19.1 with État-major v0.2.0 ran Planning, Discover, and the task-to-decision round trip against the Harbor
-fixture in the bundled Chromium web client. The test covered the client trust prompt, dark theme, a rejected decision,
-and a 390-pixel viewport. Earlier Paseo 0.17.4 smoke checks compared task lanes and Discover titles with CLI output and
+The public `v0.1.0` tag installed on Paseo 0.19.1 with État-major v0.2.0. The bundled Chromium web client ran Planning,
+Discover, and the task-to-decision round trip against the Harbor fixture. The test covered the client trust prompt,
+dark theme, a rejected decision, and a 390-pixel viewport. Earlier Paseo 0.17.4 smoke checks compared task lanes and Discover titles with CLI output and
 exercised invalid settings and the older-exporter hint.
 
 ## Unproven
@@ -184,17 +183,11 @@ exercised invalid settings and the older-exporter hint.
 - The remove-then-install update path with a newer tag.
 
 ## Layout
-- `index.server.ts`, `index.client.tsx`: thin `contribute()` wiring, both return cleanup functions.
-- `client/`: the Planning screen, Discover view, settings page, pure `view-model.ts`, `discover-view-model.ts`,
-  `trace-view-model.ts` and `links.ts`, the trace sections, shared `use-export.ts` and `controls.tsx`, and the summary store behind the sidebar row.
-- `shared/`: RPC contracts, the fixed error codes, the zod schema for the `etat-major/planning@1` export
-  (`planning-schema.ts`; rejects other markers and `version` other than 1, strips unknown keys; an unrecognised task
-  `state` is kept and mapped to `"unknown"` so the screen can show an Unrecognised lane), the one for
-  `etat-major/discover@1` (`discover-schema.ts`) and `sanitize.ts` (pure stripping of controls, bidi, invisible, tag and variation characters; caps; coerces
-  non-strings to an empty string).
-- `fixtures/`: a synthetic workspace, exports recorded from the real exporter and a hand-crafted hostile payload;
-  see `fixtures/README.md`.
-- `tests/`: `node --test --experimental-strip-types`, including a static guard over all source files.
+
+- [Architecture](docs/CODEMAPS/architecture.md) covers the entry points, package, and runtime boundaries.
+- [Client screens and trace](docs/CODEMAPS/client.md) covers navigation, records, and display behavior.
+- [Exporter and RPCs](docs/CODEMAPS/exporter.md) covers settings, validation, caching, and execution.
+- [Fixtures](fixtures/README.md) explains how to regenerate the synthetic workspace exports.
 
 ## Sanitization limits
 `sanitize.ts` strips ZWNJ and ZWJ (U+200C, U+200D) and variation selectors. Persian, Urdu and Kurdish orthography

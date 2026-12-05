@@ -1,0 +1,19 @@
+# Client screens and trace
+
+| Surface | Files | What to follow |
+| --- | --- | --- |
+| Sidebar | [`index.client.tsx`](../../index.client.tsx), [`summary-store.ts`](../../client/summary-store.ts) | The footer row opens the screen. Planning publishes the summary the row subscribes to. |
+| Planning | [`PlanningScreen.tsx`](../../client/PlanningScreen.tsx), [`view-model.ts`](../../client/view-model.ts) | Select a lane, open a task, and inspect its seven evidence fields and human acceptance. |
+| Discover | [`DiscoverView.tsx`](../../client/DiscoverView.tsx), [`DiscoverBoard.tsx`](../../client/DiscoverBoard.tsx), [`discover-view-model.ts`](../../client/discover-view-model.ts) | Select decisions or research, then open a record for rationale, citations, or findings. |
+| Settings | [`SettingsPage.tsx`](../../client/SettingsPage.tsx), [`settings-def.ts`](../../client/settings-def.ts) | Save the host-scoped paths and project with the settings revision. [`server/settings.ts`](../../server/settings.ts) validates the saved values. |
+| Shared presentation | [`use-export.ts`](../../client/use-export.ts), [`styles.ts`](../../client/styles.ts), [`controls.tsx`](../../client/controls.tsx) | Discover and the trace sections use the shared export hook. Planning and the hook share `settleLoad`, which preserves the last successful view on a failed manual refresh. Controls and colors follow the host theme. |
+
+## Trace navigation
+
+1. Open a task in Planning. **Why this task** loads Discover through its existing RPC and shows the feature, decisions, and cited findings. **Open decision** takes the user to the matching decision.
+2. Open a decision in Discover. **Delivery** reads the Planning export and shows linked tasks, recorded evidence, and human acceptance. **Open task** returns to that task in Planning.
+3. Open a research record in Discover to see the decisions that cite it.
+
+[`TraceSections.tsx`](../../client/TraceSections.tsx) loads the other view's export and exposes its freshness and retry state. [`trace-view-model.ts`](../../client/trace-view-model.ts) joins records and preserves uncertainty. [`links.ts`](../../client/links.ts) restricts navigation to valid IDs and requires a unique match. [`TraceBoards.tsx`](../../client/TraceBoards.tsx) renders the joins. Missing and duplicate records are surfaced in the UI. An unavailable export leaves related links unknown.
+
+The view models use [`shared/sanitize.ts`](../../shared/sanitize.ts) before display. Source URLs are selectable plain text. [Trace screen tests](../../tests/trace-screen.test.ts) and [trace view-model tests](../../tests/trace-view-model.test.ts) cover navigation and evidence. [Theme tests](../../tests/theme-usage.test.ts) check host colors.

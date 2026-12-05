@@ -1,0 +1,18 @@
+# Exporter and RPCs
+
+## Request flow
+
+1. [`server/plugin.ts`](../../server/plugin.ts) reads host settings and routes `etat-major.{planning,discover}.{get,refresh}` or `etat-major.status.get`. Each export view has one in-memory cache entry. Both keys include executable, workspace, and project. Planning also includes recorded PR and release paths. Forced refreshes are limited to one per five seconds per view. `BUSY` responses leave the cache and refresh timer alone.
+2. [`server/validate-exe.ts`](../../server/validate-exe.ts) checks the configured `etat-major` path and resolved target. It checks ownership and permissions on the executable and its ancestors. [`server/validate-input.ts`](../../server/validate-input.ts) validates the workspace and any Planning recording paths. [`server/runner.ts`](../../server/runner.ts) rejects executables inside the resolved workspace.
+3. The runner makes a temporary home and checks `etat-major --version`. It caches the reported version by resolved path and file identity. It calls `export planning` or `export discover` with JSON, workspace, and project flags. Planning can add `--prs` and `--releases`. Both views use the same runner slot, so identical in-flight requests share an export and other requests receive `BUSY`.
+4. The runner starts each command without a shell, with a scrubbed environment, a 20-second timeout per command, and bounded output. It cleans up the process group and temporary home. [`server/redact.ts`](../../server/redact.ts) redacts diagnostic lines before handing them to the log sink.
+5. [`shared/planning-schema.ts`](../../shared/planning-schema.ts) and [`shared/discover-schema.ts`](../../shared/discover-schema.ts) validate `etat-major/planning@1` and `etat-major/discover@1`. [`shared/errors.ts`](../../shared/errors.ts) enumerates stable error codes. Paseo validates the response against [`shared/contracts.ts`](../../shared/contracts.ts) before the client builds its view model.
+
+## Where to verify changes
+
+| Change | Checks |
+| --- | --- |
+| New or changed export fields | The associated schema and recorded fixture, the matching client view model, and the shared RPC contract. |
+| Cache, refresh, or settings behavior | [`plugin.test.ts`](../../tests/plugin.test.ts) and [`plugin-discover.test.ts`](../../tests/plugin-discover.test.ts). |
+| Process behavior or filesystem validation | [`runner-real.test.ts`](../../tests/runner-real.test.ts), [`validate-exe.test.ts`](../../tests/validate-exe.test.ts), and [`validate-input.test.ts`](../../tests/validate-input.test.ts). |
+| Import and execution boundaries | [`guard.test.ts`](../../tests/guard.test.ts) and [`screen-imports.test.ts`](../../tests/screen-imports.test.ts). |

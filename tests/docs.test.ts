@@ -53,9 +53,9 @@ test("docs carry no personal paths, emails or hostnames", () => {
 
 test("README states every executable rule and scopes the unproven claims honestly", () => {
   assert.match(readme, /owned by the user the Paseo daemon runs as/);
-  assert.match(readme, /every ancestor directory owned by that user or root/);
-  assert.match(readme, /not inside the workspace/);
-  assert.match(readme, /created as the daemon user/);
+  assert.match(readme, /Every ancestor directory must be\s+owned by that user or root/);
+  assert.match(readme, /outside the workspace/);
+  assert.match(readme, /Create the venv as the daemon user/);
   assert.match(readme, /Native phone rendering and the full acceptance checklist with a real project/);
   assert.match(readme, /export run by the plugin's runner on the deployment host/);
   assert.doesNotMatch(readme, /resolves @getpaseo\/plugin \(a devDependency\) at runtime on the host that was tested/);
