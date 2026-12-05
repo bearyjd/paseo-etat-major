@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { HORIZONS } from "../shared/roadmap-schema.ts";
+import { Button } from "./controls.tsx";
+import type { RoadmapVm } from "./roadmap-view-model.ts";
+import type { Styles } from "./styles.ts";
+
+const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
+type Milestone = RoadmapVm["milestones"][number];
+type Task = Milestone["tasks"][number];
+
+function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; onOpenTask: (id: string) => void }) {
+  return (
+    <View style={styles.card}>
+      <Text style={styles.text.strong}>{task.title}</Text>
+      <Text style={styles.text.muted}>{`${task.id} · ${task.lane}`}</Text>
+      {task.explicitlyBlocked ? <Text style={styles.text.warning}>This task is marked blocked.</Text> : null}
+      {task.blockers?.map((blocker, index) => (
+        <Text key={index} style={styles.text.warning}>{`Dependency ${blocker.id} · ${blocker.status}`}</Text>
+      ))}
+      {task.evidence ? <Text style={styles.text.body}>{task.evidence}</Text> : null}
+      {task.acceptance ? <Text style={styles.text.muted}>{task.acceptance.text}</Text> : null}
+      {task.acceptance?.warning ? <Text style={styles.text.warning}>{task.acceptance.warning}</Text> : null}
+      {task.checklist === null ? <Text style={styles.text.warning}>Task details unavailable.</Text> : null}
+      {task.checklist?.map((item, index) => <Text key={index} style={styles.text.body}>{`Acceptance item: ${item}`}</Text>)}
+      {task.linkId === null ? null : <Button styles={styles} label={`Open task ${task.id}`} onPress={() => onOpenTask(task.linkId!)} />}
+    </View>
+  );
+}
+
+function MilestoneDetail({ styles, row, onBack, onOpenTask }: { styles: Styles; row: Milestone; onBack: () => void; onOpenTask: (id: string) => void }) {
+  return (
+    <View style={styles.stack}>
+      <Button styles={styles} label="Back to milestones" onPress={onBack} />
+      <Text style={styles.text.detailTitle}>{row.title}</Text>
+      {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
+      <Text style={styles.text.body}>{row.outcome}</Text>
+      {row.features.map((feature, index) => (
+        <View key={index} style={styles.card}>
+          <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
+          {feature.title === null || feature.checklist === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
+          {feature.checklist?.map((item, itemIndex) => <Text key={itemIndex} style={styles.text.body}>{`Unverified acceptance item: ${item}`}</Text>)}
+        </View>
+      ))}
+      {row.tasks.map((task, index) => <TaskCard key={index} styles={styles} task={task} onOpenTask={onOpenTask} />)}
+    </View>
+  );
+}
+
+export function MilestoneView({ styles, roadmap, onOpenTask }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; onOpenTask: (id: string) => void }) {
+  const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>("now");
+  const [selected, setSelected] = useState<string | null>(null);
+  if (!roadmap) {
+    return <Text style={styles.text.muted}>{roadmap === null ? "The milestone export has an unexpected shape." : "Milestone data unavailable. Use an État-major exporter with milestone support."}</Text>;
+  }
+  const rows = roadmap.milestones.filter((row) => row.horizon === horizon);
+  // Resolve selection against the current export so a refresh cannot display old evidence.
+  const matches = selected === null ? [] : rows.filter((row) => row.id === selected);
+  const detail = matches.length === 1 ? matches[0]! : null;
+  return (
+    <View style={styles.loose}>
+      <Text style={styles.text.heading}>Milestones</Text>
+      {!roadmap.complete ? <View accessibilityRole="alert" style={styles.cardWarning}><Text style={styles.text.warning}>Milestone data is incomplete.</Text></View> : null}
+      {detail ? <MilestoneDetail styles={styles} row={detail} onBack={() => setSelected(null)} onOpenTask={onOpenTask} /> : (
+        <>
+          <View accessibilityRole="tablist" style={styles.row}>
+            {HORIZONS.map((item) => (
+              <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === horizon }} onPress={() => { setHorizon(item); setSelected(null); }} style={item === horizon ? styles.tabSelected : styles.tab}>
+                <Text style={item === horizon ? styles.text.tabSelected : styles.text.tab}>{LABELS[item]}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {rows.length === 0 ? <Text style={styles.text.muted}>{roadmap.complete ? "No milestones in this horizon." : "No milestones are available in this horizon."}</Text> : null}
+          {rows.map((row, index) => (
+            <Pressable key={index} accessibilityRole="button" onPress={() => setSelected(row.id)} style={styles.taskRow}>
+              <Text style={styles.text.strong}>{row.title}</Text>
+              {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
+            </Pressable>
+          ))}
+        </>
+      )}
+    </View>
+  );
+}

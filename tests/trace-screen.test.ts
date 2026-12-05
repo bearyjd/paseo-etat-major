@@ -108,6 +108,7 @@ function planningScreen() {
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((seen.discover = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./MilestoneView.tsx": { MilestoneView: () => null },
       "./styles.ts": styles,
       "./summary-store.ts": summaryStore,
     },

@@ -1,0 +1,63 @@
+import type { RoadmapPayload } from "../shared/roadmap-schema.ts";
+import { CAPS, sanitizeText } from "../shared/sanitize.ts";
+import { findOne, localId } from "./links.ts";
+import { acceptance, recordedText } from "./trace-view-model.ts";
+import type { PlanningVm } from "./view-model.ts";
+
+const ref = (value: string) => sanitizeText(value, CAPS.ref);
+const title = (value: string) => sanitizeText(value, CAPS.title);
+const prose = (value: string) => sanitizeText(value, CAPS.prose, { allowNewline: true });
+const MAX_MILESTONE_TASKS = 100;
+
+export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningVm, "lanes" | "features">) {
+  const tasks = planning.lanes.flatMap((lane) => lane.tasks.map((task) => ({ task, lane: lane.label })));
+  const taskDetails = (id: string) => findOne(roadmap.task_details, (row) => row.id, id);
+  const featureDetails = (id: string) => findOne(roadmap.feature_details, (row) => row.id, id);
+  const taskRow = (id: string) => {
+    const found = findOne(tasks, (row) => row.task.linkId, id);
+    const details = taskDetails(id);
+    const row = found.kind === "one" ? found.row : null;
+    return {
+      id: ref(id),
+      linkId: row ? localId(id) : null,
+      title: row?.task.title ?? ref(id),
+      lane: row?.lane ?? "Task not uniquely available",
+      evidence: row ? recordedText(row.task) : null,
+      acceptance: row ? acceptance(row.task) : null,
+      checklist: details.kind === "one" ? details.row.acceptance.map(prose) : null,
+      blockers: details.kind === "one" ? details.row.blockers.map(({ id: blockerId, status }) => ({ id: ref(blockerId), status })) : null,
+      explicitlyBlocked: details.kind === "one" && details.row.explicitly_blocked,
+    };
+  };
+  const milestones = roadmap.milestones.map((milestone) => {
+    const taskIds = new Set(milestone.task_ids);
+    const features = milestone.feature_ids.map((id) => {
+      const found = findOne(planning.features, (feature) => feature.linkId, id);
+      const details = featureDetails(id);
+      if (found.kind === "one") {
+        for (const task of found.row.tasks) if (task.linkId !== null) taskIds.add(task.linkId);
+      }
+      return {
+        id: ref(id),
+        title: found.kind === "one" ? found.row.title : null,
+        checklist: details.kind === "one" ? details.row.acceptance.map((item) => prose(item.text)) : null,
+      };
+    });
+    return {
+      id: ref(milestone.id),
+      title: title(milestone.title),
+      horizon: milestone.horizon,
+      outcome: prose(milestone.outcome),
+      targetDate: milestone.target_date,
+      features,
+      tasks: [...taskIds].slice(0, MAX_MILESTONE_TASKS).map(taskRow),
+      truncated: taskIds.size > MAX_MILESTONE_TASKS,
+    };
+  });
+  return {
+    complete: roadmap.complete && !Object.values(roadmap.omitted).some((count) => count > 0) && milestones.every((row) => !row.truncated),
+    milestones,
+  };
+}
+
+export type RoadmapVm = ReturnType<typeof buildRoadmapVm>;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add a Now, Next, and Later milestone view for exporters that supply the optional Planning roadmap section.
+
 ## 0.1.0 (2026-12-04)
 
 First public release. The plugin displays read-only État-major Planning and Discover views inside Paseo.

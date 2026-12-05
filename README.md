@@ -63,6 +63,16 @@ view's export if it is missing from the cache.
 - The Discover export carries at most 20 features per record without counting the rest, so a list of 20 is flagged as
   possibly incomplete. Omitted or failed records are flagged the same way.
 
+## Milestones
+
+Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
+features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
+and the authored acceptance checklist. **Open task** returns to its Planning detail.
+
+The view reuses the Planning export and refresh action. It needs an exporter that supplies the optional
+`roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
+gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
+
 ## Recorded inputs
 Both optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
 the etat-major ProgressEvidence documentation (write `[]` for an empty recording):

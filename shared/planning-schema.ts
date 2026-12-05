@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ErrorCode } from "./errors.ts";
+import { RoadmapPayload } from "./roadmap-schema.ts";
 
 // Mirrors the exporter's planning payload interface (marker etat-major/planning@1).
 // z.object strips unknown keys. The marker and version are the compatibility gate.
@@ -130,6 +131,8 @@ export const PlanningPayload = z.object({
   meute: Meute.optional(),
   manual_review: ManualReview.optional(),
   execution_links: ExecutionLinks.optional(),
+  // An invalid optional roadmap does not prevent access to the existing task board.
+  roadmap: RoadmapPayload.nullable().optional().catch(null),
 });
 export type PlanningPayload = z.infer<typeof PlanningPayload>;
 
