@@ -1,0 +1,52 @@
+[
+  {
+    "body": "Task: paseo-etat-major/0012\n",
+    "headRefName": "feat/first-trace",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "0de3eb22e17d754aa310298e6a4a05ad364f3a2a"
+    },
+    "mergedAt": "2026-12-04T05:05:37Z",
+    "number": 12,
+    "reviewDecision": "",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-04T05:05:20Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/bearyjd/paseo-etat-major/actions/runs/47271199841/job/144833956961",
+        "name": "check",
+        "startedAt": "2026-12-04T05:05:00Z",
+        "status": "COMPLETED",
+        "workflowName": "ci"
+      }
+    ],
+    "title": "feat: trace between Planning and Discover"
+  },
+  {
+    "body": "Task: paseo-etat-major/0013\n",
+    "headRefName": "release/v0.1.0",
+    "isDraft": false,
+    "mergeCommit": {
+      "oid": "315a5ba0d7ceaecc87d334067e6a25f9b25e3d4f"
+    },
+    "mergedAt": "2026-12-04T22:30:13Z",
+    "number": 13,
+    "reviewDecision": "",
+    "state": "MERGED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "completedAt": "2026-12-04T22:29:44Z",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://github.com/bearyjd/paseo-etat-major/actions/runs/47438581106/job/145410050274",
+        "name": "check",
+        "startedAt": "2026-12-04T22:29:25Z",
+        "status": "COMPLETED",
+        "workflowName": "ci"
+      }
+    ],
+    "title": "release: prepare v0.1.0 for Paseo 0.19"
+  }
+]
