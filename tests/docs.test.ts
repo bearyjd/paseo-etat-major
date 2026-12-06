@@ -9,9 +9,13 @@ const security = read("SECURITY.md");
 const changelog = read("CHANGELOG.md");
 const docs: ReadonlyArray<readonly [string, string]> = [["README.md", readme], ["SECURITY.md", security], ["CHANGELOG.md", changelog]];
 
-test("release version is 0.1.0 in package.json and shared/version.ts", () => {
-  assert.equal(VERSION, "0.1.0");
-  assert.equal(JSON.parse(read("package.json")).version, "0.1.0");
+test("the release version matches the package and lockfile", () => {
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.match(VERSION, /^\d+\.\d+\.\d+$/);
+  assert.equal(JSON.parse(read("package.json")).version, VERSION);
+  assert.equal(lock.version, VERSION);
+  assert.equal(lock.packages[""].version, VERSION);
+  assert.ok(changelog.split("\n").some((line) => line.startsWith(`## ${VERSION} (`)));
 });
 
 test("CHANGELOG has a 0.1.0 entry", () => {
@@ -24,8 +28,9 @@ test("README has the release sections", () => {
   }
 });
 
-test("README installs by tag with --ref and removes before reinstalling", () => {
+test("README installs and updates by tag with --ref", () => {
   assert.match(readme, /paseo plugin install git:bearyjd\/paseo-etat-major --ref v\d+\.\d+\.\d+/);
+  assert.match(readme, /paseo plugin update etat-major --ref v\d+\.\d+\.\d+/);
   assert.match(readme, /paseo plugin remove etat-major\b/);
   assert.match(readme, /never a branch/i);
 });

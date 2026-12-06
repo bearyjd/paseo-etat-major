@@ -1,6 +1,6 @@
 # Milestone data for Planning
 
-The Now / Next / Later view needs the milestone horizon, linked work, and unresolved dependencies from État-major. The released 0.2.0 exporter omits these fields. The plugin reads them from an optional `roadmap` object supplied by a compatible exporter. [CLI JSON contract](https://github.com/bearyjd/etat-major/blob/main/docs/contracts/cli-json.md#export-planning---json)
+The Now / Next / Later view reads milestone horizons, linked work, and unresolved dependencies from the optional `roadmap` object introduced in État-major v0.3.0. [Exporter release](https://github.com/bearyjd/etat-major/releases/tag/v0.3.0) · [CLI JSON contract](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/planning-roadmap.md)
 
 ## Payload
 
