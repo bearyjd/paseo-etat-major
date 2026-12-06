@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-The active pilot runs plugin v0.3.0 with État-major v0.3.0. It has Planning, Discover, bidirectional trace, milestones, recorded architecture coverage, and session handoff. The tagged release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.3.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.3.0) · [Pilot](docs/TRACE-PILOT.md)
+Plugin v0.4.0 adds Git-backed review proposals to Planning tasks. The v0.3.0 release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.4.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.4.0) · [Pilot](docs/TRACE-PILOT.md)
 
 ## Delivery milestones
 
@@ -29,7 +29,7 @@ The active pilot runs plugin v0.3.0 with État-major v0.3.0. It has Planning, Di
 | **Released · 2. Connect the first trace** | Navigate from a task to its feature, decision, and cited finding, then back to the linked tasks and human acceptance. [Trace PR](https://github.com/bearyjd/paseo-etat-major/pull/12) | The trace passed real-project web and native Android rehearsals. The Harbor rehearsal covered missing source evidence. Collect reviewer timing and scores. |
 | **v0.2.0 · 3. Show what a milestone needs** | The Now/Next/Later view uses État-major v0.3.0 to display milestones, blockers, and acceptance items. [Milestone export](docs/MILESTONE-EXPORT.md) | Verify on the real pilot that a reviewer can pick a milestone, identify a blocker, and inspect remaining evidence. Native phone and reviewer timing are open. |
 | **v0.3.0 · 4. Connect code and existing sessions** | Inspect a feature's declared code components and recorded Understand evidence. Open a uniquely labelled session on the selected Paseo host and return to the originating task from the sidebar. [Code targets](README.md#code-targets) · [Open a linked session](README.md#open-a-linked-session) | A matching recording shows its revision and coverage. Missing artifacts or differing revisions explain the gap. Session navigation requires a unique visible match and the return restores the exact task. |
-| **Implemented · 5. Propose a review outcome** | Tasks awaiting review offer approval, rejection, and rework. A reviewer previews the proposed task change as a Git patch. [Review a task](README.md#review-a-task) | Approval records the reviewer and date in the patch. Rejection or rework includes a reason. The outcome goes through Git review. |
+| **v0.4.0 · 5. Propose a review outcome** | Tasks awaiting review offer approval, rejection, and rework. A reviewer previews the proposed task change as a Git patch. [Review a task](README.md#review-a-task) | Approval records the reviewer and date in the patch. Rejection or rework includes a reason. The outcome goes through Git review. |
 
 The plugin remains a read-only consumer of bounded, versioned exports. Work on live evidence collection or release-tag correlation starts with an upstream contract and a concrete pilot need. Issue synchronization, workspace writes, agent scheduling, and transcript capture are outside this roadmap. [Plugin security model](https://github.com/bearyjd/paseo-etat-major/blob/main/SECURITY.md) · [Upstream delivery roadmap](https://github.com/bearyjd/etat-major/blob/main/docs/DELIVERY-ROADMAP.md)
 
