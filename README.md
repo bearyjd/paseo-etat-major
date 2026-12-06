@@ -101,9 +101,10 @@ session. Session controls stay in Paseo.
 
 ## Review a task
 
-Open a task in **Review** and choose **Approve**, **Reject**, or **Request rework**. Enter the reviewer's
+Open a task in **Review**, check its **Acceptance criteria**, and choose **Approve**, **Reject**, or **Request rework**. Enter the reviewer's
 name, plus a reason for rejection or rework, then choose **Preview Git patch**. Approval proposes the task's
 `done` status, acceptance author, and UTC date. Rejection and rework propose a dated note in the Markdown body.
+When Planning confirms human acceptance, the task detail shows the recorded reviewer and date.
 
 Select **Copy Git patch** and save the text as `review.patch`. From the Git checkout root, check and apply it
 on a branch, then open a pull request. The patch paths start at the configured État-major workspace:
@@ -192,16 +193,18 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
     and verify that retrying the same proposal returns that PR.
 15. Reopen the task and verify the linked PR and its status. Refresh after a rework PR merges and check that
     the next action opens the linked session when one is available.
+16. Check the authored acceptance criteria on a task in Review. After an approved change reaches the workspace,
+    refresh Planning and verify the recorded reviewer and date on the Done task.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.6.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.7.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.6.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.7.0`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
@@ -254,6 +257,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task.
+- `etat-major.review.details`: reads the authored criteria for the matched task and shows the reviewer and date when Planning confirms acceptance.
 
 Export results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
 `shared/errors.ts` (the UI maps one state per code). A successful Planning reply can also carry `architectureEvidence`.

@@ -109,6 +109,7 @@ function planningScreen(params: Record<string, string> = {}) {
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: ({ canReview }: Props) => canReview ? { type: "ReviewStub", props: {} } : null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => ({ type: "AcceptanceStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -134,8 +135,10 @@ test("only a task in Review has review actions", async () => {
   const review = traceModel.allTasks(planning).find((row) => row.lane.state === "review")!;
   const reviewTree = await planningScreen({ task: review.task.id }).settle();
   assert.ok(reviewTree.some((node) => node.type === "ReviewStub"));
+  assert.ok(reviewTree.some((node) => node.type === "AcceptanceStub"));
   const doneTree = await planningScreen({ task: "harbor/0001" }).settle();
   assert.ok(!doneTree.some((node) => node.type === "ReviewStub"));
+  assert.ok(doneTree.some((node) => node.type === "AcceptanceStub"));
 });
 const openTaskRow = (tree: Node[], title: string) => press(tree, title);
 

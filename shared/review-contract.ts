@@ -4,6 +4,8 @@ import { z } from "zod";
 export const REVIEWER_LIMIT = 80;
 export const REASON_LIMIT = 1500;
 export const PATCH_LIMIT = 16 * 1024;
+export const ACCEPTANCE_LIMIT = 20;
+export const CRITERION_LIMIT = 400;
 export const GitHubRepository = z.string().max(140).regex(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/);
 const Digest = z.string().regex(/^[a-f0-9]{64}$/);
 const reviewer = z.string().trim().min(1).max(REVIEWER_LIMIT).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
@@ -65,4 +67,26 @@ export const reviewStatus = defineRpc({
   name: "etat-major.review.status",
   input: z.object({ task }),
   output: ReviewStatus,
+});
+
+export const RecordedAcceptance = z.object({
+  by: z.string().min(1).max(REVIEWER_LIMIT * 2),
+  on: z.iso.date(),
+});
+
+const TaskReviewDetails = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("unavailable") }),
+  z.object({
+    kind: z.literal("available"),
+    criteria: z.array(z.string().min(1).max(CRITERION_LIMIT * 2)).max(ACCEPTANCE_LIMIT),
+    omitted: z.number().int().nonnegative(),
+    accepted: RecordedAcceptance.optional(),
+  }),
+]);
+export type TaskReviewDetails = z.infer<typeof TaskReviewDetails>;
+
+export const reviewDetails = defineRpc({
+  name: "etat-major.review.details",
+  input: z.object({ task }),
+  output: TaskReviewDetails,
 });

@@ -11,6 +11,7 @@ import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
+import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
@@ -46,8 +47,8 @@ function Section({ styles, title, children }: { styles: Styles; title: string; c
 // An open task, named by its row key or project-qualified ID.
 type OpenTask = { readonly by: "key" | "link" | "return"; readonly value: string } | null;
 
-function TaskDetail({ styles, task, lane, onBack, trace, review }: {
-  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode;
+function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
+  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode;
 }) {
   const accepted = acceptance(task);
   return (
@@ -59,6 +60,7 @@ function TaskDetail({ styles, task, lane, onBack, trace, review }: {
         <Text style={styles.text.strong}>{accepted.text}</Text>
         {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
       </View>
+      {criteria}
       {review}
       {task.evidence.map((e) => (
         <View key={e.key} style={styles.card}>
@@ -107,6 +109,8 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: Boa
       && findOne(allTasks(vm), (row) => row.task.linkId, taskId).kind === "one" ? taskId : null;
     return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }}
       trace={trace(task)}
+      criteria={eligible && (lane.state === "review" || lane.state === "done")
+        ? <TaskAcceptance key={eligible} styles={styles} taskId={eligible} exportedAt={vm.exportedAt} /> : null}
       review={eligible ? <TaskReviewWorkflow key={eligible} styles={styles} taskId={eligible}
         exportedAt={vm.exportedAt} canReview={lane.state === "review"} session={session(eligible)} /> : null} />;
   }
