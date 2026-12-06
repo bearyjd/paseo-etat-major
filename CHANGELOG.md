@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-06)
 
 - Remember review PRs across app sessions and show their GitHub status on the originating task.
 
