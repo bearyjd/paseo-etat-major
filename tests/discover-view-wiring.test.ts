@@ -113,6 +113,7 @@ test("the Planning screen switches to the Discover view and back, and from there
       "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((discoverProps = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },

@@ -15,6 +15,7 @@ flowchart LR
   Recording[Saved Understand export] --> Handlers
   Handlers --> Views[Sanitized view models and trace joins]
   Views --> Screen
+  Screen --> Navigation[Paseo session lookup and navigation]
 ```
 
 | Boundary | Entry file | Responsibility |
