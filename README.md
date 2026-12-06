@@ -114,20 +114,21 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.1.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.2.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-To install a newer pinned release, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
-then run the install command with the new published tag. Use the same remove command to uninstall.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.2.0`.
+On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
+then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
 manifest's `npm ci --omit=dev --ignore-scripts` step.
 
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). The runner accepts `>=0.1.0 <0.3.0`. Use `v0.2.0` for both Planning and Discover.
+   web dependencies). The runner accepts `>=0.1.0 <0.4.0`. Use `v0.3.0` for Planning, Discover, and Milestones.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
 

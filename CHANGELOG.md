@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-06)
 
 - Add a Now, Next, and Later milestone view for exporters that supply the optional Planning roadmap section.
+- Support État-major 0.3.x alongside 0.1.x and 0.2.x. Use État-major v0.3.0 for milestones.
 
 ## 0.1.0 (2026-12-04)
 

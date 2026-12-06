@@ -41,10 +41,10 @@ URLs and oversized strings. Never produced by the exporter.
 
 ## exports/pilot-roadmap.json (recorded)
 
-Planning output of the upstream roadmap implementation against [the real pilot workspace](../pilot/README.md).
+Planning output of État-major v0.3.0 against [the real pilot workspace](../pilot/README.md).
 It contains a Now milestone and two tasks with merged PRs awaiting human acceptance. To regenerate it, run
 `etat-major export planning --json --workspace=<repo>/pilot --project=paseo-etat-major --prs=<repo>/pilot/prs.json`
-with a roadmap-capable exporter.
+with that exporter tag.
 
 ## exports/hostile.handcrafted.json (HAND-CRAFTED, not recorded)
 Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 control characters, `<script>`,

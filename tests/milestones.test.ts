@@ -9,7 +9,7 @@ import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, load, press, texts } from "./ui-harness.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
-const model = (data: unknown) => buildPlanningVm({ data: PlanningPayload.parse(data), exportedAt: new Date().toISOString(), version: "0.2.0" });
+const model = (data: unknown) => buildPlanningVm({ data: PlanningPayload.parse(data), exportedAt: new Date().toISOString(), version: "0.3.0" });
 const styles = makeStyles(sentinelTheme, { compact: true });
 
 function screen(data: unknown) {
