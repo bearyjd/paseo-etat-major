@@ -33,7 +33,7 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 
 ## Pilot readiness
 
-The active installation runs plugin `v0.3.0` with exporter `v0.3.0`. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
+The active installation runs plugin `v0.7.0` with exporter `v0.3.0`. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
 
 The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording.
 

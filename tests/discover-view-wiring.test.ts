@@ -115,6 +115,7 @@ test("the Planning screen switches to the Discover view and back, and from there
       "./TraceSections.tsx": { TaskTraceSection: () => null },
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },

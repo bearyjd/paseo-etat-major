@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { prepareReviewPatch } from "../server/review-patch.ts";
+import { readTaskReviewDetails } from "../server/task-source.ts";
 import { ReviewInput } from "../shared/review-contract.ts";
 
 const task = "paseo-etat-major/0012";
@@ -66,4 +67,39 @@ test("review rejects mismatched task IDs, duplicate or symlink files, and missin
   await symlink(external, file);
   assert.equal(await prepareReviewPatch(root, "paseo-etat-major", approve, day), undefined);
   assert.equal(ReviewInput.safeParse({ task, reviewer, outcome: "reject", reason: "   " }).success, false);
+});
+
+test("review details expose authored criteria and only independently verified acceptance", async (t) => {
+  const { root, file } = await workspace(t);
+  const read = (verified: boolean) => readTaskReviewDetails(root, "paseo-etat-major", task, verified);
+  const reviewDetails = await read(false);
+  assert.ok(reviewDetails.kind === "available");
+  assert.deepEqual(reviewDetails.criteria, ["A reviewer opens the cited finding and follows Delivery back to this task."]);
+  assert.equal(reviewDetails.accepted, undefined);
+  const approval = await prepareReviewPatch(root, "paseo-etat-major", approve, day);
+  assert.ok(approval);
+  await writeFile(file, approval.proposed);
+  const unverified = await read(false);
+  assert.ok(unverified.kind === "available");
+  assert.equal(unverified.accepted, undefined);
+  const done = await read(true);
+  assert.ok(done.kind === "available");
+  assert.deepEqual(done.accepted, { by: reviewer, on: day });
+});
+
+test("review details distinguish an empty checklist from invalid data and bound untrusted text", async (t) => {
+  const source = original.split("acceptance:")[0]!;
+  const { root, file } = await workspace(t, source + "---\n");
+  const read = () => readTaskReviewDetails(root, "paseo-etat-major", task, false);
+  assert.deepEqual(await read(), { kind: "available", criteria: [], omitted: 0, accepted: undefined });
+  await writeFile(file, source + "acceptance: broken\n---\n");
+  assert.deepEqual(await read(), { kind: "unavailable" });
+  const many = Array.from({ length: 21 }, (_, index) => index ? `  - Item ${index}` : `  - "Start\u202E ${"x".repeat(500)}"`).join("\n");
+  await writeFile(file, source + "acceptance:\n" + many + "\n---\n");
+  const details = await read();
+  assert.ok(details.kind === "available");
+  assert.equal(details.criteria.length, 20);
+  assert.equal(details.omitted, 1);
+  assert.equal(details.criteria[0]?.length, 400);
+  assert.ok(details.criteria[0]?.endsWith("…") && !details.criteria[0]?.includes("\u202E"));
 });

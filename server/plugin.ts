@@ -2,11 +2,12 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
-import { reviewCreateDraft, reviewPrepare, reviewStatus, type DraftResult, type ReviewInput, type ReviewResult, type ReviewStatus } from "../shared/review-contract.ts";
+import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewStatus, type DraftResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, draftDigest, getGitHubReviewStatus } from "./github-review.ts";
 import { createReviewLinkStore } from "./review-links.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
+import { readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
@@ -159,6 +160,23 @@ export function createPlugin(
     } catch {
       return { kind: "unavailable" };
     }
+  });
+
+  server.handle(reviewDetails, async ({ task }): Promise<TaskReviewDetails> => {
+    const state = await settings.read();
+    if (state.status !== "ready" || !state.values.workspace || state.values.project !== task.split("/")[0]) {
+      return { kind: "unavailable" };
+    }
+    const snapshot = await planning.load(false);
+    if (!snapshot.ok || snapshot.data.project !== state.values.project) return { kind: "unavailable" };
+    const matches = snapshot.data.tasks.filter((row) => row.id === task);
+    if (matches.length !== 1) return { kind: "unavailable" };
+    const evidence = matches[0]!.evidence.accepted;
+    const details = await readTaskReviewDetails(state.values.workspace, state.values.project, task,
+      evidence !== "unverified" && evidence.length > 0);
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return { kind: "unavailable" };
+    return details;
   });
 
   return () => {

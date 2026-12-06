@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 (2026-12-06)
+
+- Show authored acceptance criteria beside task review actions and display the recorded reviewer and date for accepted tasks.
+
 ## 0.6.0 (2026-12-06)
 
 - Remember review PRs across app sessions and show their GitHub status on the originating task.

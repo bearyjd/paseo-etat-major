@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-Plugin v0.6.0 remembers review PRs on their originating tasks and shows their GitHub status. The v0.3.0 release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.6.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.6.0) · [Pilot](docs/TRACE-PILOT.md)
+Plugin v0.7.0 puts authored acceptance criteria beside the review controls and shows recorded reviewer attribution on completed tasks. The v0.3.0 release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.7.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.7.0) · [Pilot](docs/TRACE-PILOT.md)
 
 ## Delivery milestones
 
@@ -32,6 +32,7 @@ Plugin v0.6.0 remembers review PRs on their originating tasks and shows their Gi
 | **v0.4.0 · 5. Propose a review outcome** | Tasks awaiting review offer approval, rejection, and rework. A reviewer previews the proposed task change as a Git patch. [Review a task](README.md#review-a-task) | Approval records the reviewer and date in the patch. Rejection or rework includes a reason. The outcome goes through Git review. |
 | **v0.5.0 · 6. Create a draft review PR** | Publish the previewed change to a configured GitHub repository and open the resulting review PR from Paseo. [Draft PR setup](README.md#create-a-github-draft-pr) | Confirm the destination and exact task change before publishing. A retry resolves to the existing review branch and PR. |
 | **v0.6.0 · 7. Follow the review outcome** | Show the latest review PR created from the task on this daemon and its status when the task reopens. [Review workflow](README.md#create-a-github-draft-pr) | An open draft leads back to its PR. After a rework proposal merges, session navigation comes first. |
+| **v0.7.0 · 8. Put acceptance criteria beside review actions** | Show the task’s authored acceptance criteria on its Review and Done screens. [Review a task](README.md#review-a-task) | A reviewer sees what to verify before choosing an outcome. Completed tasks show the recorded reviewer and date when Planning confirms acceptance. |
 
 The plugin reads bounded, versioned exports and prepares task changes for Git review. Work on live evidence collection or release-tag correlation starts with an upstream contract and a concrete pilot need. Issue synchronization, workspace writes, agent scheduling, and transcript capture are outside this roadmap. [Plugin security model](https://github.com/bearyjd/paseo-etat-major/blob/main/SECURITY.md) · [Upstream delivery roadmap](https://github.com/bearyjd/etat-major/blob/main/docs/DELIVERY-ROADMAP.md)
 
