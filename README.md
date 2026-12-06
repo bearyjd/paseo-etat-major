@@ -211,7 +211,7 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
     editor. Check the same steps at compact width and verify a changed source file asks for a new preview.
 
 ## Install, update and uninstall
-Install from a release tag, never a branch (replace the tag with the current release):
+Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
     paseo plugin install git:bearyjd/paseo-etat-major --ref v0.8.0
     paseo plugin ls
@@ -227,7 +227,10 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). The runner accepts `>=0.1.0 <0.6.0`. Use `v0.5.0` for Planning, Discover, and Milestones.
+   web dependencies). With the published plugin `v0.8.0`, use exporter `v0.3.0` for Planning, Discover, and
+   Milestones. The plugin accepts exporters `>=0.1.0 <0.4.0`.
+   The compatibility change on main extends that range to `>=0.1.0 <0.6.0`. Wait for a plugin release
+   that includes the change before selecting exporter `v0.5.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
 
