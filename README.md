@@ -15,7 +15,7 @@ when the payload has a state this plugin does not know). `In progress` and `Revi
 names a recorded pull request file (see Recorded inputs below); the plugin never passes `--repo`.
 Tapping a task shows its seven evidence fields; `unverified`
 is a muted pill, never a percentage. Features and sources follow. Each error code has one fixed sentence and hint.
-Settings (executable, workspace, project, optional pull requests and releases files) open from the same screen
+Settings (executable, workspace, project, and optional pull request, release, and Understand recordings) open from the same screen
 (`initialPage=settings` param or the Settings button). The sidebar row shows a task-count summary (with a spoken label) only after the screen has loaded data; it
 never runs an export itself. The SDK's `SidebarRow` has no accessibility-label prop, so the label sits on the row's
 trailing text.
@@ -69,8 +69,20 @@ In Planning or **Why this task**, open a feature's **Code targets** and choose *
 The inspector shows declared code paths from `components/<project>.yaml`, the summary's provenance and review status,
 and the link's state. Missing, invalid, or ambiguous declarations stay visible as gaps.
 
-The inspector uses the same Planning snapshot and refresh button. That export has no source revision or recorded
-inventory, so the inspector shows the declaration and reports that the revision is unavailable. [Component format](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/components.md)
+Set **Understand recording** to the absolute path of a saved `etat-major/understand@1` JSON file for the same project.
+The inspector then shows recorded Floorplan and Trail revisions, ownership coverage, and per-component counts where
+the qualified ID and declared paths match. Missing or invalid artifacts and mismatched recorded revisions are visible
+in the inspector. The revision comparison describes the inputs supplied at capture time. Coverage describes the
+recorded inventory. Symbol counts require Trail.
+
+Create the file on the host with État-major v0.3.0 and the captured artifacts, then refresh Planning after replacing it:
+
+    etat-major export understand --json --workspace=<workspace> --project=<id> --graph=<floorplan-graph> \
+      --source-revision=<source-commit> --floorplan-revision=<floorplan-commit> > <dir>/understand.json
+
+Use only documented revision flags for artifacts whose source commits you recorded. See the
+[Understand export contract](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/understand-export.md)
+and the [pilot recording](fixtures/README.md#exportspilot-understandjson-recorded).
 
 ## Milestones
 
@@ -83,7 +95,7 @@ The view reuses the Planning export and refresh action. It needs an exporter tha
 gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
 ## Recorded inputs
-Both optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
+The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
 the etat-major ProgressEvidence documentation (write `[]` for an empty recording):
 
     gh pr list --state all --limit 1000 --json number,title,body,state,isDraft,mergedAt,headRefName,reviewDecision,statusCheckRollup,mergeCommit > <dir>/prs.json
@@ -166,6 +178,7 @@ Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), 
 - `workspace`: clean absolute path to the workspace directory.
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
 - `prs`, `releases` (optional): clean absolute paths to recorded JSON files; empty means the flag is not passed.
+- `understand` (optional): clean absolute path to a regular Understand JSON file, up to 4 MiB. Leave it empty to show declarations from Planning alone.
 Relative paths, `..` segments and bad ids are rejected by the schema; rejection messages never echo the value.
 Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 
@@ -178,9 +191,9 @@ RPCs (`shared/contracts.ts`, wired in `server/plugin.ts`; the plugin registers s
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 Results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
-`shared/errors.ts` (the UI maps one state per code). The cache is in memory only, keyed by the configured
-(executable, workspace, project, prs, releases; Discover ignores the last two), and cleared by the plugin cleanup; an
-export that finishes after cleanup is dropped.
+`shared/errors.ts` (the UI maps one state per code). A successful Planning reply can also carry `architectureEvidence`.
+Both caches key on executable, workspace, and project. The Planning cache also keys on all three recording paths.
+Plugin cleanup clears the in-memory caches and drops exports that finish afterwards.
 Runner logs carry a code and a redacted line, never a setting value.
 
 ## Development

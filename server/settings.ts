@@ -14,6 +14,7 @@ export const SettingsSchema = z.object({
   project: projectId.optional(),
   prs: optionalPath,
   releases: optionalPath,
+  understand: optionalPath,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

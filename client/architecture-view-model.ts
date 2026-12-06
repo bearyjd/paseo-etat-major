@@ -1,4 +1,5 @@
 import type { PlanningPayload } from "../shared/planning-schema.ts";
+import type { ArchitectureEvidence } from "../shared/understand-schema.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 
 type Link = PlanningPayload["features"][number]["architecture"][number];
@@ -9,7 +10,15 @@ const title = (value: string) => sanitizeText(value, CAPS.title);
 const COMPONENT_ID = /^[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*$/;
 const PATH_LIMIT = 12;
 
-function componentView(row: Component) {
+function componentView(row: Component, recording: ArchitectureEvidence | undefined) {
+  const evidence = recording?.status === "recorded" ? recording.data : null;
+  const matches = evidence?.components.filter((item) => item.id === row.id) ?? [];
+  const match = matches.length === 1 ? matches[0] : undefined;
+  const counts = evidence?.coverage.inventory === "available"
+    && match?.paths.length === row.paths.length
+    && match.paths.every((path, index) => path !== "[redacted location]" && path === row.paths[index])
+    ? { files: match.files, symbols: evidence.artifacts[1].status === "present" ? match.symbols : null }
+    : null;
   return {
     id: ref(row.id),
     label: title(row.label),
@@ -21,6 +30,11 @@ function componentView(row: Component) {
     summary: row.summary === null ? null : sanitizeText(row.summary, CAPS.prose, { allowNewline: true }),
     summaryProvenance: row.summary_provenance === null ? null : title(row.summary_provenance),
     reviewed: row.reviewed,
+    recording: recording?.status,
+    coverage: evidence?.coverage,
+    artifacts: evidence?.artifacts,
+    issues: evidence ? evidence.issues.length + evidence.omitted_issues : 0,
+    counts,
   };
 }
 
@@ -35,7 +49,7 @@ export interface ArchitectureRow {
   readonly inspection?: Inspection;
 }
 
-export function buildArchitectureMapper(data: Pick<PlanningPayload, "project" | "components" | "sources">) {
+export function buildArchitectureMapper(data: Pick<PlanningPayload, "project" | "components" | "sources">, recording?: ArchitectureEvidence) {
   const prefix = `${data.project}/`;
   const declaration = data.sources.find(({ label }) => label === "Component declarations")?.status;
   const components = new Map<string, Component | null>();
@@ -60,7 +74,7 @@ export function buildArchitectureMapper(data: Pick<PlanningPayload, "project" | 
     if (row === undefined || link.target === null || link.state !== "existing") {
       return { kind: "unavailable", message: "The Planning export did not resolve this component." };
     }
-    return { kind: "resolved", component: componentView(row) };
+    return { kind: "resolved", component: componentView(row, recording) };
   }
 
   return (link: Link): ArchitectureRow => ({

@@ -1,9 +1,15 @@
 import { VERSION } from "../shared/version.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRunner, type ExportResult, type Runner } from "../server/runner.ts";
 import { createPlugin } from "../server/plugin.ts";
 import { SettingsSchema } from "../server/settings.ts";
+import { readUnderstandRecording } from "../server/understand-recording.ts";
+import { MAX_INPUT_BYTES } from "../server/validate-input.ts";
+import { PlanningResult } from "../shared/contracts.ts";
 import { EXE, WS, goodEntries, harness, okScript, type Script } from "./runner-harness.ts";
 import { fakeServer } from "./fake-server.ts";
 
@@ -232,7 +238,7 @@ test("changing only the prs file re-exports with the new argv; an empty value eq
   assert.equal(exports()[2]!.args.some((a) => a.startsWith("--prs")), false);
 });
 
-for (const key of ["prs", "releases"] as const) test(`${key} setting: optional, empty allowed, same length and cleanliness rules as other paths`, () => {
+for (const key of ["prs", "releases", "understand"] as const) test(`${key} setting: optional, empty allowed, same length and cleanliness rules as other paths`, () => {
   const path = (n: number) => "/" + "a".repeat(n - 1);
   for (const v of [undefined, "", "/srv/rec/in.json", path(4096)]) {
     const r = SettingsSchema.safeParse({ ...GOOD, [key]: v });
@@ -243,6 +249,35 @@ for (const key of ["prs", "releases"] as const) test(`${key} setting: optional, 
   }
   const r = SettingsSchema.safeParse({ [key]: "secret-relative-value" });
   assert.ok(!r.success && !JSON.stringify(r.error.issues).includes("secret-relative-value"));
+});
+
+test("Planning reads a configured project recording and refresh rechecks it without affecting the board", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "paseo-understand-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, "understand.json");
+  const s = setup({ ...GOOD, understand: path });
+  const missing = await s.call("etat-major.planning.get");
+  assert.equal(missing.ok, true);
+  assert.deepEqual(missing.architectureEvidence, { status: "missing" });
+
+  const serialized = await readFile(new URL("../fixtures/exports/pilot-understand.json", import.meta.url), "utf8");
+  const recording = JSON.parse(serialized);
+  await writeFile(path, serialized);
+  assert.deepEqual(await readUnderstandRecording(path, GOOD.project), { status: "project-mismatch" });
+  await writeFile(path, JSON.stringify({ ...recording, project: GOOD.project, files: ["unprojected value"] }));
+  assert.deepEqual(await s.call("etat-major.planning.get"), missing);
+  const refreshed = PlanningResult.parse(await s.call("etat-major.planning.refresh"));
+  assert.ok(refreshed.ok && refreshed.architectureEvidence?.status === "recorded");
+  assert.equal(refreshed.architectureEvidence.data.artifacts[0].digest, recording.artifacts[0].digest);
+  assert.ok(!JSON.stringify(refreshed).includes("unprojected value"));
+
+  const link = join(dir, "symlink.json");
+  await symlink(path, link);
+  assert.deepEqual(await readUnderstandRecording(link, GOOD.project), { status: "invalid" });
+  await truncate(path, MAX_INPUT_BYTES + 1);
+  assert.deepEqual(await readUnderstandRecording(path, GOOD.project), { status: "invalid" });
+  await writeFile(path, "bad JSON");
+  assert.deepEqual(await readUnderstandRecording(path, GOOD.project), { status: "invalid" });
 });
 
 test("changing only the releases file re-exports; the same path as prs is a different key", async () => {
