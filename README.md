@@ -84,6 +84,21 @@ Use only documented revision flags for artifacts whose source commits you record
 [Understand export contract](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/understand-export.md)
 and the [pilot recording](fixtures/README.md#exportspilot-understandjson-recorded).
 
+## Open a linked session
+
+On the same Paseo host, give an existing session the label `etat-major-task` with the exact project-qualified task ID.
+For example, use Paseo CLI to label an existing session in the pilot:
+
+    paseo agent update <agent-id> --label etat-major-task=paseo-etat-major/0012
+
+Open that task in Planning and choose **Open linked session**. Paseo searches the selected host and opens the
+session when exactly one visible, unarchived match is available. An empty or ambiguous result stays on the task.
+The action appears on apps with plugin agent navigation.
+
+In the sidebar, choose **État-major · Return to task** to reopen the originating task. The return is available in the
+same app and host until you use it or close the app. The handoff reads Paseo session labels and opens the existing
+session. Session controls stay in Paseo.
+
 ## Milestones
 
 Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,

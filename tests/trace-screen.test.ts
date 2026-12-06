@@ -97,7 +97,7 @@ test("the delivery section loads Planning and opens a task by its id", async () 
   assert.deepEqual(opened, ["harbor/0003"]);
 });
 
-function planningScreen() {
+function planningScreen(params: Record<string, string> = {}) {
   const h = host(reply);
   const seen: { discover: Props | null; trace: Props | null } = { discover: null, trace: null };
   const { PlanningScreen } = load(
@@ -107,6 +107,7 @@ function planningScreen() {
       "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((seen.discover = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -115,10 +116,18 @@ function planningScreen() {
     },
     { setInterval: () => 0, clearInterval: () => {} },
   );
-  const props: Props = { params: {}, theme: sentinelTheme, layout: { compact: true } };
+  const props: Props = { params, theme: sentinelTheme, layout: { compact: true } };
   const settle = () => h.rt.settle(PlanningScreen, props);
   return { seen, settle };
 }
+
+test("the sidebar return parameter restores the exact task and reports a missing task", async () => {
+  const restored = planningScreen({ task: "harbor/0003" });
+  assert.ok(texts(await restored.settle()).includes("Back to list"));
+  assert.equal((restored.seen.trace?.task as { id: string }).id, "harbor/0003");
+  const missing = await planningScreen({ task: "harbor/9999" }).settle();
+  assert.ok(texts(missing).includes("Task harbor/9999 is not in this planning export."));
+});
 const openTaskRow = (tree: Node[], title: string) => press(tree, title);
 
 test("the screen goes from a task to a decision and back to a task by id", async () => {

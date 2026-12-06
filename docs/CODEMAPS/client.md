@@ -2,11 +2,12 @@
 
 | Surface | Files | What to follow |
 | --- | --- | --- |
-| Sidebar | [`index.client.tsx`](../../index.client.tsx), [`summary-store.ts`](../../client/summary-store.ts) | The footer row opens the screen. Planning publishes the summary the row subscribes to. |
+| Sidebar | [`index.client.tsx`](../../index.client.tsx), [`summary-store.ts`](../../client/summary-store.ts) | The footer row opens the screen and passes a pending session return as a task parameter. Planning publishes the summary the row subscribes to. |
 | Planning | [`PlanningScreen.tsx`](../../client/PlanningScreen.tsx), [`view-model.ts`](../../client/view-model.ts) | Select a lane, open a task, and inspect its seven evidence fields and human acceptance. |
 | Discover | [`DiscoverView.tsx`](../../client/DiscoverView.tsx), [`DiscoverBoard.tsx`](../../client/DiscoverBoard.tsx), [`discover-view-model.ts`](../../client/discover-view-model.ts) | Select decisions or research, then open a record for rationale, citations, or findings. |
 | Milestones | [`MilestoneView.tsx`](../../client/MilestoneView.tsx), [`roadmap-view-model.ts`](../../client/roadmap-view-model.ts) | Use the shared Planning snapshot to group milestones by horizon, inspect blockers and acceptance, and open a task. |
 | Code targets | [`FeatureArchitecture.tsx`](../../client/FeatureArchitecture.tsx), [`architecture-view-model.ts`](../../client/architecture-view-model.ts) | Inspect declared components from Planning or the task trace. Resolve unique qualified IDs, show summary review and recorded revision gaps, and join inventory counts by ID and declared paths. |
+| Session handoff | [`TaskSessionAction.tsx`](../../client/TaskSessionAction.tsx), [`session-handoff.ts`](../../client/session-handoff.ts) | Resolve one visible session using the selected host's Paseo SDK and the task label. Navigate with Paseo's agent action and keep the task ID in memory for the sidebar return. |
 | Settings | [`SettingsPage.tsx`](../../client/SettingsPage.tsx), [`settings-def.ts`](../../client/settings-def.ts) | Save the host-scoped paths and project with the settings revision. [`server/settings.ts`](../../server/settings.ts) validates the saved values. |
 | Shared presentation | [`use-export.ts`](../../client/use-export.ts), [`styles.ts`](../../client/styles.ts), [`controls.tsx`](../../client/controls.tsx) | Discover and the trace sections use the shared export hook. Planning and the hook share `settleLoad`, which preserves the last successful view on a failed manual refresh. Controls and colors follow the host theme. |
 

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as sessionHandoff from "../client/session-handoff.ts";
 import vm from "node:vm";
 import ts from "typescript";
 import * as ids from "../shared/ids.ts";
@@ -31,7 +32,7 @@ function fakeServer() {
   return { ctx, handled, registered };
 }
 
-type RowElement = { props: { onPress: () => void; trailing?: { props: { style: { color: string } } } } };
+type RowElement = { props: { label: string; onPress: () => void; trailing?: { props: { style: { color: string } } } } };
 
 function fakeClient() {
   const added: string[] = [];
@@ -80,6 +81,7 @@ function loadClientEntry(summary: { short: string; label: string } | null = null
     "react/jsx-runtime": { jsx: (type: unknown, props: unknown) => ({ type, props }), jsxs: () => null, Fragment: null },
     "@getpaseo/plugin/client/ui": { SidebarRow: () => null },
     "./client/PlanningScreen.tsx": { PlanningScreen: () => null },
+    "./client/session-handoff.ts": sessionHandoff,
     "./client/summary-store.ts": { getSummary: () => summary, subscribeSummary: () => () => {} },
     "./client/styles.ts": styles,
     react: { useSyncExternalStore: (_s: unknown, get: () => unknown) => get() },
@@ -95,7 +97,7 @@ function loadClientEntry(summary: { short: string; label: string } | null = null
   return mod.exports as never;
 }
 
-const hostProps = { theme: sentinelTheme, layout: { compact: false, platform: "web" } };
+const hostProps = { theme: sentinelTheme, host: { id: "test-host", label: "Test host" }, layout: { compact: false, platform: "web" } };
 
 test("client entry default-exports contribute() returning cleanup, registers screen and footer row", () => {
   const mod = loadClientEntry();
@@ -119,4 +121,20 @@ test("the sidebar row's trailing summary text takes its color from the host them
   loadClientEntry({ short: "7 tasks", label: "x" }).default(ctx as never);
   const element = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
   assert.equal(element.props.trailing?.props.style.color, sentinelTheme.colors.foregroundMuted);
+});
+
+test("the sidebar opens a pending task once and uses the normal entry on other hosts", (t) => {
+  const { ctx, components } = fakeClient();
+  loadClientEntry().default(ctx as never);
+  const { host } = hostProps;
+  sessionHandoff.setSessionReturn(host.id, "harbor/0003");
+  t.after(() => sessionHandoff.setSessionReturn(host.id, null));
+  const opened: unknown[] = [];
+  const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
+  assert.equal(components.footer!({ ...props, host: { ...host, id: "another" } }).props.label, "État-major");
+  const row = components.footer!(props);
+  assert.equal(row.props.label, "État-major · Return to task");
+  row.props.onPress();
+  assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID, params: { task: "harbor/0003" } }]));
+  assert.equal(components.footer!(props).props.label, "État-major");
 });

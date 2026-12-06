@@ -9,10 +9,11 @@ import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
+import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
-import { findOne } from "./links.ts";
+import { findOne, localId } from "./links.ts";
 import { acceptance, allTasks } from "./trace-view-model.ts";
 import {
   LOAD_ERROR_VIEW,
@@ -41,8 +42,8 @@ function Section({ styles, title, children }: { styles: Styles; title: string; c
   );
 }
 
-// An open task, named by its row key (tapped here) or by its id (followed from Discover).
-type OpenTask = { readonly by: "key" | "link"; readonly value: string } | null;
+// An open task, named by its row key or project-qualified ID.
+type OpenTask = { readonly by: "key" | "link" | "return"; readonly value: string } | null;
 
 function TaskDetail({ styles, task, lane, onBack, trace }: { styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode }) {
   const accepted = acceptance(task);
@@ -91,7 +92,9 @@ interface BoardProps {
 }
 
 function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) {
-  const found = open === null ? null : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
+  const found = open === null || (open.by === "return" && !open.value.startsWith(`${vm.project}/`))
+    ? null
+    : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
   if (found?.kind === "one") {
     const { task, lane } = found.row;
     return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }} trace={trace(task)} />;
@@ -99,7 +102,7 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) 
   const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
   return (
     <View style={styles.loose}>
-      {open?.by === "link" ? <Text style={styles.text.warning}>{found?.kind === "many" ? `More than one task has the id ${open.value}.` : `Task ${open.value} is not in this planning export.`}</Text> : null}
+      {open && open.by !== "key" ? <Text style={styles.text.warning}>{found?.kind === "many" ? `More than one task has the id ${open.value}.` : `Task ${open.value} is not in this planning export.`}</Text> : null}
       <View accessibilityRole="tablist" style={styles.row}>
         {vm.lanes.map((l) => (
           <Pressable key={l.state} accessibilityRole="tab" accessibilityState={{ selected: l.state === lane.state }} onPress={() => { onPick(l.state); onOpen(null); }} style={l.state === lane.state ? styles.tabSelected : styles.tab}>
@@ -137,20 +140,28 @@ function Issues({ styles, issues }: { styles: Styles; issues: NonNullable<Planni
   );
 }
 
-export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
+export function PlanningScreen({ params, theme, layout, host, navigation }: PluginScreenProps) {
   const getRpc = useRpc(planningGet);
   const refreshRpc = useRpc(planningRefresh);
   const rpcs = useRef({ getRpc, refreshRpc });
   rpcs.current = { getRpc, refreshRpc };
   const alive = useRef(true);
-  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "settings">(params.initialPage === "settings" ? "settings" : "planning");
+  const returnTask = localId(params.task ?? "");
+  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
-  const [open, setOpen] = useState<OpenTask>(null);
+  const [open, setOpen] = useState<OpenTask>(returnTask ? { by: "return", value: returnTask } : null);
   const [focusDecision, setFocusDecision] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (returnTask) {
+      setOpen({ by: "return", value: returnTask });
+      setPage("planning");
+    }
+  }, [returnTask]);
 
   // Freshness is derived at render time from the raw export time, so a screen left open
   // still ages: re-render once a minute.
@@ -243,16 +254,26 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
               open={open}
               onPick={setPicked}
               onOpen={setOpen}
-              trace={(task) => (
-                <TaskTraceSection
-                  key={task.key}
-                  styles={styles}
-                  nowMs={nowMs}
-                  planning={loaded.vm}
-                  task={task}
-                  onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
-                />
-              )}
+              trace={(task) => {
+                const taskId = task.linkId;
+                const eligible = taskId?.startsWith(`${loaded.vm.project}/`)
+                  && findOne(allTasks(loaded.vm), (row) => row.task.linkId, taskId).kind === "one";
+                return (
+                  <>
+                    {eligible && navigation && taskId ? (
+                      <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
+                    ) : null}
+                    <TaskTraceSection
+                      key={task.key}
+                      styles={styles}
+                      nowMs={nowMs}
+                      planning={loaded.vm}
+                      task={task}
+                      onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
+                    />
+                  </>
+                );
+              }}
             />}
           </>
         )}
