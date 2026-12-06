@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { DraftResult, ReviewInput } from "../shared/review-contract.ts";
+import type { DraftResult, ReviewInput, ReviewPullState } from "../shared/review-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 
@@ -19,6 +19,12 @@ const Pull = z.object({
   base: z.object({ ref: z.string() }),
 });
 const Pulls = z.array(Pull).max(2);
+const PullState = Pull.extend({
+  state: z.enum(["open", "closed"]),
+  draft: z.boolean(),
+  merged: z.boolean(),
+  head: Pull.shape.head.extend({ ref: z.string() }),
+});
 
 class GitHubResponseError extends Error {
   readonly status: number;
@@ -79,9 +85,15 @@ export function draftDigest(config: GitHubConfig, workspace: string, change: Rev
 
 const titles = { approve: "Approve", reject: "Reject", rework: "Request rework for" } as const;
 
+export type PublishedReview = Extract<DraftResult, { ok: false }> | {
+  ok: true;
+  number: number;
+  head: string;
+};
+
 export async function createGitHubDraft(
   config: GitHubConfig, review: ReviewInput, change: ReviewPatch, send: Network = globalThis.fetch,
-): Promise<DraftResult> {
+): Promise<PublishedReview> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25_000);
   const request = githubRequest(config, send, controller.signal);
@@ -163,9 +175,31 @@ export async function createGitHubDraft(
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
       throw new BaseChanged();
     }
-    return { ok: true, number: pull.number };
+    return { ok: true, number: pull.number, head };
   } catch (error) {
     return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function getGitHubReviewStatus(
+  config: GitHubConfig, number: number, task: string, head: string, send: Network = globalThis.fetch,
+): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const request = githubRequest(config, send, controller.signal);
+    const pull = await request(`pulls/${number}`, PullState);
+    const prefix = `etat-major/review/${task}-`;
+    if (pull.number !== number || pull.head.repo.full_name.toLowerCase() !== config.repository ||
+        !pull.head.ref.startsWith(prefix) || !/^[a-f0-9]{24}$/.test(pull.head.ref.slice(prefix.length))) {
+      return { state: "unavailable", sameProposal: false };
+    }
+    const state = pull.merged ? "merged" : pull.state === "closed" ? "closed" : pull.draft ? "draft" : "open";
+    return { state, sameProposal: pull.head.sha === head };
+  } catch {
+    return { state: "unavailable", sameProposal: false };
   } finally {
     clearTimeout(timeout);
   }

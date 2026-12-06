@@ -26,7 +26,9 @@ type Preview = {
   review: ReviewInput;
 };
 
-export function TaskReview({ styles, taskId }: { styles: Styles; taskId: string }) {
+export function TaskReview({ styles, taskId, onPublished }: {
+  styles: Styles; taskId: string; onPublished: (repository: string, number: number) => void;
+}) {
   const prepare = useRpc(reviewPrepare);
   const create = useRpc(reviewCreateDraft);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -68,8 +70,14 @@ export function TaskReview({ styles, taskId }: { styles: Styles; taskId: string 
     setNotice(null);
     try {
       const reply = await create({ review: result.review, digest: result.draft.digest });
-      if (reply.ok) setPull(reply.number);
-      else setNotice({ text: draftErrors[reply.code], error: true });
+      if (!reply.ok) {
+        setNotice({ text: draftErrors[reply.code], error: true });
+      } else if (reply.remembered) {
+        onPublished(result.draft.repository, reply.number);
+      } else {
+        setPull(reply.number);
+        setNotice({ text: "The PR exists, but its task link could not be saved. You can retry saving the link.", error: true });
+      }
     } catch {
       setNotice({ text: draftErrors["github-failed"], error: true });
     } finally {
@@ -140,6 +148,7 @@ export function TaskReview({ styles, taskId }: { styles: Styles; taskId: string 
                 <View style={styles.tight}>
                   <Text selectable style={styles.text.success}>{`https://github.com/${target.repository}/pull/${pull}`}</Text>
                   <Button styles={styles} label="View review PR" onPress={() => void openPull(target.repository, pull)} />
+                  <Button styles={styles} label="Retry saving task link" disabled={busy} onPress={() => void publish(prepared)} />
                 </View>
               ))}
               {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copyPatch(patch)} /> : null}

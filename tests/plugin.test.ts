@@ -36,6 +36,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
     "etat-major.planning.refresh",
     "etat-major.review.create-draft",
     "etat-major.review.prepare",
+    "etat-major.review.status",
     "etat-major.status.get",
   ]);
   const def = s.definition()!;

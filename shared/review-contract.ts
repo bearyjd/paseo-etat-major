@@ -35,7 +35,7 @@ export const reviewPrepare = defineRpc({
 });
 
 const DraftResult = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), number: z.number().int().positive() }),
+  z.object({ ok: z.literal(true), number: z.number().int().positive(), remembered: z.boolean() }),
   z.object({ ok: z.literal(false), code: z.enum(["unavailable", "task-changed", "base-changed", "github-failed"]) }),
 ]);
 export type DraftResult = z.infer<typeof DraftResult>;
@@ -44,4 +44,25 @@ export const reviewCreateDraft = defineRpc({
   name: "etat-major.review.create-draft",
   input: z.object({ review: ReviewInput, digest: Digest }),
   output: DraftResult,
+});
+
+export const ReviewPullState = z.enum(["draft", "open", "merged", "closed", "unavailable"]);
+export type ReviewPullState = z.infer<typeof ReviewPullState>;
+
+const ReviewStatus = z.discriminatedUnion("kind", [
+  z.object({ kind: z.enum(["none", "unavailable"]) }),
+  z.object({
+    kind: z.literal("linked"),
+    repository: GitHubRepository,
+    number: z.number().int().positive(),
+    state: ReviewPullState,
+    proposal: ReviewInput.optional(),
+  }),
+]);
+export type ReviewStatus = z.infer<typeof ReviewStatus>;
+
+export const reviewStatus = defineRpc({
+  name: "etat-major.review.status",
+  input: z.object({ task }),
+  output: ReviewStatus,
 });

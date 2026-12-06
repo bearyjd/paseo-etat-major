@@ -10,7 +10,7 @@ import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
-import { TaskReview } from "./TaskReview.tsx";
+import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
@@ -93,20 +93,22 @@ interface BoardProps {
   readonly onPick: (lane: string) => void;
   readonly onOpen: (open: OpenTask) => void;
   readonly trace: (task: TaskRow) => ReactNode;
+  readonly session: (taskId: string) => ReactNode;
 }
 
-function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) {
+function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: BoardProps) {
   const found = open === null || (open.by === "return" && !open.value.startsWith(`${vm.project}/`))
     ? null
     : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
   if (found?.kind === "one") {
     const { task, lane } = found.row;
     const taskId = task.linkId;
-    const review = lane.state === "review" && taskId?.startsWith(`${vm.project}/`)
-      && findOne(allTasks(vm), (row) => row.task.linkId, taskId).kind === "one"
-      ? <TaskReview key={taskId} styles={styles} taskId={taskId} />
-      : null;
-    return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }} trace={trace(task)} review={review} />;
+    const eligible = taskId && taskId.startsWith(`${vm.project}/`)
+      && findOne(allTasks(vm), (row) => row.task.linkId, taskId).kind === "one" ? taskId : null;
+    return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }}
+      trace={trace(task)}
+      review={eligible ? <TaskReviewWorkflow key={eligible} styles={styles} taskId={eligible}
+        exportedAt={vm.exportedAt} canReview={lane.state === "review"} session={session(eligible)} /> : null} />;
   }
   const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
   return (
@@ -257,32 +259,26 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               </View>
             ) : null}
             {page === "milestones" ? <MilestoneView styles={styles} roadmap={loaded.vm.roadmap} onOpenTask={openTask} /> : <Board
+              key={host.id}
               styles={styles}
               vm={loaded.vm}
               picked={picked}
               open={open}
               onPick={setPicked}
               onOpen={setOpen}
-              trace={(task) => {
-                const taskId = task.linkId;
-                const eligible = taskId?.startsWith(`${loaded.vm.project}/`)
-                  && findOne(allTasks(loaded.vm), (row) => row.task.linkId, taskId).kind === "one";
-                return (
-                  <>
-                    {eligible && navigation && taskId ? (
-                      <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
-                    ) : null}
-                    <TaskTraceSection
-                      key={task.key}
-                      styles={styles}
-                      nowMs={nowMs}
-                      planning={loaded.vm}
-                      task={task}
-                      onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
-                    />
-                  </>
-                );
-              }}
+              session={(taskId) => navigation ? (
+                <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
+              ) : null}
+              trace={(task) => (
+                <TaskTraceSection
+                  key={task.key}
+                  styles={styles}
+                  nowMs={nowMs}
+                  planning={loaded.vm}
+                  task={task}
+                  onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
+                />
+              )}
             />}
           </>
         )}
