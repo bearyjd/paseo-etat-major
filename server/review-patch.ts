@@ -73,7 +73,14 @@ function proposedTask(source: string, input: ReviewInput, date: string, project:
     + [`## Review · ${label} · ${date}`, "", `Reviewer: ${plain(input.reviewer)}`, "", ...reason, ""].join(newline);
 }
 
-export async function buildReviewPatch(workspace: string, project: string, input: ReviewInput, date: string) {
+export interface ReviewPatch {
+  readonly path: string;
+  readonly original: string;
+  readonly proposed: string;
+  readonly patch: string;
+}
+
+export async function prepareReviewPatch(workspace: string, project: string, input: ReviewInput, date: string): Promise<ReviewPatch | undefined> {
   try {
     const [taskProject, id] = input.task.split("/");
     if (taskProject !== project || !id) return;
@@ -91,7 +98,7 @@ export async function buildReviewPatch(workspace: string, project: string, input
       context: 2,
       timeout: 150,
     });
-    return patch && Buffer.byteLength(patch) <= PATCH_LIMIT ? patch : undefined;
+    return patch && Buffer.byteLength(patch) <= PATCH_LIMIT ? { path: relative, original, proposed: next, patch } : undefined;
   } catch {
     return;
   }

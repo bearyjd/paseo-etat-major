@@ -4,8 +4,9 @@
 - The `executable` setting is an execution pointer: whatever path it names will be run by the daemon. Only point it at a binary you trust and that only you can write to. The plugin validates it, but validation is not a sandbox.
 - Pin a release tag when installing from git (`paseo plugin install git:bearyjd/paseo-etat-major --ref vX.Y.Z`), never a branch: a branch can change under you and the plugin runs with the daemon's privileges.
 - This plugin reads the configured workspace and uses the app's existing Paseo connection for session handoff. It uses Paseo's selected-host access when reading task labels and opening a session. It reads no agent credentials or config, registers no agent hooks, and starts or queues no agent work. The only place that may spawn a process is `server/runner.ts`, which runs the configured `etat-major` executable with a scrubbed environment and no shell.
-- Keep the workspace a read-only clone that you update by hand; the plugin never pulls, writes or fetches.
+- Keep the workspace a read-only clone that you update by hand. The plugin reads the local checkout.
 - Review proposals read only one matched task file and return a bounded Git patch to the requesting app. The reviewer supplies their name, and the Git review process verifies the claim.
+- Optional draft publishing reads a daemon-owned private credential file. An explicit review action sends the proposed task file to the configured repository through `api.github.com`. The server checks the preview identity and the source blob before writing a review branch and draft PR.
 - All text from the export is untrusted. It is sanitized and rendered as plain text only (no Markdown, links or images).
 
 ## Accepted risks
@@ -13,5 +14,6 @@
 - **Execution pointer.** A paired client with settings access can select the `etat-major` executable the daemon runs. The runner checks the file owner, permissions, and resolved location outside the workspace. It also checks ancestors of both the configured and resolved paths and permits root-owned sticky directories such as `/tmp`. Treat settings access as code-execution access.
 - **`setsid` escape.** The exporter runs in its own process group, which is killed on timeout and after every call. A descendant that calls `setsid` leaves the group and survives; this cannot be prevented without a sandbox.
 - **BUSY cycling.** Only one export runs at a time, and a call for the other view, or a different workspace or project, while one runs gets `BUSY`. A paired client can keep alternating keys to starve others. This is accepted as a denial of service within the paired-client trust model.
+- **Shared draft publisher.** Paired clients with access to the plugin can use the configured publisher. Use a token scoped to one repository, and rely on repository branch protection and Git review for acceptance.
 
 Report problems privately to the repository owner via GitHub security advisories.

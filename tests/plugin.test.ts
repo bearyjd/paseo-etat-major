@@ -34,6 +34,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
     "etat-major.discover.refresh",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.review.create-draft",
     "etat-major.review.prepare",
     "etat-major.status.get",
   ]);

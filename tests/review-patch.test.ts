@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildReviewPatch } from "../server/review-patch.ts";
+import { prepareReviewPatch } from "../server/review-patch.ts";
 import { ReviewInput } from "../shared/review-contract.ts";
 
 const task = "paseo-etat-major/0012";
@@ -26,7 +26,7 @@ async function workspace(t: { after: (callback: () => Promise<void>) => void }, 
 test("an approval patch preserves the task body and applies with Git", async (t) => {
   const source = original.replace("status: ready", 'status: "ready" # keep this comment');
   const { root, file } = await workspace(t, source);
-  const patch = await buildReviewPatch(root, "paseo-etat-major", approve, day);
+  const patch = (await prepareReviewPatch(root, "paseo-etat-major", approve, day))?.patch;
   assert.ok(patch);
   assert.equal(await readFile(file, "utf8"), source);
   execFileSync("git", ["apply", "--check"], {cwd: root, input: patch});
@@ -34,7 +34,7 @@ test("an approval patch preserves the task body and applies with Git", async (t)
   const written = await readFile(file, "utf8");
   assert.equal(written, source.replace("---\n", '---\naccepted_by: "Alex \\"R\\""\naccepted_on: "2026-12-06"\n')
     .replace('status: "ready"', "status: done"));
-  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  assert.equal(await prepareReviewPatch(root, "paseo-etat-major", approve, day), undefined);
 });
 
 test("reject and rework append a dated reason and permit Git to apply without a final newline", async (t) => {
@@ -42,7 +42,7 @@ test("reject and rework append a dated reason and permit Git to apply without a 
   const { root, file } = await workspace(t, source);
   for (const outcome of ["reject", "rework"] as const) {
     await writeFile(file, source);
-    const patch = await buildReviewPatch(root, "paseo-etat-major", { task, reviewer, outcome, reason: "Explain the test.\nKeep <html> literal." }, day);
+    const patch = (await prepareReviewPatch(root, "paseo-etat-major", { task, reviewer, outcome, reason: "Explain the test.\nKeep <html> literal." }, day))?.patch;
     assert.ok(patch);
     execFileSync("git", ["apply"], { cwd: root, input: patch });
     const next = await readFile(file, "utf8");
@@ -54,16 +54,16 @@ test("reject and rework append a dated reason and permit Git to apply without a 
 
 test("review rejects mismatched task IDs, duplicate or symlink files, and missing reasons", async (t) => {
   const { root, directory, file } = await workspace(t, original.replace("id: 0012", "id: 0013"));
-  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  assert.equal(await prepareReviewPatch(root, "paseo-etat-major", approve, day), undefined);
   await writeFile(file, original);
   const second = join(directory, "0012-duplicate.md");
   await writeFile(second, original);
-  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  assert.equal(await prepareReviewPatch(root, "paseo-etat-major", approve, day), undefined);
   await rm(file);
   await rm(second);
   const external = join(root, "record.md");
   await writeFile(external, original);
   await symlink(external, file);
-  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  assert.equal(await prepareReviewPatch(root, "paseo-etat-major", approve, day), undefined);
   assert.equal(ReviewInput.safeParse({ task, reviewer, outcome: "reject", reason: "   " }).success, false);
 });

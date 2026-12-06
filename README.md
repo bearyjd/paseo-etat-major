@@ -115,6 +115,21 @@ If the workspace is a subdirectory such as this repository's pilot, add `--direc
 Git review establishes who accepted the change. Refresh Planning after the reviewed change reaches the configured
 workspace.
 
+### Create a GitHub draft PR
+
+The daemon administrator can enable draft publishing for one GitHub repository. Create the private
+file `~/.config/paseo-etat-major/github.json` on the daemon host, owned by the daemon user with mode `0600`:
+
+    {"repository":"owner/repo","workspacePath":"pilot","token":"YOUR_FINE_GRAINED_TOKEN"}
+
+Use a fine-grained token scoped to that repository with **Contents** and **Pull requests** write access.
+Set `workspacePath` to the workspace location in the repository, or omit it for the repository root.
+The configured checkout and GitHub’s default branch must contain the same source task.
+
+After **Preview Git patch**, check the repository shown in the preview and choose **Create draft PR**.
+The plugin opens a draft against the default branch, then offers **View review PR**. An approval takes effect
+after the ordinary Git review and workspace update. **Copy Git patch** remains available for a manual review.
+
 ## Milestones
 
 Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
@@ -228,6 +243,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
+- `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 
 Export results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
 `shared/errors.ts` (the UI maps one state per code). A successful Planning reply can also carry `architectureEvidence`.

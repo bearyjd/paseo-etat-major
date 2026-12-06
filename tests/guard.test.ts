@@ -30,7 +30,7 @@ const FORBIDDEN: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["node:dns", /["'](?:node:)?dns(?:\/promises)?["']/, 'import d from "node:dns/promises"'],
   ["node:dgram", /["'](?:node:)?dgram["']/, 'import d from "node:dgram"'],
   ["node:worker_threads", /["'](?:node:)?worker_threads["']/, 'import w from "node:worker_threads"'],
-  ["fetch(", /\bfetch\s*\(/, "await fetch(url)"],
+  ["network fetch outside the GitHub review adapter", /\bfetch\s*\(|\bglobalThis\.fetch\b/, "await fetch(url)"],
   ["WebSocket", /\bWebSocket\b/, "new WebSocket(u)"],
   ["XMLHttpRequest", /\bXMLHttpRequest\b/, "new XMLHttpRequest()"],
   ["process.binding", /\bprocess\.binding\b/, "process.binding('tcp_wrap')"],
@@ -58,7 +58,8 @@ test("child_process is imported only from server/runner.ts", () => {
 
 for (const [name, re] of FORBIDDEN) {
   test(`no source uses ${name}`, () => {
-    const offenders = files.filter((f) => re.test(f.text)).map((f) => f.rel);
+    const allowed = name === "network fetch outside the GitHub review adapter" ? "server/github-review.ts" : null;
+    const offenders = files.filter((f) => f.rel !== allowed && re.test(f.text)).map((f) => f.rel);
     assert.deepEqual(offenders, []);
   });
 }
