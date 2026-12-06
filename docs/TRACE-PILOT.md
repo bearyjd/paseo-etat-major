@@ -35,6 +35,8 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 
 The active installation runs plugin `v0.3.0` with exporter `v0.3.0`. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
 
-The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording. The pilot still needs native phone verification and both reviewers' timing results.
+The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording.
+
+The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo app 0.17.4, connected to the pilot daemon on Paseo 0.19.1. The device opened Planning, showed finding `research:0001#f1` and the recorded revision and coverage, opened decision `0001` in Discover, and returned through **Delivery** to task `0012`. The pilot still needs both reviewers' timing results.
 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.

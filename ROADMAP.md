@@ -19,14 +19,14 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-The active pilot runs plugin v0.3.0 with État-major v0.3.0. It has Planning, Discover, bidirectional trace, milestones, recorded architecture coverage, and session handoff. The tagged release passed desktop and compact-width web checks. The pilot runbook assigns both real cases to each workflow. Native phone and reviewer timing remain open. [v0.3.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.3.0) · [Pilot](docs/TRACE-PILOT.md)
+The active pilot runs plugin v0.3.0 with État-major v0.3.0. It has Planning, Discover, bidirectional trace, milestones, recorded architecture coverage, and session handoff. The tagged release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.3.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.3.0) · [Pilot](docs/TRACE-PILOT.md)
 
 ## Delivery milestones
 
 | Priority | Proposed increment | Acceptance |
 | --- | --- | --- |
 | **Released · 1. Planning and Discover** | Shipped in `v0.1.0` and verified from the public Git tag on an isolated host. | Finish the native phone and real-project acceptance checklist. [Manual acceptance](README.md#manual-acceptance) |
-| **Released · 2. Connect the first trace** | Navigate from a task to its feature, decision, and cited finding, then back to the linked tasks and human acceptance. [Trace PR](https://github.com/bearyjd/paseo-etat-major/pull/12) | Run the real-project pilot below on web and phone. Cover a rejected alternative, a missing citation, and a merged task awaiting acceptance. |
+| **Released · 2. Connect the first trace** | Navigate from a task to its feature, decision, and cited finding, then back to the linked tasks and human acceptance. [Trace PR](https://github.com/bearyjd/paseo-etat-major/pull/12) | The trace passed real-project web and native Android rehearsals. The Harbor rehearsal covered missing source evidence. Collect reviewer timing and scores. |
 | **v0.2.0 · 3. Show what a milestone needs** | The Now/Next/Later view uses État-major v0.3.0 to display milestones, blockers, and acceptance items. [Milestone export](docs/MILESTONE-EXPORT.md) | Verify on the real pilot that a reviewer can pick a milestone, identify a blocker, and inspect remaining evidence. Native phone and reviewer timing are open. |
 | **v0.3.0 · 4. Connect code and existing sessions** | Inspect a feature's declared code components and recorded Understand evidence. Open a uniquely labelled session on the selected Paseo host and return to the originating task from the sidebar. [Code targets](README.md#code-targets) · [Open a linked session](README.md#open-a-linked-session) | A matching recording shows its revision and coverage. Missing artifacts or differing revisions explain the gap. Session navigation requires a unique visible match and the return restores the exact task. |
 
