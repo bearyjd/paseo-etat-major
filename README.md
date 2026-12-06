@@ -116,6 +116,18 @@ If the workspace is a subdirectory such as this repository's pilot, add `--direc
 Git review establishes who accepted the change. Refresh Planning after the reviewed change reaches the configured
 workspace.
 
+### Open a pull request in GitHub’s editor
+
+In État-major **Settings → GitHub editor**, set **Public repository** to `owner/repo`. Set **Workspace folder**
+to the workspace’s path inside that repository, such as `pilot`, or leave it empty for the repository root.
+
+After **Preview Git patch**, select **Prepare GitHub edit**. The daemon checks that the source task matches the
+public repository’s default branch. Select **Copy proposed file**, then **Open GitHub editor**. Sign in to GitHub,
+replace the file contents with the copied text, and compare the diff with the patch preview. Choose
+**Create a new branch for this commit and start a pull request**. [GitHub’s editor instructions](https://docs.github.com/en/repositories/working-with-files/managing-files/editing-files)
+
+Follow the resulting PR in GitHub. When the reviewed change reaches the configured workspace, refresh Planning.
+
 ### Create a GitHub draft PR
 
 The daemon administrator can enable draft publishing for one GitHub repository. Create the private
@@ -195,16 +207,18 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
     the next action opens the linked session when one is available.
 16. Check the authored acceptance criteria on a task in Review. After an approved change reaches the workspace,
     refresh Planning and verify the recorded reviewer and date on the Done task.
+17. With a public repository configured, prepare the GitHub edit, copy the full proposal, and open the matching task
+    editor. Check the same steps at compact width and verify a changed source file asks for a new preview.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.7.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.8.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.7.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.8.0`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
@@ -243,7 +257,8 @@ Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), 
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
 - `prs`, `releases` (optional): clean absolute paths to recorded JSON files; empty means the flag is not passed.
 - `understand` (optional): clean absolute path to a regular Understand JSON file, up to 4 MiB. Leave it empty to show declarations from Planning alone.
-Relative paths, `..` segments and bad ids are rejected by the schema; rejection messages never echo the value.
+- `editorRepository`, `editorWorkspacePath` (optional): a public GitHub repository and its repository-relative workspace folder.
+Settings reject relative filesystem paths, parent directory segments and invalid IDs. Rejection messages omit the supplied value.
 Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 
 RPCs (wired in `server/plugin.ts`):
@@ -255,6 +270,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
+- `etat-major.review.prepare-editor`: verifies the preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task.
 - `etat-major.review.details`: reads the authored criteria for the matched task and shows the reviewer and date when Planning confirms acceptance.

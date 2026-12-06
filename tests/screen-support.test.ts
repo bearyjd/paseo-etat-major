@@ -8,8 +8,15 @@ test("client settings definition matches the server registration", () => {
   assert.equal(clientSettings.id, SETTINGS_ID);
   assert.equal(clientSettings.version, SETTINGS_VERSION);
   assert.equal(clientSettings.scope, "host");
-  assert.deepEqual(Object.keys(clientSettings.schema.shape).sort(), ["executable", "project", "prs", "releases", "understand", "workspace"]);
+  assert.deepEqual(Object.keys(clientSettings.schema.shape).sort(), ["editorRepository", "editorWorkspacePath", "executable", "project", "prs", "releases", "understand", "workspace"]);
   assert.deepEqual(Object.keys(SettingsSchema.shape).sort(), Object.keys(clientSettings.schema.shape).sort());
+});
+
+test("the browser editor accepts a repository and an optional repository-relative folder", () => {
+  assert.equal(SettingsSchema.safeParse({ editorRepository: "owner/repo", editorWorkspacePath: "platform/pilot" }).success, true);
+  assert.equal(SettingsSchema.safeParse({ editorRepository: "" }).success, true);
+  assert.equal(SettingsSchema.safeParse({ editorRepository: "https://github.com/owner/repo" }).success, false);
+  assert.equal(SettingsSchema.safeParse({ editorWorkspacePath: "../pilot" }).success, false);
 });
 
 test("summary store: empty at first, notifies subscribers, unsubscribe stops notifications", () => {

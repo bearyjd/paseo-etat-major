@@ -11,7 +11,8 @@
 7. [`shared/review-contract.ts`](../../shared/review-contract.ts) defines `etat-major.review.prepare`. The server requires a unique Review task in Planning. [`server/review-patch.ts`](../../server/review-patch.ts) checks the task file and generates a bounded Git patch for the selected outcome.
 8. `etat-major.review.create-draft` rebuilds and verifies the preview. [`server/github-config.ts`](../../server/github-config.ts) reads the private daemon setting. [`server/github-review.ts`](../../server/github-review.ts) checks the GitHub base blob and creates a review commit, branch, and draft PR.
 9. [`server/review-links.ts`](../../server/review-links.ts) records published review links in daemon-owned storage outside the task checkout. `etat-major.review.status` reads the latest saved link for a known task and resolves its current GitHub state by PR number.
-10. `etat-major.review.details` uses the same bounded source reader as patch preparation in [`server/task-source.ts`](../../server/task-source.ts). It returns authored acceptance criteria for a uniquely resolved task and exposes attribution when Planning has accepted evidence.
+10. `etat-major.review.prepare-editor` rebuilds the checked preview and verifies that the public GitHub default branch contains the same source blob. It returns the editor URL and bounded proposed file.
+11. `etat-major.review.details` uses the same bounded source reader as patch preparation in [`server/task-source.ts`](../../server/task-source.ts). It returns authored acceptance criteria for a uniquely resolved task and exposes attribution when Planning has accepted evidence.
 
 ## Where to verify changes
 

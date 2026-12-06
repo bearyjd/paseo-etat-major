@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readGitHubConfig } from "../server/github-config.ts";
-import { createGitHubDraft, draftDigest, getGitHubReviewStatus } from "../server/github-review.ts";
+import { createGitHubDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
 import { createReviewLinkStore } from "../server/review-links.ts";
 import type { ReviewPatch } from "../server/review-patch.ts";
@@ -212,4 +212,77 @@ test("reads PR states by number after branch deletion and identifies edits to th
   assert.deepEqual(await status(), { state: "merged", sameProposal: false });
   repo = "other/project";
   assert.deepEqual(await status(), { state: "unavailable", sameProposal: false });
+});
+
+test("browser handoff reads public GitHub without a token and copies only after matching the original file", async () => {
+  const path = "tasks/project/0012-test with space.md";
+  const reads: string[] = [];
+  let remoteBlob = blob;
+  let privateRepo = false;
+  const send: typeof fetch = async (url, input) => {
+    const endpoint = new URL(String(url));
+    assert.equal(endpoint.origin, "https://api.github.com");
+    assert.equal(input?.method, "GET");
+    assert.equal(input?.redirect, "error");
+    assert.equal(new Headers(input?.headers).get("Authorization"), null);
+    const route = endpoint.pathname.replace("/repos/example/project", "");
+    reads.push(route);
+    if (!route) return Response.json({ default_branch: "main", private: privateRepo, archived: false });
+    if (route === "/git/ref/heads/main") return Response.json({ object: { sha: base } });
+    if (route === `/git/commits/${base}`) return Response.json({ tree: { sha: originalTree }, parents: [] });
+    if (route === `/git/trees/${originalTree}`) return Response.json({ truncated: false, tree: [
+      { path: `pilot/${path}`, type: "blob", mode: "100644", sha: remoteBlob },
+    ] });
+    throw new Error("Unexpected request");
+  };
+  const destination = { repository: config.repository, workspacePath: config.workspacePath };
+  assert.deepEqual(await prepareGitHubEditor(destination, { ...change, path }, send), {
+    ok: true, proposed: change.proposed,
+    url: "https://github.com/example/project/edit/main/pilot/tasks/project/0012-test%20with%20space.md",
+  });
+  assert.equal(reads.length, 4);
+  remoteBlob = base;
+  assert.deepEqual(await prepareGitHubEditor(destination, { ...change, path }, send), { ok: false, code: "base-changed" });
+  privateRepo = true;
+  assert.deepEqual(await prepareGitHubEditor(destination, { ...change, path }, send), { ok: false, code: "github-failed" });
+  assert.deepEqual(await prepareGitHubEditor(destination, { ...change, proposed: "x".repeat(65_537) }, send), { ok: false, code: "too-large" });
+  assert.equal(reads.length, 9);
+});
+
+test("the configured browser destination is bound to the exact preview", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "etat-major-web-editor-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(new URL("../pilot/", import.meta.url), directory, { recursive: true });
+  const source = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
+  const values = { executable: "/test/etat-major", workspace: directory, project: source.project,
+    editorRepository: "Example/Project", editorWorkspacePath: "pilot" };
+  const host = fakeServer(values);
+  const input = { ...review, task: "paseo-etat-major/0012" };
+  let reads = 0;
+  const stop = createPlugin(host.ctx as never, {
+    exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
+    exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+  }, () => Date.UTC(2026, 11, 6, 12), {
+    readConfig: async () => undefined,
+    createDraft: async () => { throw new Error("Browser handoff must not publish."); },
+    prepareEditor: async (destination, change) => {
+      reads++;
+      assert.deepEqual(destination, { repository: "example/project", workspacePath: "pilot" });
+      assert.match(change.proposed, /^status: done$/m);
+      return { ok: true, url: "https://github.com/example/project/edit/main/pilot/task.md", proposed: change.proposed };
+    },
+  });
+  t.after(stop);
+  const prepared = await host.call("etat-major.review.prepare", input);
+  assert.ok(prepared.ok);
+  assert.equal(prepared.draft, undefined);
+  const preview = prepared.editor as { repository: string; digest: string };
+  assert.equal(preview.repository, "example/project");
+  assert.equal(reads, 0);
+  const check = () => host.call("etat-major.review.prepare-editor", { review: input, digest: preview.digest });
+  assert.equal((await check()).ok, true);
+  assert.equal(reads, 1);
+  host.state.values = { ...values, editorWorkspacePath: "other" };
+  assert.deepEqual(await check(), { ok: false, code: "task-changed" });
+  assert.equal(reads, 1);
 });

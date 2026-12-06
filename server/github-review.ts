@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { DraftResult, ReviewInput, ReviewPullState } from "../shared/review-contract.ts";
+import { EDITOR_FILE_LIMIT, type DraftResult, type EditorResult, type GitHubDestination, type ReviewInput, type ReviewPullState } from "../shared/review-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 
@@ -10,6 +10,7 @@ const WithSha = z.object({ sha: Sha });
 const Ref = z.object({ object: WithSha });
 const Commit = z.object({ tree: WithSha, parents: z.array(WithSha) });
 const DefaultBranch = z.object({ default_branch: z.string().min(1).max(250) });
+const PublicRepository = DefaultBranch.extend({ private: z.literal(false), archived: z.literal(false) });
 const Tree = z.object({ truncated: z.literal(false), tree: z.array(z.object({
   path: z.string(), type: z.string(), mode: z.string(), sha: Sha,
 })) });
@@ -36,7 +37,7 @@ class GitHubResponseError extends Error {
 class BaseChanged extends Error {}
 
 type Network = typeof globalThis.fetch;
-function githubRequest(config: GitHubConfig, send: Network, signal: AbortSignal) {
+function githubRequest(config: GitHubDestination & { token?: string }, send: Network, signal: AbortSignal) {
   return async function request<T extends z.ZodType>(
     path: string, schema: T, method: "GET" | "POST" = "GET", data?: object,
   ): Promise<z.infer<T>> {
@@ -45,7 +46,7 @@ function githubRequest(config: GitHubConfig, send: Network, signal: AbortSignal)
       method, redirect: "error", signal,
       headers: {
         Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${config.token}`,
+        ...(config.token ? { Authorization: `Bearer ${config.token}` } : {}),
         "Content-Type": "application/json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "paseo-etat-major",
@@ -77,10 +78,46 @@ function blobSha(contents: string) {
   return createHash("sha1").update(`blob ${Buffer.byteLength(contents)}\0`).update(contents).digest("hex");
 }
 
-export function draftDigest(config: GitHubConfig, workspace: string, change: ReviewPatch) {
+export function draftDigest(config: GitHubDestination, workspace: string, change: ReviewPatch) {
   return createHash("sha256").update(JSON.stringify([
     config.repository, config.workspacePath, workspace, change.path, blobSha(change.original), blobSha(change.proposed),
   ])).digest("hex");
+}
+
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+const branchRef = (name: string) => `git/ref/heads/${encodePath(name)}`;
+const taskPath = (config: GitHubDestination, change: ReviewPatch) => [config.workspacePath, change.path].filter(Boolean).join("/");
+
+async function checkedTaskTree(request: ReturnType<typeof githubRequest>, parent: string, path: string, blob: string) {
+  const original = await request(`git/commits/${parent}`, Commit);
+  const { tree } = await request(`git/trees/${original.tree.sha}?recursive=1`, Tree);
+  const file = tree.find((entry) => entry.path === path);
+  if (!file || !["100644", "100755"].includes(file.mode) || file.type !== "blob" || file.sha !== blob) throw new BaseChanged();
+  return { tree: original.tree.sha, mode: file.mode };
+}
+
+export async function prepareGitHubEditor(
+  config: GitHubDestination, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<EditorResult> {
+  if (Buffer.byteLength(change.proposed) > EDITOR_FILE_LIMIT) return { ok: false, code: "too-large" };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const request = githubRequest(config, send, controller.signal);
+    const { default_branch: branch } = await request("", PublicRepository);
+    const { object: { sha } } = await request(branchRef(branch), Ref);
+    const path = taskPath(config, change);
+    await checkedTaskTree(request, sha, path, blobSha(change.original));
+    return {
+      ok: true,
+      url: `https://github.com/${config.repository}/edit/${encodePath(branch)}/${encodePath(path)}`,
+      proposed: change.proposed,
+    };
+  } catch (error) {
+    return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 const titles = { approve: "Approve", reject: "Reject", rework: "Request rework for" } as const;
@@ -97,12 +134,11 @@ export async function createGitHubDraft(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25_000);
   const request = githubRequest(config, send, controller.signal);
-  const path = [config.workspacePath, change.path].filter(Boolean).join("/");
+  const path = taskPath(config, change);
   const previousBlob = blobSha(change.original);
   const nextBlob = blobSha(change.proposed);
   const title = `${titles[review.outcome]} ${review.task}`;
   const owner = config.repository.split("/")[0]!;
-  const ref = (name: string) => `git/ref/heads/${name.split("/").map(encodeURIComponent).join("/")}`;
   try {
     const { default_branch: base } = await request("", DefaultBranch);
     const hash = createHash("sha256").update(JSON.stringify([base, path, previousBlob, nextBlob])).digest("hex");
@@ -110,7 +146,7 @@ export async function createGitHubDraft(
 
     async function findBranch() {
       try {
-        return (await request(ref(branch), Ref)).object.sha;
+        return (await request(branchRef(branch), Ref)).object.sha;
       } catch (error) {
         if (error instanceof GitHubResponseError && error.status === 404) return;
         throw error;
@@ -118,12 +154,9 @@ export async function createGitHubDraft(
     }
 
     async function proposedTree(parent: string) {
-      const original = await request(`git/commits/${parent}`, Commit);
-      const { tree } = await request(`git/trees/${original.tree.sha}?recursive=1`, Tree);
-      const file = tree.find((entry) => entry.path === path);
-      if (!file || !["100644", "100755"].includes(file.mode) || file.type !== "blob" || file.sha !== previousBlob) throw new BaseChanged();
+      const original = await checkedTaskTree(request, parent, path, previousBlob);
       return (await request("git/trees", WithSha, "POST", {
-        base_tree: original.tree.sha, tree: [{ path, mode: file.mode, type: "blob", content: change.proposed }],
+        base_tree: original.tree, tree: [{ path, mode: original.mode, type: "blob", content: change.proposed }],
       })).sha;
     }
 
@@ -136,7 +169,7 @@ export async function createGitHubDraft(
     if (head) {
       await verifyBranch(head);
     } else {
-      const { object: { sha: parent } } = await request(ref(base), Ref);
+      const { object: { sha: parent } } = await request(branchRef(base), Ref);
       const tree = await proposedTree(parent);
       const commit = await request("git/commits", WithSha, "POST", { message: title, tree, parents: [parent] });
       try {

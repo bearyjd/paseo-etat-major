@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 (2026-12-06)
+
+- Open a verified public GitHub task edit from a review preview and copy the full proposed file for a pull request using your browser sign-in.
+
 ## 0.7.0 (2026-12-06)
 
 - Show authored acceptance criteria beside task review actions and display the recorded reviewer and date for accepted tasks.

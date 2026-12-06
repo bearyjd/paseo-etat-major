@@ -68,6 +68,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.review.create-draft",
     "etat-major.review.details",
     "etat-major.review.prepare",
+    "etat-major.review.prepare-editor",
     "etat-major.review.status",
     "etat-major.status.get",
   ]);

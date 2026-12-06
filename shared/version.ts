@@ -1,2 +1,2 @@
 // Must equal package.json "version"; enforced by tests/manifest.test.ts.
-export const VERSION = "0.7.0";
+export const VERSION = "0.8.0";

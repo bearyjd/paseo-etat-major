@@ -3,11 +3,11 @@ import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { GitHubRepository } from "../shared/review-contract.ts";
+import { GitHubRepository, GitHubWorkspacePath } from "../shared/review-contract.ts";
 
 const Config = z.object({
   repository: GitHubRepository,
-  workspacePath: z.string().max(240).regex(/^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)?$/).default(""),
+  workspacePath: GitHubWorkspacePath.default(""),
   token: z.string().min(1).max(512).regex(/^[A-Za-z0-9_]+$/),
 }).strict();
 export type GitHubConfig = z.infer<typeof Config>;
