@@ -227,6 +227,9 @@ showed the pilot's recorded Floorplan revision, coverage and missing Trail evide
 test session and returned to the exact task at desktop and phone-sized widths. An unlinked task showed an
 explanation and stayed open.
 
+The native Android pilot opened Planning and Discover and followed the cited finding, code targets, and Delivery
+return. [Device and version details](docs/TRACE-PILOT.md#pilot-readiness)
+
 The public `v0.1.0` tag installed on Paseo 0.19.1 with État-major v0.2.0. The bundled Chromium web client ran Planning,
 Discover, and the task-to-decision round trip against the Harbor fixture. The test covered the client trust prompt,
 dark theme, a rejected decision, and a 390-pixel viewport. Earlier Paseo 0.17.4 smoke checks compared task lanes and Discover titles with CLI output and
@@ -234,7 +237,7 @@ exercised invalid settings and the older-exporter hint.
 
 ## Unproven
 
-- Native phone rendering and the full acceptance checklist with a real project.
+- The full native acceptance checklist beyond the tested Android pilot flow.
 - An export run by the plugin's runner on the deployment host (daemon-user permissions, timeout and process-group
   cleanup).
 - The remove-then-install update path with a newer tag.

@@ -61,7 +61,7 @@ test("README states every executable rule and scopes the unproven claims honestl
   assert.match(readme, /Every ancestor directory must be\s+owned by that user or root/);
   assert.match(readme, /outside the workspace/);
   assert.match(readme, /Create the venv as the daemon user/);
-  assert.match(readme, /Native phone rendering and the full acceptance checklist with a real project/);
+  assert.match(readme, /full native acceptance checklist beyond the tested Android pilot flow/);
   assert.match(readme, /export run by the plugin's runner on the deployment host/);
   assert.doesNotMatch(readme, /resolves @getpaseo\/plugin \(a devDependency\) at runtime on the host that was tested/);
 });
