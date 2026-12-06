@@ -166,16 +166,18 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
     coverage and missing Trail status.
 12. Session handoff: open an existing labelled session, then return to the exact task from the sidebar. Confirm an
     unlinked task stays open and explains why no session opened.
+13. Review task: preview an approval and preview rework with a reason. Copy each patch and check it with
+    `git apply --check` in the review checkout. Human acceptance is recorded when a reviewed approval reaches the workspace.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.3.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.4.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.3.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.4.0`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the

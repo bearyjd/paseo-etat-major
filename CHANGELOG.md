@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-06)
 
 - Propose approval, rejection, or rework from a task in Review and preview the Git patch before submitting it for review.
 
