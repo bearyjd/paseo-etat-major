@@ -53,7 +53,7 @@ function fakeClient() {
   return { ctx, added, removed, components };
 }
 
-test("server entry default-exports contribute() returning cleanup, registers only settings and the five RPC handlers", async () => {
+test("server entry default-exports contribute() returning cleanup, registers only settings and RPC handlers", async () => {
   const mod = await import("../index.server.ts");
   assert.equal(typeof mod.default, "function");
   const { ctx, handled, registered } = fakeServer();
@@ -65,6 +65,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.discover.refresh",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.review.prepare",
     "etat-major.status.get",
   ]);
   cleanup();

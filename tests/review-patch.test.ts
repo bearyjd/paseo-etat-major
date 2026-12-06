@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { buildReviewPatch } from "../server/review-patch.ts";
+import { ReviewInput } from "../shared/review-contract.ts";
+
+const task = "paseo-etat-major/0012";
+const reviewer = 'Alex "R"';
+const day = "2026-12-06";
+const approve = { task, reviewer, outcome: "approve" } as const;
+const original = await readFile(new URL("../pilot/tasks/paseo-etat-major/0012-review-trace.md", import.meta.url), "utf8");
+
+async function workspace(t: { after: (callback: () => Promise<void>) => void }, source = original) {
+  const root = await mkdtemp(join(tmpdir(), "paseo-review-patch-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, "tasks", "paseo-etat-major");
+  await mkdir(directory, { recursive: true });
+  const file = join(directory, "0012-review trace.md");
+  await writeFile(file, source);
+  return { root, directory, file };
+}
+
+test("an approval patch preserves the task body and applies with Git", async (t) => {
+  const source = original.replace("status: ready", 'status: "ready" # keep this comment');
+  const { root, file } = await workspace(t, source);
+  const patch = await buildReviewPatch(root, "paseo-etat-major", approve, day);
+  assert.ok(patch);
+  assert.equal(await readFile(file, "utf8"), source);
+  execFileSync("git", ["apply", "--check"], {cwd: root, input: patch});
+  execFileSync("git", ["apply"], {cwd: root, input: patch});
+  const written = await readFile(file, "utf8");
+  assert.equal(written, source.replace("---\n", '---\naccepted_by: "Alex \\"R\\""\naccepted_on: "2026-12-06"\n')
+    .replace('status: "ready"', "status: done"));
+  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+});
+
+test("reject and rework append a dated reason and permit Git to apply without a final newline", async (t) => {
+  const source = `${original}\nExisting note without a final newline.`;
+  const { root, file } = await workspace(t, source);
+  for (const outcome of ["reject", "rework"] as const) {
+    await writeFile(file, source);
+    const patch = await buildReviewPatch(root, "paseo-etat-major", { task, reviewer, outcome, reason: "Explain the test.\nKeep <html> literal." }, day);
+    assert.ok(patch);
+    execFileSync("git", ["apply"], { cwd: root, input: patch });
+    const next = await readFile(file, "utf8");
+    assert.ok(next.startsWith(source));
+    assert.match(next, outcome === "reject" ? /Review · Rejected · 2026-12-06/ : /Review · Rework requested · 2026-12-06/);
+    assert.ok(next.includes("> Keep &#60;html&#62; literal."));
+  }
+});
+
+test("review rejects mismatched task IDs, duplicate or symlink files, and missing reasons", async (t) => {
+  const { root, directory, file } = await workspace(t, original.replace("id: 0012", "id: 0013"));
+  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  await writeFile(file, original);
+  const second = join(directory, "0012-duplicate.md");
+  await writeFile(second, original);
+  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  await rm(file);
+  await rm(second);
+  const external = join(root, "record.md");
+  await writeFile(external, original);
+  await symlink(external, file);
+  assert.equal(await buildReviewPatch(root, "paseo-etat-major", approve, day), undefined);
+  assert.equal(ReviewInput.safeParse({ task, reviewer, outcome: "reject", reason: "   " }).success, false);
+});

@@ -2,11 +2,13 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
+import { reviewPrepare, type ReviewResult } from "../shared/review-contract.ts";
+import { buildReviewPatch } from "./review-patch.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
 
-// Wires settings and the five RPC handlers. Registers nothing else (no hooks, providers or tools).
+// Wires settings and RPCs. Registers no hooks, providers or tools.
 // The caches live in this closure and are cleared by the returned cleanup function.
 // Minimum gap between forced exports of one view: faster refreshes serve the cached entry instead.
 export const MIN_REFRESH_MS = 5000;
@@ -80,6 +82,22 @@ export function createPlugin(server: PluginServerContext, runner: Runner, now: (
   server.handle(planningRefresh, () => planning.load(true));
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
+  server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
+    const state = await settings.read();
+    if (state.status !== "ready" || !state.values.workspace || !state.values.project) {
+      return { ok: false, code: "unavailable" };
+    }
+    const snapshot = await planning.load(false);
+    if (!snapshot.ok) return { ok: false, code: "unavailable" };
+    const matches = snapshot.data.tasks.filter((task) => task.id === input.task);
+    if (snapshot.data.project !== state.values.project || matches.length !== 1 || matches[0]?.state !== "review") {
+      return { ok: false, code: "not-in-review" };
+    }
+    const patch = await buildReviewPatch(state.values.workspace, state.values.project, input, new Date(now()).toISOString().slice(0, 10));
+    const current = await settings.read();
+    if (current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
+    return patch ? { ok: true, patch } : { ok: false, code: "task-changed" };
+  });
 
   return () => {
     closed = true;

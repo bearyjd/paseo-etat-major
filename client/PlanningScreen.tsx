@@ -10,6 +10,7 @@ import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
+import { TaskReview } from "./TaskReview.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
@@ -45,7 +46,9 @@ function Section({ styles, title, children }: { styles: Styles; title: string; c
 // An open task, named by its row key or project-qualified ID.
 type OpenTask = { readonly by: "key" | "link" | "return"; readonly value: string } | null;
 
-function TaskDetail({ styles, task, lane, onBack, trace }: { styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode }) {
+function TaskDetail({ styles, task, lane, onBack, trace, review }: {
+  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode;
+}) {
   const accepted = acceptance(task);
   return (
     <View style={styles.stack}>
@@ -56,6 +59,7 @@ function TaskDetail({ styles, task, lane, onBack, trace }: { styles: Styles; tas
         <Text style={styles.text.strong}>{accepted.text}</Text>
         {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
       </View>
+      {review}
       {task.evidence.map((e) => (
         <View key={e.key} style={styles.card}>
           <Text style={styles.text.strong}>{e.label}</Text>
@@ -97,7 +101,12 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) 
     : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
   if (found?.kind === "one") {
     const { task, lane } = found.row;
-    return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }} trace={trace(task)} />;
+    const taskId = task.linkId;
+    const review = lane.state === "review" && taskId?.startsWith(`${vm.project}/`)
+      && findOne(allTasks(vm), (row) => row.task.linkId, taskId).kind === "one"
+      ? <TaskReview key={taskId} styles={styles} taskId={taskId} />
+      : null;
+    return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }} trace={trace(task)} review={review} />;
   }
   const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
   return (

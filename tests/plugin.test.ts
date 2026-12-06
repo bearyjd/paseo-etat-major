@@ -27,13 +27,14 @@ const setup = (values: unknown = GOOD, script: Script = okScript, logs: unknown[
 };
 const execCount = (h: ReturnType<typeof harness>) => h.calls.length;
 
-test("registers host settings v1 and exactly five handlers, nothing else", () => {
+test("registers host settings v1 and the expected RPC handlers", () => {
   const s = setup();
   assert.deepEqual([...s.handlers.keys()].sort(), [
     "etat-major.discover.get",
     "etat-major.discover.refresh",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.review.prepare",
     "etat-major.status.get",
   ]);
   const def = s.definition()!;

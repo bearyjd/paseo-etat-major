@@ -16,6 +16,7 @@ function viewStyles(c: Colors, compact: boolean) {
   const pressable = { minHeight: MIN_TAP, minWidth: MIN_TAP, justifyContent: "center", borderWidth: 1, borderRadius: 8 } as const;
   const button = { ...pressable, paddingHorizontal: 12, borderColor: c.accent, backgroundColor: c.accent };
   const tab = { ...pressable, paddingHorizontal: 10, borderColor: c.border, backgroundColor: c.surface2 };
+  const review = { ...tab, flexDirection: "row", gap: 6, alignItems: "center" } as const;
   return {
     screen: { backgroundColor: c.surface0 },
     content: { flexGrow: 1, padding: compact ? 12 : 24, backgroundColor: c.surface0 },
@@ -34,6 +35,10 @@ function viewStyles(c: Colors, compact: boolean) {
     buttonDisabled: { ...button, borderColor: c.border, backgroundColor: c.surface2 },
     tab,
     tabSelected: { ...tab, borderColor: c.accent, backgroundColor: c.accent },
+    reviewApprove: { ...review, borderColor: c.statusSuccess },
+    reviewReject: { ...review, borderColor: c.statusDanger },
+    reviewRework: { ...review, borderColor: c.statusWarning },
+    reviewInput: { ...card, minHeight: MIN_TAP },
   } satisfies Record<string, ViewStyle>;
 }
 
@@ -53,6 +58,7 @@ function textStyles(c: Colors) {
     warning: { color: c.statusWarning },
     warningStrong: { color: c.statusWarning, fontWeight: "700" },
     success: { color: c.statusSuccess },
+    patch: { ...body, fontFamily: "monospace", fontSize: 12 },
     pill: {
       ...muted,
       fontSize: 12,

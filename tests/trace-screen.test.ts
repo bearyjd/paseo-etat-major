@@ -108,6 +108,7 @@ function planningScreen(params: Record<string, string> = {}) {
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((seen.discover = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReview.tsx": { TaskReview: () => ({ type: "ReviewStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -127,6 +128,14 @@ test("the sidebar return parameter restores the exact task and reports a missing
   assert.equal((restored.seen.trace?.task as { id: string }).id, "harbor/0003");
   const missing = await planningScreen({ task: "harbor/9999" }).settle();
   assert.ok(texts(missing).includes("Task harbor/9999 is not in this planning export."));
+});
+
+test("only a task in Review has review actions", async () => {
+  const review = traceModel.allTasks(planning).find((row) => row.lane.state === "review")!;
+  const reviewTree = await planningScreen({ task: review.task.id }).settle();
+  assert.ok(reviewTree.some((node) => node.type === "ReviewStub"));
+  const doneTree = await planningScreen({ task: "harbor/0001" }).settle();
+  assert.ok(!doneTree.some((node) => node.type === "ReviewStub"));
 });
 const openTaskRow = (tree: Node[], title: string) => press(tree, title);
 
