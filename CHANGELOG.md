@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-06)
 
 - Inspect a feature's declared code components from Planning or the task trace, with paths, summary provenance, and review status.
+- Read an optional Understand recording to show recorded Floorplan and Trail revisions, ownership coverage, and missing evidence.
+- Open a uniquely labelled session on the selected Paseo host and return to the originating task from the sidebar.
 
 ## 0.2.0 (2026-12-06)
 

@@ -146,16 +146,20 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
    the update hint.
 10. Trace: follow one real feature from a task to its decision and finding and back again, on phone and web. Check a
     rejected alternative, a missing citation and a merged task without acceptance.
+11. Code targets: inspect a declared component with the pilot Understand recording. Check the recorded revision,
+    coverage and missing Trail status.
+12. Session handoff: open an existing labelled session, then return to the exact task from the sidebar. Confirm an
+    unlinked task stays open and explains why no session opened.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.2.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.3.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.2.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.3.0`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
@@ -217,6 +221,11 @@ Runner logs carry a code and a redacted line, never a setting value.
     npm test
 
 ## Verification
+
+The v0.3.0 candidate ran on Paseo 0.19.2 with État-major v0.3.0. The bundled web client
+showed the pilot's recorded Floorplan revision, coverage and missing Trail evidence. It opened a pre-existing
+test session and returned to the exact task at desktop and phone-sized widths. An unlinked task showed an
+explanation and stayed open.
 
 The public `v0.1.0` tag installed on Paseo 0.19.1 with État-major v0.2.0. The bundled Chromium web client ran Planning,
 Discover, and the task-to-decision round trip against the Harbor fixture. The test covered the client trust prompt,
