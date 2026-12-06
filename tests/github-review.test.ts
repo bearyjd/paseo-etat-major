@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readGitHubConfig } from "../server/github-config.ts";
-import { createGitHubDraft, draftDigest } from "../server/github-review.ts";
+import { createGitHubDraft, draftDigest, getGitHubReviewStatus } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
+import { createReviewLinkStore } from "../server/review-links.ts";
 import type { ReviewPatch } from "../server/review-patch.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import type { ReviewInput } from "../shared/review-contract.ts";
@@ -81,7 +82,7 @@ function mockGitHub(options: { fileSha?: string; branchTree?: string; failPullOn
 
 test("creates a branch with exactly the proposed file, then opens a draft PR", async () => {
   const { send, writes } = mockGitHub();
-  assert.deepEqual(await createGitHubDraft(config, review, change, send), { ok: true, number: 17 });
+  assert.deepEqual(await createGitHubDraft(config, review, change, send), { ok: true, number: 17, head: reviewCommit });
   assert.deepEqual(writes.map(({ path }) => path), ["/git/trees", "/git/commits", "/git/refs", "/pulls"]);
   assert.deepEqual(writes[0]!.body, {
     base_tree: originalTree,
@@ -101,7 +102,7 @@ test("rejects a stale source without sending the proposed contents", async () =>
 test("a retry finds the existing PR and detects a changed review branch", async () => {
   const mock = mockGitHub({ failPullOnce: true });
   assert.deepEqual(await createGitHubDraft(config, review, change, mock.send), { ok: false, code: "github-failed" });
-  assert.deepEqual(await createGitHubDraft(config, review, change, mock.send), { ok: true, number: 17 });
+  assert.deepEqual(await createGitHubDraft(config, review, change, mock.send), { ok: true, number: 17, head: reviewCommit });
   assert.equal(mock.writes.filter(({ path }) => path === "/pulls").length, 1);
   assert.equal(mock.writes.filter(({ path }) => path === "/git/refs").length, 1);
 
@@ -140,12 +141,15 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   const input = { ...review, task: "paseo-etat-major/0012" };
   let published = 0;
   let configured = false;
+  const links = createReviewLinkStore(join(directory, "review-links"));
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => configured ? config : undefined,
-    createDraft: async () => { published++; return { ok: true, number: 17 }; },
+    createDraft: async () => { published++; return { ok: true, number: 17, head: reviewCommit }; },
+    links,
+    getStatus: async () => ({ state: "merged", sameProposal: true }),
   });
   t.after(stop);
   const offline = await host.call("etat-major.review.prepare", input);
@@ -159,10 +163,53 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   const submit = (reviewInput: ReviewInput = input) => host.call("etat-major.review.create-draft", { review: reviewInput, digest });
   assert.deepEqual(await submit({ ...input, reviewer: "Different reviewer" }), { ok: false, code: "task-changed" });
   assert.equal(published, 0);
-  assert.deepEqual(await submit(), { ok: true, number: 17 });
+  assert.deepEqual(await submit(), { ok: true, number: 17, remembered: true });
   assert.equal(published, 1);
+  assert.deepEqual(await host.call("etat-major.review.status", { task: input.task }), {
+    kind: "linked", number: 17, repository: config.repository, state: "merged", proposal: input,
+  });
   const taskFile = join(directory, "tasks", source.project, "0012-review-trace.md");
   await writeFile(taskFile, (await readFile(taskFile, "utf8")) + "\nEdited after preview.\n");
   assert.deepEqual(await submit(), { ok: false, code: "task-changed" });
   assert.equal(published, 1);
+});
+
+test("the newest saved PR survives reopening and concurrent writes stay scoped to the task and repository", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "etat-major-review-links-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const root = join(directory, "links");
+  const first = createReviewLinkStore(root);
+  const newest = { number: 20, head: reviewCommit, proposal: review };
+  assert.deepEqual(await Promise.all([
+    first.save(config, newest),
+    first.save(config, { number: 15, head: reviewCommit, proposal: review }),
+    first.save(config, newest),
+  ]), [true, true, true]);
+  const reopened = createReviewLinkStore(root);
+  assert.deepEqual(await reopened.latest(config, review.task), newest);
+  assert.equal(await reopened.latest(config, "project/0013"), undefined);
+  assert.equal(await reopened.latest({ ...config, workspacePath: "other" }, review.task), undefined);
+});
+
+test("reads PR states by number after branch deletion and identifies edits to the proposal", async () => {
+  let remote = { state: "open", draft: true, merged: false };
+  let head = reviewCommit;
+  let repo = config.repository;
+  const send: typeof fetch = async (url, init) => {
+    assert.equal(String(url), "https://api.github.com/repos/example/project/pulls/17");
+    assert.equal(init?.method, "GET");
+    return Response.json({ number: 17, ...remote, base: { ref: "main" },
+      head: { sha: head, ref: `etat-major/review/${review.task}-${"a".repeat(24)}`, repo: { full_name: repo } } });
+  };
+  const status = () => getGitHubReviewStatus(config, 17, review.task, reviewCommit, send);
+  assert.deepEqual(await status(), { state: "draft", sameProposal: true });
+  remote = { state: "open", draft: false, merged: false };
+  assert.deepEqual(await status(), { state: "open", sameProposal: true });
+  remote = { state: "closed", draft: false, merged: false };
+  assert.deepEqual(await status(), { state: "closed", sameProposal: true });
+  head = base;
+  remote = { state: "closed", draft: false, merged: true };
+  assert.deepEqual(await status(), { state: "merged", sameProposal: false });
+  repo = "other/project";
+  assert.deepEqual(await status(), { state: "unavailable", sameProposal: false });
 });

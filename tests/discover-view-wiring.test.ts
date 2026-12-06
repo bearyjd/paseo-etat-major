@@ -114,7 +114,7 @@ test("the Planning screen switches to the Discover view and back, and from there
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((discoverProps = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: () => null },
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
-      "./TaskReview.tsx": { TaskReview: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -123,7 +123,7 @@ test("the Planning screen switches to the Discover view and back, and from there
     },
     { setInterval: () => 0, clearInterval: () => {} },
   );
-  const props: Props = { params: {}, theme: sentinelTheme, layout: { compact: true } };
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
   const shows = (tree: Node[], type: string) => tree.some((n) => n.type === type);
 
   let tree = await h.rt.settle(PlanningScreen, props);

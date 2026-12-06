@@ -2,9 +2,10 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
-import { reviewCreateDraft, reviewPrepare, type DraftResult, type ReviewInput, type ReviewResult } from "../shared/review-contract.ts";
+import { reviewCreateDraft, reviewPrepare, reviewStatus, type DraftResult, type ReviewInput, type ReviewResult, type ReviewStatus } from "../shared/review-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDraft, draftDigest } from "./github-review.ts";
+import { createGitHubDraft, draftDigest, getGitHubReviewStatus } from "./github-review.ts";
+import { createReviewLinkStore } from "./review-links.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
@@ -24,6 +25,8 @@ const keyOf = (v: Values | undefined): string | null => (!v?.executable || !v.wo
 interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
+  getStatus?: typeof getGitHubReviewStatus;
+  links?: ReturnType<typeof createReviewLinkStore>;
 }
 
 export function createPlugin(
@@ -31,6 +34,7 @@ export function createPlugin(
   github: GitHubReview = { readConfig: readGitHubConfig, createDraft: createGitHubDraft },
 ): () => void {
   const settings = server.registerSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: SettingsSchema });
+  const reviewLinks = github.links ?? createReviewLinkStore();
   let lastError: ErrorCode | null = null;
   let latestKey: string | null = null;
   let closed = false;
@@ -126,7 +130,35 @@ export function createPlugin(
     const result = await reviewChange(review);
     if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "task-changed" };
     if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "task-changed" };
-    return github.createDraft(config, review, result.change);
+    const draft = await github.createDraft(config, review, result.change);
+    if (!draft.ok) return draft;
+    const remembered = await reviewLinks.save(config, { number: draft.number, head: draft.head, proposal: review });
+    return { ok: true, number: draft.number, remembered };
+  });
+
+  server.handle(reviewStatus, async ({ task }): Promise<ReviewStatus> => {
+    const config = await github.readConfig();
+    if (!config) return { kind: "none" };
+    const initial = await settings.read();
+    if (initial.status !== "ready" || initial.values.project !== task.split("/")[0]) return { kind: "none" };
+    try {
+      const link = await reviewLinks.latest(config, task);
+      if (!link) return { kind: "none" };
+      const snapshot = await planning.load(false);
+      if (!snapshot.ok) return { kind: "unavailable" };
+      if (snapshot.data.project !== initial.values.project || snapshot.data.tasks.filter((row) => row.id === task).length !== 1) {
+        return { kind: "none" };
+      }
+      const actual = await (github.getStatus ?? getGitHubReviewStatus)(config, link.number, task, link.head);
+      const current = await settings.read();
+      if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
+      return {
+        kind: "linked", repository: config.repository, number: link.number, state: actual.state,
+        ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+      };
+    } catch {
+      return { kind: "unavailable" };
+    }
   });
 
   return () => {

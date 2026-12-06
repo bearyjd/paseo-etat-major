@@ -7,6 +7,7 @@
 - Keep the workspace a read-only clone that you update by hand. The plugin reads the local checkout.
 - Review proposals read only one matched task file and return a bounded Git patch to the requesting app. The reviewer supplies their name, and the Git review process verifies the claim.
 - Optional draft publishing reads a daemon-owned private credential file. An explicit review action sends the proposed task file to the configured repository through `api.github.com`. The server checks the preview identity and the source blob before writing a review branch and draft PR.
+- The daemon saves review PR numbers, proposal commit identities, reviewer names, and reasons in a private directory beside its GitHub configuration. Checking a saved link sends a read-only request for that PR and verifies the repository and task branch before displaying proposal details.
 - All text from the export is untrusted. It is sanitized and rendered as plain text only (no Markdown, links or images).
 
 ## Accepted risks

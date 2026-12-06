@@ -130,6 +130,11 @@ After **Preview Git patch**, check the repository shown in the preview and choos
 The plugin opens a draft against the default branch, then offers **View review PR**. An approval takes effect
 after the ordinary Git review and workspace update. **Copy Git patch** remains available for a manual review.
 
+When you reopen the task, Paseo shows the latest review PR it created on this daemon and checks whether the PR
+is Draft, Open, Merged, or Closed. Use **Refresh review status** to check again. The reviewer and reason appear
+while the PR still points to the original proposal. After a rework proposal merges, **Open linked session** is
+shown ahead of the review controls on apps that support session navigation.
+
 ## Milestones
 
 Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
@@ -246,6 +251,7 @@ RPCs (wired in `server/plugin.ts`):
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
+- `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task.
 
 Export results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
 `shared/errors.ts` (the UI maps one state per code). A successful Planning reply can also carry `architectureEvidence`.

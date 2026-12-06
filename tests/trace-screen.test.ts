@@ -108,7 +108,7 @@ function planningScreen(params: Record<string, string> = {}) {
       "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((seen.discover = p), { type: "DiscoverViewStub", props: {} }) },
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
-      "./TaskReview.tsx": { TaskReview: () => ({ type: "ReviewStub", props: {} }) },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: ({ canReview }: Props) => canReview ? { type: "ReviewStub", props: {} } : null },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -117,7 +117,7 @@ function planningScreen(params: Record<string, string> = {}) {
     },
     { setInterval: () => 0, clearInterval: () => {} },
   );
-  const props: Props = { params, theme: sentinelTheme, layout: { compact: true } };
+  const props: Props = { params, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
   const settle = () => h.rt.settle(PlanningScreen, props);
   return { seen, settle };
 }
