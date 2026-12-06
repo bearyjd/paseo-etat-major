@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-06)
 
 - Optionally create a GitHub draft pull request from an explicitly confirmed task review preview.
 
