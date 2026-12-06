@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GitHubRepository, GitHubWorkspacePath } from "../shared/review-contract.ts";
 import { isCleanAbsolute } from "./validate-exe.ts";
 import { isValidProject } from "./validate-input.ts";
 
@@ -15,6 +16,8 @@ export const SettingsSchema = z.object({
   prs: optionalPath,
   releases: optionalPath,
   understand: optionalPath,
+  editorRepository: z.union([z.literal(""), GitHubRepository]).optional(),
+  editorWorkspacePath: GitHubWorkspacePath.optional(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

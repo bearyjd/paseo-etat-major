@@ -2,9 +2,9 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
-import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewStatus, type DraftResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
+import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDraft, draftDigest, getGitHubReviewStatus } from "./github-review.ts";
+import { createGitHubDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createReviewLinkStore } from "./review-links.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import { readTaskReviewDetails } from "./task-source.ts";
@@ -27,6 +27,7 @@ interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
   getStatus?: typeof getGitHubReviewStatus;
+  prepareEditor?: typeof prepareGitHubEditor;
   links?: ReturnType<typeof createReviewLinkStore>;
 }
 
@@ -111,7 +112,11 @@ export function createPlugin(
     const change = await prepareReviewPatch(state.values.workspace, state.values.project, input, new Date(now()).toISOString().slice(0, 10));
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    return change ? { ok: true, change, workspace: state.values.workspace } as const : { ok: false, code: "task-changed" } as const;
+    const editor = state.values.editorRepository ? {
+      repository: state.values.editorRepository.toLowerCase(), workspacePath: state.values.editorWorkspacePath ?? "",
+    } : undefined;
+    return change ? { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const
+      : { ok: false, code: "task-changed" } as const;
   }
 
   server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
@@ -122,7 +127,19 @@ export function createPlugin(
     return {
       ok: true, patch: change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, workspace, change) } } : {}),
+      ...(result.editor ? { editor: { repository: result.editor.repository, digest: draftDigest(result.editor, workspace, change) } } : {}),
     };
+  });
+
+  server.handle(reviewPrepareEditor, async ({ review, digest }): Promise<EditorResult> => {
+    const result = await reviewChange(review);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "task-changed" };
+    if (!result.editor) return { ok: false, code: "unavailable" };
+    if (draftDigest(result.editor, result.workspace, result.change) !== digest) return { ok: false, code: "task-changed" };
+    const prepared = await (github.prepareEditor ?? prepareGitHubEditor)(result.editor, result.change);
+    const current = await settings.read();
+    return closed || current.status !== "ready" || current.revision !== result.revision
+      ? { ok: false, code: "unavailable" } : prepared;
   });
 
   server.handle(reviewCreateDraft, async ({ review, digest }): Promise<DraftResult> => {

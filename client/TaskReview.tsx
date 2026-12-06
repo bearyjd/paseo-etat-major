@@ -2,7 +2,7 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { copyText, Icon } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { REASON_LIMIT, REVIEWER_LIMIT, ReviewInput, reviewCreateDraft, reviewPrepare } from "../shared/review-contract.ts";
+import { REASON_LIMIT, REVIEWER_LIMIT, ReviewInput, reviewCreateDraft, reviewPrepare, reviewPrepareEditor, type EditorResult } from "../shared/review-contract.ts";
 import { Button } from "./controls.tsx";
 import type { Styles } from "./styles.ts";
 
@@ -19,10 +19,17 @@ const draftErrors = {
   "base-changed": "The task on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
   "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
 };
+const editorErrors = {
+  ...draftErrors,
+  unavailable: "GitHub browser review is unavailable on this daemon.",
+  "github-failed": "Could not verify the file on public GitHub. Try again or copy the Git patch.",
+  "too-large": "This file is too large for the browser handoff. Copy the Git patch instead.",
+};
 
 type Preview = {
   patch: string;
   draft?: { repository: string; digest: string } | undefined;
+  editor?: { repository: string; digest: string } | undefined;
   review: ReviewInput;
 };
 
@@ -31,11 +38,14 @@ export function TaskReview({ styles, taskId, onPublished }: {
 }) {
   const prepare = useRpc(reviewPrepare);
   const create = useRpc(reviewCreateDraft);
+  const prepareEditor = useRpc(reviewPrepareEditor);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
   const [prepared, setPrepared] = useState<Preview | null>(null);
   const [pull, setPull] = useState<number | null>(null);
+  const [editor, setEditor] = useState<Extract<EditorResult, { ok: true }> | null>(null);
+  const [checkingEditor, setCheckingEditor] = useState(false);
   const patch = prepared?.patch ?? null;
   const target = prepared?.draft;
   const patchPreview = patch?.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\r\n\t".includes(char) ? char : "\uFFFD");
@@ -53,7 +63,7 @@ export function TaskReview({ styles, taskId, onPublished }: {
     try {
       const result = await prepare(input.data);
       if (result.ok) {
-        setPrepared({ patch: result.patch, draft: result.draft, review: input.data });
+        setPrepared({ patch: result.patch, draft: result.draft, editor: result.editor, review: input.data });
       } else {
         setNotice({ text: errors[result.code], error: true });
       }
@@ -61,6 +71,29 @@ export function TaskReview({ styles, taskId, onPublished }: {
       setNotice({ text: errors.unavailable, error: true });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkEditor(result: Preview) {
+    if (busy || checkingEditor || !result.editor) return;
+    setCheckingEditor(true);
+    setNotice(null);
+    try {
+      const reply = await prepareEditor({ review: result.review, digest: result.editor.digest });
+      if (reply.ok) setEditor(reply);
+      else setNotice({ text: editorErrors[reply.code], error: true });
+    } catch {
+      setNotice({ text: editorErrors["github-failed"], error: true });
+    } finally {
+      setCheckingEditor(false);
+    }
+  }
+
+  async function openEditor(url: string) {
+    try {
+      await openExternalUrl(url);
+    } catch {
+      setNotice({ text: "Could not open GitHub. Use the editor URL shown above.", error: true });
     }
   }
 
@@ -93,10 +126,10 @@ export function TaskReview({ styles, taskId, onPublished }: {
     }
   }
 
-  async function copyPatch(value: string) {
+  async function copy(value: string, confirmation: string) {
     try {
       await copyText(value);
-      setNotice({ text: "Git patch copied.", error: false });
+      setNotice({ text: confirmation, error: false });
     } catch {
       setNotice({ text: "Clipboard unavailable.", error: true });
     }
@@ -137,25 +170,37 @@ export function TaskReview({ styles, taskId, onPublished }: {
             </>
           ) : (
             <>
-              {target ? <Text style={styles.text.body}>{`GitHub repository: ${target.repository}`}</Text>
-                : <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review.</Text>}
+              {target ? <Text style={styles.text.body}>{`GitHub repository: ${target.repository}`}</Text> : null}
+              {prepared?.editor ? <Text style={styles.text.body}>{`GitHub editor: ${prepared.editor.repository}`}</Text> : null}
+              {!target && !prepared?.editor ? <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review.</Text> : null}
               {patchPreview !== patch ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
               <Text selectable={patchPreview === patch} style={styles.text.patch}>{patchPreview}</Text>
               {prepared && target && (pull === null ? (
-                <Button styles={styles} disabled={busy} label={busy ? "Creating draft PR" : "Create draft PR"}
+                <Button styles={styles} disabled={busy || checkingEditor} label={busy ? "Creating draft PR" : "Create draft PR"}
                   onPress={() => void publish(prepared)} />
               ) : (
                 <View style={styles.tight}>
                   <Text selectable style={styles.text.success}>{`https://github.com/${target.repository}/pull/${pull}`}</Text>
                   <Button styles={styles} label="View review PR" onPress={() => void openPull(target.repository, pull)} />
-                  <Button styles={styles} label="Retry saving task link" disabled={busy} onPress={() => void publish(prepared)} />
+                  <Button styles={styles} label="Retry saving task link" disabled={busy || checkingEditor} onPress={() => void publish(prepared)} />
                 </View>
               ))}
-              {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copyPatch(patch)} /> : null}
+              {prepared?.editor && typeof copyText === "function" ? (editor ? (
+                <View style={styles.stack}>
+                  <Text style={styles.text.body}>Copy the proposed file, replace the editor contents, and compare the diff. Choose a new branch to open a pull request.</Text>
+                  <Text selectable style={styles.text.muted}>{editor.url}</Text>
+                  <View style={styles.row}>
+                    <Button styles={styles} label="Copy proposed file" onPress={() => void copy(editor.proposed, "Proposed file copied.")} />
+                    <Button styles={styles} label="Open GitHub editor" onPress={() => void openEditor(editor.url)} />
+                  </View>
+                </View>
+              ) : <Button styles={styles} label={checkingEditor ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy || checkingEditor}
+                onPress={() => void checkEditor(prepared)} />) : null}
+              {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch, "Git patch copied.")} /> : null}
             </>
           )}
-          <Button styles={styles} label="Back to review actions" disabled={busy}
-            onPress={() => { setOutcome(null); setPrepared(null); setPull(null); setNotice(null); setReason(""); }} />
+          <Button styles={styles} label="Back to review actions" disabled={busy || checkingEditor}
+            onPress={() => { setOutcome(null); setPrepared(null); setPull(null); setEditor(null); setNotice(null); setReason(""); }} />
         </View>
       )}
       {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}

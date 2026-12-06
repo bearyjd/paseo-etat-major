@@ -1,6 +1,6 @@
 # Paseo État-major roadmap
 
-**Updated · 5 December 2026**
+**Updated · 6 December 2026**
 
 Help maintainers and reviewers of agent-assisted projects answer three questions from a task in Paseo: why are we doing it, what does the delivery evidence show, and what still needs a human decision? Start with one Git-backed project and one trace from research through decision, feature, task, and evidence. État-major owns the records and derivation rules. Paseo provides the review surface and owns session access. [État-major traceability model](https://github.com/bearyjd/etat-major/blob/main/docs/TRACEABILITY.md)
 
@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-Plugin v0.7.0 puts authored acceptance criteria beside the review controls and shows recorded reviewer attribution on completed tasks. The v0.3.0 release passed desktop and compact-width web checks and the native Android pilot trace. Both reviewers' timing runs are pending. [v0.7.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.7.0) · [Pilot](docs/TRACE-PILOT.md)
+Plugin v0.8.0 lets reviewers take a checked task proposal to the public GitHub editor using their browser sign-in. The GitHub editor handoff passed a compact-width web check on Paseo 0.19.3. The v0.3.0 release passed the native Android pilot trace. Both reviewers’ timing runs are pending. [v0.8.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0) · [Pilot](docs/TRACE-PILOT.md)
 
 ## Delivery milestones
 
@@ -33,6 +33,7 @@ Plugin v0.7.0 puts authored acceptance criteria beside the review controls and s
 | **v0.5.0 · 6. Create a draft review PR** | Publish the previewed change to a configured GitHub repository and open the resulting review PR from Paseo. [Draft PR setup](README.md#create-a-github-draft-pr) | Confirm the destination and exact task change before publishing. A retry resolves to the existing review branch and PR. |
 | **v0.6.0 · 7. Follow the review outcome** | Show the latest review PR created from the task on this daemon and its status when the task reopens. [Review workflow](README.md#create-a-github-draft-pr) | An open draft leads back to its PR. After a rework proposal merges, session navigation comes first. |
 | **v0.7.0 · 8. Put acceptance criteria beside review actions** | Show the task’s authored acceptance criteria on its Review and Done screens. [Review a task](README.md#review-a-task) | A reviewer sees what to verify before choosing an outcome. Completed tasks show the recorded reviewer and date when Planning confirms acceptance. |
+| **v0.8.0 · 9. Open a review through GitHub’s editor** | Verify the preview against the public repository, then copy the proposed task file and open its editor under the reviewer’s GitHub sign-in. [GitHub editor setup](README.md#open-a-pull-request-in-githubs-editor) | The editor opens the matching file, the copied proposal matches the patch, and a changed source file stops the handoff. |
 
 The plugin reads bounded, versioned exports and prepares task changes for Git review. Work on live evidence collection or release-tag correlation starts with an upstream contract and a concrete pilot need. Issue synchronization, workspace writes, agent scheduling, and transcript capture are outside this roadmap. [Plugin security model](https://github.com/bearyjd/paseo-etat-major/blob/main/SECURITY.md) · [Upstream delivery roadmap](https://github.com/bearyjd/etat-major/blob/main/docs/DELIVERY-ROADMAP.md)
 
