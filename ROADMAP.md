@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Baseline
 
-The first public release includes Planning, Discover, and links between tasks, decisions, and cited research. v0.2.0 added milestones, and the active daemon returned the real pilot milestone with État-major v0.3.0. The bundled web client passed desktop and compact-width checks. Native phone and reviewer timing remain open. [v0.2.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.2.0) · [Pilot](docs/TRACE-PILOT.md)
+The active pilot runs plugin v0.3.0 with État-major v0.3.0. It has Planning, Discover, bidirectional trace, milestones, recorded architecture coverage, and session handoff. The tagged release passed desktop and compact-width web checks. The pilot runbook assigns both real cases to each workflow. Native phone and reviewer timing remain open. [v0.3.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.3.0) · [Pilot](docs/TRACE-PILOT.md)
 
 ## Delivery milestones
 
