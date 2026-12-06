@@ -2,7 +2,7 @@
 
 Paseo plugin (SDK 0.19.1, Paseo `>=0.17.4 <0.20.0`) that shows read-only État-major views: a sidebar row
 "État-major" opens the Planning screen, which leads to the Discover view (research and decisions). The server half has
-host-scoped settings and five RPCs (below). Raw TypeScript, no bundling.
+host-scoped settings and typed RPCs (below). Raw TypeScript, no bundling.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
@@ -98,6 +98,22 @@ The action appears on apps with plugin agent navigation.
 In the sidebar, choose **État-major · Return to task** to reopen the originating task. The return is available in the
 same app and host until you use it or close the app. The handoff reads Paseo session labels and opens the existing
 session. Session controls stay in Paseo.
+
+## Review a task
+
+Open a task in **Review** and choose **Approve**, **Reject**, or **Request rework**. Enter the reviewer's
+name, plus a reason for rejection or rework, then choose **Preview Git patch**. Approval proposes the task's
+`done` status, acceptance author, and UTC date. Rejection and rework propose a dated note in the Markdown body.
+
+Select **Copy Git patch** and save the text as `review.patch`. From the Git checkout root, check and apply it
+on a branch, then open a pull request. The patch paths start at the configured État-major workspace:
+
+    git apply --check /path/to/review.patch
+    git apply /path/to/review.patch
+
+If the workspace is a subdirectory such as this repository's pilot, add `--directory=pilot` to both commands.
+Git review establishes who accepted the change. Refresh Planning after the reviewed change reaches the configured
+workspace.
 
 ## Milestones
 
@@ -201,7 +217,7 @@ Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), 
 Relative paths, `..` segments and bad ids are rejected by the schema; rejection messages never echo the value.
 Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 
-RPCs (`shared/contracts.ts`, wired in `server/plugin.ts`; the plugin registers settings and these five handlers only):
+RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.get`: returns the cached export with `exportedAt`; runs the exporter only when nothing is cached
   for the current settings. Failures are cached too, so a broken setup is not re-spawned on every screen open.
 - `etat-major.planning.refresh`: the only call that re-runs the exporter over an existing cache entry.
@@ -209,7 +225,9 @@ RPCs (`shared/contracts.ts`, wired in `server/plugin.ts`; the plugin registers s
   own cache entry and refresh limit.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
-Results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
+- `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
+
+Export results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
 `shared/errors.ts` (the UI maps one state per code). A successful Planning reply can also carry `architectureEvidence`.
 Both caches key on executable, workspace, and project. The Planning cache also keys on all three recording paths.
 Plugin cleanup clears the in-memory caches and drops exports that finish afterwards.

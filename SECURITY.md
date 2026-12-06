@@ -5,6 +5,7 @@
 - Pin a release tag when installing from git (`paseo plugin install git:bearyjd/paseo-etat-major --ref vX.Y.Z`), never a branch: a branch can change under you and the plugin runs with the daemon's privileges.
 - This plugin reads the configured workspace and uses the app's existing Paseo connection for session handoff. It uses Paseo's selected-host access when reading task labels and opening a session. It reads no agent credentials or config, registers no agent hooks, and starts or queues no agent work. The only place that may spawn a process is `server/runner.ts`, which runs the configured `etat-major` executable with a scrubbed environment and no shell.
 - Keep the workspace a read-only clone that you update by hand; the plugin never pulls, writes or fetches.
+- Review proposals read only one matched task file and return a bounded Git patch to the requesting app. The reviewer supplies their name, and the Git review process verifies the claim.
 - All text from the export is untrusted. It is sanitized and rendered as plain text only (no Markdown, links or images).
 
 ## Accepted risks

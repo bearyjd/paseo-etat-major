@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- | --- |
 | Paseo app | [`index.client.tsx`](../../index.client.tsx) | Registers the footer row and screen. The row opens Planning and displays the task summary after Planning loads. |
 | Paseo daemon | [`index.server.ts`](../../index.server.ts) | Connects the host-scoped settings and RPC handlers to the exporter runner. |
-| Shared | [`shared/contracts.ts`](../../shared/contracts.ts) | Defines the five RPCs and their Zod result shapes. [`shared/ids.ts`](../../shared/ids.ts) holds the screen ID and [`shared/version.ts`](../../shared/version.ts) holds the plugin version. |
+| Shared | [`shared/contracts.ts`](../../shared/contracts.ts), [`shared/review-contract.ts`](../../shared/review-contract.ts) | Define the export and Git review RPCs. [`shared/ids.ts`](../../shared/ids.ts) holds the screen ID and [`shared/version.ts`](../../shared/version.ts) holds the plugin version. |
 | Managed installation | [`paseo-plugin.json`](../../paseo-plugin.json) | Declares supported Paseo versions and the production dependency install. [`package.json`](../../package.json) pins the SDK for development. |
 
 - [Client screens and trace](client.md) maps navigation, rendering, and record joins.

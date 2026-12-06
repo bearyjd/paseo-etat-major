@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Propose approval, rejection, or rework from a task in Review and preview the Git patch before submitting it for review.
+
 ## 0.3.0 (2026-12-06)
 
 - Inspect a feature's declared code components from Planning or the task trace, with paths, summary provenance, and review status.
