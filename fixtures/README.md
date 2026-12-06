@@ -46,6 +46,15 @@ It contains a Now milestone, two tasks with merged PRs awaiting human acceptance
 `etat-major export planning --json --workspace=<repo>/pilot --project=paseo-etat-major --prs=<repo>/pilot/prs.json`
 with that exporter tag.
 
+## exports/pilot-understand.json (recorded)
+
+État-major v0.3.0 exported this recording using a Floorplan v0.11.0 scan and build of a disposable
+`git archive` of plugin commit `7aeebd2937b1b89b51f4dc0afd41531878517558`. The Floorplan input used
+nodes for `client`, `shared`, `server`, the two plugin entry files, and `tests`. The same commit was
+passed as the source and Floorplan revision. The pilot workspace supplied the two component declarations
+that own 27 of the 71 recorded paths. Trail was omitted. The [Floorplan runner guide](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/FLOORPLAN-RUNNER.md)
+describes scan and build.
+
 ## exports/hostile.handcrafted.json (HAND-CRAFTED, not recorded)
 Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 control characters, `<script>`,
 `[x](javascript:alert(1))`, invisible, tag and variation-selector characters, long combining runs, newline runs, Markdown and HTML, a 10,000-character title, oversized refs. It carries a `_note` key

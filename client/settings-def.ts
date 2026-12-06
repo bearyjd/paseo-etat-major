@@ -14,5 +14,6 @@ export const clientSettings = defineSettings({
     project: z.string().optional(),
     prs: z.string().optional(),
     releases: z.string().optional(),
+    understand: z.string().optional(),
   }),
 });

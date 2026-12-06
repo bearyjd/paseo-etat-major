@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ErrorCode } from "../shared/errors.ts";
+import type { ArchitectureEvidence } from "../shared/understand-schema.ts";
 import { LOAD_ERROR_VIEW, settleLoad, type ErrorView, type Loaded } from "./view-model.ts";
 
-type Reply<D> = { ok: true; data: D; exportedAt: string; version: string } | { ok: false; code: ErrorCode };
+type Snapshot<D> = { data: D; exportedAt: string; version: string; architectureEvidence?: ArchitectureEvidence | undefined };
+type Reply<D> = ({ ok: true } & Snapshot<D>) | { ok: false; code: ErrorCode };
 
 export interface ExportSource<D, T> {
   readonly get: () => Promise<Reply<D>>;
   readonly refresh: () => Promise<Reply<D>>;
-  readonly build: (input: { data: D; exportedAt: string; version: string }) => T;
+  readonly build: (input: Snapshot<D>) => T;
   readonly errorFor: (code: ErrorCode) => ErrorView;
   // Called with the new state before it is drawn.
   readonly onSettled?: (next: Loaded<T>, prev: Loaded<T>) => void;
@@ -28,7 +30,7 @@ export function useExport<D, T>(source: ExportSource<D, T>) {
     try {
       const r = await (force ? latest.current.refresh() : latest.current.get());
       next = r.ok
-        ? { kind: "vm", vm: latest.current.build({ data: r.data, exportedAt: r.exportedAt, version: r.version }) }
+        ? { kind: "vm", vm: latest.current.build(r) }
         : { kind: "error", view: latest.current.errorFor(r.code), code: r.code };
     } catch {
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };

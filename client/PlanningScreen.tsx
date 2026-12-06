@@ -165,7 +165,7 @@ export function PlanningScreen({ params, theme, layout }: PluginScreenProps) {
     try {
       const r = await (force ? rpcs.current.refreshRpc({}) : rpcs.current.getRpc({}));
       next = r.ok
-        ? { kind: "vm", vm: buildPlanningVm({ data: r.data, exportedAt: r.exportedAt, version: r.version }) }
+        ? { kind: "vm", vm: buildPlanningVm(r) }
         : { kind: "error", view: errorView(r.code), code: r.code };
     } catch {
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };

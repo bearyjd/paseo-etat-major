@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DiscoverPayload } from "./discover-schema.ts";
 import { ErrorCode } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
+import { ArchitectureEvidence } from "./understand-schema.ts";
 
 export const status = defineRpc({
   name: "etat-major.status.get",
@@ -22,7 +23,10 @@ const exportResult = <T extends z.ZodType>(data: T) =>
     z.object({ ok: z.literal(false), code: ErrorCode }),
   ]);
 
-export const PlanningResult = exportResult(PlanningPayload);
+export const PlanningResult = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: PlanningPayload, exportedAt: z.string(), version: z.string(), architectureEvidence: ArchitectureEvidence.optional() }),
+  z.object({ ok: z.literal(false), code: ErrorCode }),
+]);
 export const DiscoverResult = exportResult(DiscoverPayload);
 
 // Serves the cached export; runs the exporter only when nothing is cached for the current settings.

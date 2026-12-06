@@ -1,6 +1,6 @@
 # Plugin architecture
 
-This map follows the source shipped in [v0.1.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.1.0). État-major owns the workspace records and computes export data. The plugin reads those exports and joins the records for review inside Paseo.
+État-major owns the workspace records and computes export data. The plugin reads those exports and joins the records for review inside Paseo.
 
 ```mermaid
 flowchart LR
@@ -12,6 +12,7 @@ flowchart LR
   Exporter --> Records[Workspace and optional evidence recordings]
   Exporter --> Schemas[Planning and Discover schemas]
   Schemas --> Handlers
+  Recording[Saved Understand export] --> Handlers
   Handlers --> Views[Sanitized view models and trace joins]
   Views --> Screen
 ```

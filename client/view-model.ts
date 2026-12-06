@@ -1,5 +1,6 @@
 import type { ErrorCode } from "../shared/errors.ts";
 import { buildArchitectureMapper, type ArchitectureRow } from "./architecture-view-model.ts";
+import type { ArchitectureEvidence } from "../shared/understand-schema.ts";
 import { localId } from "./links.ts";
 import { buildRoadmapVm, type RoadmapVm } from "./roadmap-view-model.ts";
 import { TASK_STATES, UNKNOWN_STATE, type PlanningPayload, type TaskState } from "../shared/planning-schema.ts";
@@ -155,6 +156,7 @@ function issues(list: PlanningPayload["issues"]): PlanningVm["issues"] {
 }
 
 export interface PlanningInput {
+  readonly architectureEvidence?: ArchitectureEvidence | undefined;
   readonly data: PlanningPayload;
   readonly exportedAt: string;
   readonly version: string;
@@ -162,7 +164,7 @@ export interface PlanningInput {
 
 export function buildPlanningVm(input: PlanningInput, now: () => number = Date.now): PlanningVm {
   const { data } = input;
-  const architectureRow = buildArchitectureMapper(data);
+  const architectureRow = buildArchitectureMapper(data, input.architectureEvidence);
   const planning: PlanningVm = {
     project: title(data.project),
     version: title(input.version),
