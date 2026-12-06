@@ -1,5 +1,6 @@
 import { Text, View } from "react-native";
 import { Button, Pill } from "./controls.tsx";
+import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import type { Styles } from "./styles.ts";
 import type { Delivery, TaskTrace, TraceCite, TraceDecision } from "./trace-view-model.ts";
 
@@ -62,6 +63,7 @@ export function TaskTraceBoard({ styles, trace, onOpenDecision }: { styles: Styl
             <Text style={styles.text.strong}>{f.feature.title}</Text>
             <Text style={styles.text.muted}>{`${f.feature.id} · ${f.feature.status} · ${f.feature.state}`}</Text>
             {f.feature.outcome ? <Text style={styles.text.body}>{f.feature.outcome}</Text> : null}
+            <FeatureArchitecture styles={styles} rows={f.feature.architecture} />
           </View>
           {f.note === null ? null : <Text style={styles.text.warning}>{f.note}</Text>}
           {f.decisions?.map((d) => <Decision key={d.row.key} styles={styles} decision={d} onOpen={onOpenDecision} />)}

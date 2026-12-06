@@ -21,7 +21,7 @@ const reply = (name: string): unknown => (name.startsWith("etat-major.planning")
 const themed = styles.makeStyles(sentinelTheme, { compact: true });
 
 const controls = load("controls.tsx");
-const boards = load("TraceBoards.tsx", { "./controls.tsx": controls });
+const boards = load("TraceBoards.tsx", { "./controls.tsx": controls, "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null } });
 const planning = viewModel.buildPlanningVm(planningReply() as never);
 const discover = discoverModel.buildDiscoverVm(discoverReply() as never);
 const taskRow = traceModel.allTasks(planning).find((t) => t.task.id === "harbor/0003")!.task;
@@ -109,6 +109,7 @@ function planningScreen() {
       "./TraceSections.tsx": { TaskTraceSection: (p: Props) => ((seen.trace = p), { type: "TraceStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
       "./styles.ts": styles,
       "./summary-store.ts": summaryStore,
     },

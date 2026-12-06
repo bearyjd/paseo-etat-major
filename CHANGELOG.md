@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Inspect a feature's declared code components from Planning or the task trace, with paths, summary provenance, and review status.
+
 ## 0.2.0 (2026-12-06)
 
 - Add a Now, Next, and Later milestone view for exporters that supply the optional Planning roadmap section.

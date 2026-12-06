@@ -11,4 +11,9 @@ tasks: [task:paseo-etat-major/0012]
 acceptance:
   - id: a1
     text: A reviewer follows the task and decision in both directions on a real project.
+architecture:
+  - ref: component:paseo-etat-major/client.planning
+    relation: modifies
+  - ref: component:paseo-etat-major/shared.contracts
+    relation: uses
 ---

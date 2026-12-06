@@ -63,6 +63,15 @@ view's export if it is missing from the cache.
 - The Discover export carries at most 20 features per record without counting the rest, so a list of 20 is flagged as
   possibly incomplete. Omitted or failed records are flagged the same way.
 
+## Code targets
+
+In Planning or **Why this task**, open a feature's **Code targets** and choose **Inspect** on a resolved component.
+The inspector shows declared code paths from `components/<project>.yaml`, the summary's provenance and review status,
+and the link's state. Missing, invalid, or ambiguous declarations stay visible as gaps.
+
+The inspector uses the same Planning snapshot and refresh button. That export has no source revision or recorded
+inventory, so the inspector shows the declaration and reports that the revision is unavailable. [Component format](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/components.md)
+
 ## Milestones
 
 Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
