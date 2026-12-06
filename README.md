@@ -190,16 +190,18 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
     `git apply --check` in the review checkout. Human acceptance is recorded when a reviewed approval reaches the workspace.
 14. With draft publishing configured, preview a task change, confirm the GitHub destination, open the resulting draft PR,
     and verify that retrying the same proposal returns that PR.
+15. Reopen the task and verify the linked PR and its status. Refresh after a rework PR merges and check that
+    the next action opens the linked session when one is available.
 
 ## Install, update and uninstall
 Install from a release tag, never a branch (replace the tag with the current release):
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.5.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.6.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.5.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.6.0`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
