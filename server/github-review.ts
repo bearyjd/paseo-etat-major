@@ -1,0 +1,172 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { DraftResult, ReviewInput } from "../shared/review-contract.ts";
+import type { GitHubConfig } from "./github-config.ts";
+import type { ReviewPatch } from "./review-patch.ts";
+
+const MAX_RESPONSE = 8 * 1024 * 1024;
+const Sha = z.string().regex(/^[a-f0-9]{40}$/);
+const WithSha = z.object({ sha: Sha });
+const Ref = z.object({ object: WithSha });
+const Commit = z.object({ tree: WithSha, parents: z.array(WithSha) });
+const DefaultBranch = z.object({ default_branch: z.string().min(1).max(250) });
+const Tree = z.object({ truncated: z.literal(false), tree: z.array(z.object({
+  path: z.string(), type: z.string(), mode: z.string(), sha: Sha,
+})) });
+const Pull = z.object({
+  number: z.number().int().positive(),
+  head: z.object({ sha: Sha, repo: z.object({ full_name: z.string() }) }),
+  base: z.object({ ref: z.string() }),
+});
+const Pulls = z.array(Pull).max(2);
+
+class GitHubResponseError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super("GitHub rejected the request.");
+    this.status = status;
+  }
+}
+class BaseChanged extends Error {}
+
+type Network = typeof globalThis.fetch;
+function githubRequest(config: GitHubConfig, send: Network, signal: AbortSignal) {
+  return async function request<T extends z.ZodType>(
+    path: string, schema: T, method: "GET" | "POST" = "GET", data?: object,
+  ): Promise<z.infer<T>> {
+    const endpoint = `https://api.github.com/repos/${config.repository}${path ? `/${path}` : ""}`;
+    const response = await send(endpoint, {
+      method, redirect: "error", signal,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "paseo-etat-major",
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+    if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => {});
+      throw new GitHubResponseError(response.status);
+    }
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_RESPONSE) {
+        await reader.cancel().catch(() => {});
+        throw new Error("GitHub response exceeded the limit.");
+      }
+      chunks.push(value);
+    }
+    return schema.parse(JSON.parse(Buffer.concat(chunks, length).toString("utf8")));
+  };
+}
+
+function blobSha(contents: string) {
+  return createHash("sha1").update(`blob ${Buffer.byteLength(contents)}\0`).update(contents).digest("hex");
+}
+
+export function draftDigest(config: GitHubConfig, workspace: string, change: ReviewPatch) {
+  return createHash("sha256").update(JSON.stringify([
+    config.repository, config.workspacePath, workspace, change.path, blobSha(change.original), blobSha(change.proposed),
+  ])).digest("hex");
+}
+
+const titles = { approve: "Approve", reject: "Reject", rework: "Request rework for" } as const;
+
+export async function createGitHubDraft(
+  config: GitHubConfig, review: ReviewInput, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<DraftResult> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const request = githubRequest(config, send, controller.signal);
+  const path = [config.workspacePath, change.path].filter(Boolean).join("/");
+  const previousBlob = blobSha(change.original);
+  const nextBlob = blobSha(change.proposed);
+  const title = `${titles[review.outcome]} ${review.task}`;
+  const owner = config.repository.split("/")[0]!;
+  const ref = (name: string) => `git/ref/heads/${name.split("/").map(encodeURIComponent).join("/")}`;
+  try {
+    const { default_branch: base } = await request("", DefaultBranch);
+    const hash = createHash("sha256").update(JSON.stringify([base, path, previousBlob, nextBlob])).digest("hex");
+    const branch = `etat-major/review/${review.task}-${hash.slice(0, 24)}`;
+
+    async function findBranch() {
+      try {
+        return (await request(ref(branch), Ref)).object.sha;
+      } catch (error) {
+        if (error instanceof GitHubResponseError && error.status === 404) return;
+        throw error;
+      }
+    }
+
+    async function proposedTree(parent: string) {
+      const original = await request(`git/commits/${parent}`, Commit);
+      const { tree } = await request(`git/trees/${original.tree.sha}?recursive=1`, Tree);
+      const file = tree.find((entry) => entry.path === path);
+      if (!file || !["100644", "100755"].includes(file.mode) || file.type !== "blob" || file.sha !== previousBlob) throw new BaseChanged();
+      return (await request("git/trees", WithSha, "POST", {
+        base_tree: original.tree.sha, tree: [{ path, mode: file.mode, type: "blob", content: change.proposed }],
+      })).sha;
+    }
+
+    async function verifyBranch(head: string) {
+      const commit = await request(`git/commits/${head}`, Commit);
+      if (commit.parents.length !== 1 || commit.tree.sha !== await proposedTree(commit.parents[0]!.sha)) throw new BaseChanged();
+    }
+
+    let head = await findBranch();
+    if (head) {
+      await verifyBranch(head);
+    } else {
+      const { object: { sha: parent } } = await request(ref(base), Ref);
+      const tree = await proposedTree(parent);
+      const commit = await request("git/commits", WithSha, "POST", { message: title, tree, parents: [parent] });
+      try {
+        const created = await request("git/refs", Ref, "POST", { ref: `refs/heads/${branch}`, sha: commit.sha });
+        if (created.object.sha !== commit.sha) throw new BaseChanged();
+        head = commit.sha;
+      } catch (error) {
+        if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;
+        const concurrent = await findBranch();
+        if (!concurrent) throw error;
+        await verifyBranch(concurrent);
+        head = concurrent;
+      }
+    }
+
+    async function findPull() {
+      const query = new URLSearchParams({ head: `${owner}:${branch}`, base, state: "all", per_page: "2" });
+      const pulls = await request(`pulls?${query}`, Pulls);
+      if (pulls.length > 1) throw new Error("More than one pull request matches the review branch.");
+      return pulls[0];
+    }
+
+    let pull = await findPull();
+    if (!pull) {
+      try {
+        pull = await request("pulls", Pull, "POST", {
+          title, head: branch, base, draft: true,
+          body: `Review proposal for \`${review.task}\`. See the task diff for the proposed outcome.`,
+        });
+      } catch (error) {
+        if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;
+        pull = await findPull();
+        if (!pull) throw error;
+      }
+    }
+    if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
+      throw new BaseChanged();
+    }
+    return { ok: true, number: pull.number };
+  } catch (error) {
+    return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}

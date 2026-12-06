@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Optionally create a GitHub draft pull request from an explicitly confirmed task review preview.
+
 ## 0.4.0 (2026-12-06)
 
 - Propose approval, rejection, or rework from a task in Review and preview the Git patch before submitting it for review.

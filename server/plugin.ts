@@ -2,8 +2,10 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
-import { reviewPrepare, type ReviewResult } from "../shared/review-contract.ts";
-import { buildReviewPatch } from "./review-patch.ts";
+import { reviewCreateDraft, reviewPrepare, type DraftResult, type ReviewInput, type ReviewResult } from "../shared/review-contract.ts";
+import { readGitHubConfig } from "./github-config.ts";
+import { createGitHubDraft, draftDigest } from "./github-review.ts";
+import { prepareReviewPatch } from "./review-patch.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
@@ -19,7 +21,15 @@ type Configured = Values & { executable: string; workspace: string; project: str
 // Identifies the configured values as a whole; null when settings are incomplete.
 const keyOf = (v: Values | undefined): string | null => (!v?.executable || !v.workspace || !v.project ? null : [v.executable, v.workspace, v.project, v.prs ?? "", v.releases ?? "", v.understand ?? ""].join("\0"));
 
-export function createPlugin(server: PluginServerContext, runner: Runner, now: () => number = Date.now): () => void {
+interface GitHubReview {
+  readConfig: typeof readGitHubConfig;
+  createDraft: typeof createGitHubDraft;
+}
+
+export function createPlugin(
+  server: PluginServerContext, runner: Runner, now: () => number = Date.now,
+  github: GitHubReview = { readConfig: readGitHubConfig, createDraft: createGitHubDraft },
+): () => void {
   const settings = server.registerSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: SettingsSchema });
   let lastError: ErrorCode | null = null;
   let latestKey: string | null = null;
@@ -82,21 +92,41 @@ export function createPlugin(server: PluginServerContext, runner: Runner, now: (
   server.handle(planningRefresh, () => planning.load(true));
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
-  server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
+  async function reviewChange(input: ReviewInput) {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) {
-      return { ok: false, code: "unavailable" };
+      return { ok: false, code: "unavailable" } as const;
     }
     const snapshot = await planning.load(false);
-    if (!snapshot.ok) return { ok: false, code: "unavailable" };
+    if (!snapshot.ok) return { ok: false, code: "unavailable" } as const;
     const matches = snapshot.data.tasks.filter((task) => task.id === input.task);
     if (snapshot.data.project !== state.values.project || matches.length !== 1 || matches[0]?.state !== "review") {
-      return { ok: false, code: "not-in-review" };
+      return { ok: false, code: "not-in-review" } as const;
     }
-    const patch = await buildReviewPatch(state.values.workspace, state.values.project, input, new Date(now()).toISOString().slice(0, 10));
+    const change = await prepareReviewPatch(state.values.workspace, state.values.project, input, new Date(now()).toISOString().slice(0, 10));
     const current = await settings.read();
-    if (current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
-    return patch ? { ok: true, patch } : { ok: false, code: "task-changed" };
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
+    return change ? { ok: true, change, workspace: state.values.workspace } as const : { ok: false, code: "task-changed" } as const;
+  }
+
+  server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
+    const result = await reviewChange(input);
+    if (!result.ok) return result;
+    const { change, workspace } = result;
+    const config = await github.readConfig();
+    return {
+      ok: true, patch: change.patch,
+      ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, workspace, change) } } : {}),
+    };
+  });
+
+  server.handle(reviewCreateDraft, async ({ review, digest }): Promise<DraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await reviewChange(review);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "task-changed" };
+    if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "task-changed" };
+    return github.createDraft(config, review, result.change);
   });
 
   return () => {
