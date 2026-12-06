@@ -1,4 +1,5 @@
 import type { ErrorCode } from "../shared/errors.ts";
+import { buildArchitectureMapper, type ArchitectureRow } from "./architecture-view-model.ts";
 import { localId } from "./links.ts";
 import { buildRoadmapVm, type RoadmapVm } from "./roadmap-view-model.ts";
 import { TASK_STATES, UNKNOWN_STATE, type PlanningPayload, type TaskState } from "../shared/planning-schema.ts";
@@ -68,7 +69,7 @@ export interface FeatureRow {
   readonly status: string;
   readonly state: string;
   readonly outcome: string | null;
-  readonly architecture: readonly { relation: string; ref: string; state: string; provenance: string }[];
+  readonly architecture: readonly ArchitectureRow[];
 }
 export interface PlanningVm {
   readonly project: string;
@@ -161,6 +162,7 @@ export interface PlanningInput {
 
 export function buildPlanningVm(input: PlanningInput, now: () => number = Date.now): PlanningVm {
   const { data } = input;
+  const architectureRow = buildArchitectureMapper(data);
   const planning: PlanningVm = {
     project: title(data.project),
     version: title(input.version),
@@ -177,12 +179,7 @@ export function buildPlanningVm(input: PlanningInput, now: () => number = Date.n
       status: title(f.status),
       state: title(f.state),
       outcome: f.outcome === null ? null : sanitizeText(f.outcome, CAPS.prose, { allowNewline: true }),
-      architecture: f.architecture.map((a) => ({
-        relation: title(a.relation),
-        ref: ref(a.ref),
-        state: title(a.state),
-        provenance: title(a.provenance),
-      })),
+      architecture: f.architecture.map(architectureRow),
     })),
     taskCount: data.tasks.length,
     issueCount: data.issues.length,

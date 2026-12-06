@@ -1,0 +1,17 @@
+version: 1
+project: paseo-etat-major
+components:
+  - id: client.planning
+    label: Planning and Discover UI
+    kind: module
+    paths: [client]
+    summary:
+      text: Renders task lanes, decision rationale, and bidirectional navigation inside Paseo.
+      provenance: ai-generated
+  - id: shared.contracts
+    label: Export contracts
+    kind: module
+    paths: [shared]
+    summary:
+      text: Defines the RPC contracts and validates the versioned Planning and Discover payloads.
+      provenance: ai-generated

@@ -5,6 +5,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { planningGet, planningRefresh } from "../shared/contracts.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
+import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
 import { TaskTraceSection } from "./TraceSections.tsx";
@@ -113,7 +114,7 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace }: BoardProps) 
             <Text style={styles.text.strong}>{f.title}</Text>
             <Text style={styles.text.muted}>{`${f.id} · ${f.status} · ${f.state}`}</Text>
             {f.outcome ? <Text style={styles.text.body}>{f.outcome}</Text> : null}
-            {f.architecture.map((a, i) => <Text key={`${a.ref}:${i}`} style={styles.text.muted}>{`${a.relation} ${a.ref} (${a.state}, ${a.provenance})`}</Text>)}
+            <FeatureArchitecture styles={styles} rows={f.architecture} />
           </View>
         ))}
       </Section>

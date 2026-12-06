@@ -42,7 +42,7 @@ URLs and oversized strings. Never produced by the exporter.
 ## exports/pilot-roadmap.json (recorded)
 
 Planning output of État-major v0.3.0 against [the real pilot workspace](../pilot/README.md).
-It contains a Now milestone and two tasks with merged PRs awaiting human acceptance. To regenerate it, run
+It contains a Now milestone, two tasks with merged PRs awaiting human acceptance, and the trace feature's declared components. To regenerate it, run
 `etat-major export planning --json --workspace=<repo>/pilot --project=paseo-etat-major --prs=<repo>/pilot/prs.json`
 with that exporter tag.
 

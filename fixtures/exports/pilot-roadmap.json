@@ -1,8 +1,52 @@
 {
-  "components": [],
+  "components": [
+    {
+      "id": "paseo-etat-major/client.planning",
+      "kind": "module",
+      "label": "Planning and Discover UI",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "client"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": "Renders task lanes, decision rationale, and bidirectional navigation inside Paseo.",
+      "summary_provenance": "ai-generated"
+    },
+    {
+      "id": "paseo-etat-major/shared.contracts",
+      "kind": "module",
+      "label": "Export contracts",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "shared"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": "Defines the RPC contracts and validates the versioned Planning and Discover payloads.",
+      "summary_provenance": "ai-generated"
+    }
+  ],
   "features": [
     {
-      "architecture": [],
+      "architecture": [
+        {
+          "provenance": "human",
+          "ref": "component:paseo-etat-major/client.planning",
+          "relation": "modifies",
+          "state": "existing",
+          "target": "paseo-etat-major/client.planning"
+        },
+        {
+          "provenance": "human",
+          "ref": "component:paseo-etat-major/shared.contracts",
+          "relation": "uses",
+          "state": "existing",
+          "target": "paseo-etat-major/shared.contracts"
+        }
+      ],
       "id": "paseo-etat-major/0001",
       "outcome": "Navigate from a real task to its decision and cited research, then back to the task.",
       "state": "implementing",
@@ -91,7 +135,7 @@
   "sources": [
     {
       "label": "Component declarations",
-      "status": "missing"
+      "status": "recorded"
     },
     {
       "label": "Floorplan graph",
