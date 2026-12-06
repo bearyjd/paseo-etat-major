@@ -4,6 +4,10 @@ The project ID is `paseo-etat-major`. This snapshot uses the plugin's actual tra
 
 The trace feature also names two declared code components. Their summaries are marked AI-generated and unreviewed.
 To preview recorded coverage, set **Understand recording** to the absolute path of
-[`fixtures/exports/pilot-understand.json`](../fixtures/exports/pilot-understand.json).
+[`understand.json`](understand.json). It records the source at the public plugin tag `v0.3.0`
+(`d285b790fc7c9c81bd774e86234664ef3edb265a`). A pinned Floorplan v0.11.0 scan and build ran on a
+disposable `git archive` of that commit, then État-major v0.3.0 exported Understand with that commit
+as both the source and Floorplan revision. The Floorplan inputs name the nodes in the
+[capture description](../fixtures/README.md#exportspilot-understandjson-recorded). Trail was omitted.
 
 Use this directory as the workspace and `prs.json` here as the recorded pull request file. Start reviewers from either task. Both PRs are merged and both tasks are awaiting the pilot's human acceptance. The [pilot runbook](../docs/TRACE-PILOT.md) describes the comparison.

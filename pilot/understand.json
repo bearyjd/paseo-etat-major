@@ -1,0 +1,126 @@
+{
+  "artifacts": [
+    {
+      "digest": "e60ff186f15f225434ed0927fa0a9a0efb5c693a1959451b96417145ee9ee781",
+      "freshness": "fresh",
+      "label": "Floorplan",
+      "revision": "d285b790fc7c9c81bd774e86234664ef3edb265a",
+      "status": "present"
+    },
+    {
+      "digest": null,
+      "freshness": "unknown",
+      "label": "Trail",
+      "revision": null,
+      "status": "missing"
+    }
+  ],
+  "components": [
+    {
+      "files": 21,
+      "id": "paseo-etat-major/client.planning",
+      "kind": "module",
+      "label": "Planning and Discover UI",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "client"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": "Renders task lanes, decision rationale, and bidirectional navigation inside Paseo.",
+      "summary_provenance": "ai-generated",
+      "symbols": 0
+    },
+    {
+      "files": 9,
+      "id": "paseo-etat-major/shared.contracts",
+      "kind": "module",
+      "label": "Export contracts",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "shared"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": "Defines the RPC contracts and validates the versioned Planning and Discover payloads.",
+      "summary_provenance": "ai-generated",
+      "symbols": 0
+    }
+  ],
+  "coverage": {
+    "artifacts": [
+      {
+        "freshness": "fresh",
+        "label": "Floorplan",
+        "status": "present"
+      },
+      {
+        "freshness": "unknown",
+        "label": "Trail",
+        "status": "missing"
+      }
+    ],
+    "inventory": "available",
+    "notes": [
+      "Trail's cross-module Kotlin calls were weak on the measured sample.",
+      "Trail imports are unresolved for Kotlin."
+    ],
+    "owned": 30,
+    "tied": 0,
+    "total": 76,
+    "unmatchable_paths": 0,
+    "unowned": 46
+  },
+  "issues": [
+    {
+      "blocking": false,
+      "field": "file",
+      "message": "no recording supplied for this artifact",
+      "path": "trail",
+      "severity": "warning"
+    }
+  ],
+  "omitted_issues": 0,
+  "project": "paseo-etat-major",
+  "schema": "etat-major/understand@1",
+  "symbols": {
+    "by_component": {
+      "[Tied ownership]": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "[Unowned files]": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "paseo-etat-major/client.planning": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "paseo-etat-major/shared.contracts": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      }
+    },
+    "files_without_symbols": 0,
+    "languages": [],
+    "module_scopes": [],
+    "total": {
+      "count": 0,
+      "edges": {},
+      "kinds": {}
+    },
+    "unknown_confidences": [],
+    "unknown_kinds": [],
+    "unknown_relations": [],
+    "unresolved_relations": {},
+    "unresolved_source": 0
+  },
+  "version": 1
+}

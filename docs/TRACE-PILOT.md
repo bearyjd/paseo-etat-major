@@ -5,20 +5,33 @@ Run the pilot with a maintainer and a second reviewer on the same real project. 
 ## Set up the cases
 
 1. Use the [Paseo État-major pilot workspace](../pilot/README.md) and its recorded GitHub data, or configure the released plugin with another real project and a current PR recording. [Deployment setup](../README.md#deployment-host)
-2. Pick two tasks with a linked feature, a decision that cites a finding, and an outstanding acceptance item. Include cases that expose a rejected alternative, a missing citation, and a merged PR that still awaits human acceptance. Confirm the expected answers from the underlying records before timing anyone.
-3. Record the Paseo client and daemon versions, plugin tag, exporter version, and recording age. Check the task-to-decision round trip on the web and the native phone app before comparing times.
+2. Confirm the expected answers from the underlying records before timing anyone. The two real cases cover a rejected alternative and merged work awaiting acceptance. Use rejected decision `0002` and its unsourced finding `research:0002#f2` in the [Harbor fixture](../fixtures/README.md#exportsharbor-discoverjson-recorded) to rehearse missing source evidence.
+3. Record the Paseo client and daemon versions, plugin tag, exporter version, PR recording date, and architecture capture revision.
+
+| Case | Starting task | Facilitator references |
+| --- | --- | --- |
+| A | [0012 · Connect task and decision navigation](../pilot/tasks/paseo-etat-major/0012-review-trace.md) | [Decision 0001](../pilot/decisions/0001-join-existing-exports.md), finding `f1`, [PR #12](https://github.com/bearyjd/paseo-etat-major/pull/12) |
+| B | [0013 · Prepare the public release for Paseo 0.19](../pilot/tasks/paseo-etat-major/0013-verify-phone.md) | [Decision 0002](../pilot/decisions/0002-publish-first-tag.md), finding `f2`, [PR #13](https://github.com/bearyjd/paseo-etat-major/pull/13) |
+
+## Check the native app
+
+On an iOS or Android device connected to the pilot host, open **État-major** from the sidebar. Confirm Planning and Discover both load. From task `0012`, find `research:0001#f1` in **Why this task**, open decision `0001`, and return through **Delivery** to the same task. Check that **Code targets** shows the captured Floorplan revision and missing Trail evidence. Record the device, app version, result and first screen that blocked a step. Keep phone verification pending until someone completes this check on a native app.
 
 ## Run and score the pilot
 
-Give each reviewer only the starting task. Ask them to identify why it was chosen, show the strongest delivery evidence, and name what still needs human acceptance. In the plugin, they can navigate from the task to **Why this task**, open the matching decision, and return through **Delivery**. Ask one reviewer to start with their current workflow and the other to start with the plugin.
+Give each reviewer only the starting task and this prompt: “Why was this work chosen? Show the strongest delivery evidence you can verify. What still needs human acceptance?” Start timing when they receive the task. Stop when they give their final answer to all three questions. Score one point per correct answer against the task, decision, citation, and recorded PR. Give no point for treating a merge or passing check as human acceptance.
 
-| Reviewer | Current workflow time | Plugin time | Correct answers | Evidence misread or navigation issue |
-| --- | --- | --- | --- | --- |
-| Maintainer | | | | |
-| Second reviewer | | | | |
+| Reviewer | Run | Workflow | Case | Elapsed seconds | Correct (0–3) | Evidence misread or navigation issue |
+| --- | --- | --- | --- | --- | --- | --- |
+| Maintainer | 1 | Current | A | | | |
+| Maintainer | 2 | Plugin | B | | | |
+| Second reviewer | 1 | Plugin | A | | | |
+| Second reviewer | 2 | Current | B | | | |
 
-The proposed pass condition is three correct answers from each reviewer, at least 30% lower median time in the plugin, and no case where missing evidence or a merged PR is counted as human acceptance. Record the first screen or label that caused any misread. [Roadmap](../ROADMAP.md#pilot-and-decision-criteria)
+The proposed pass condition is three correct answers on each run, at least 30% lower median time in the plugin, and no case where missing evidence or a merged PR is counted as human acceptance. Take the median of the two elapsed times for each workflow and compare the medians. Record the first screen or label that caused any misread. [Roadmap](../ROADMAP.md#pilot-and-decision-criteria)
 
 ## Pilot readiness
 
-The active installation of plugin `v0.1.0` is configured for the Paseo État-major pilot. Both daemon RPCs returned the selected real project, including two decisions and two tasks in Review. Each task links to a merged PR and has unverified human acceptance. The synthetic Harbor rehearsal covered a rejected decision with a missing citation. Real-project timing and native phone acceptance still need reviewer results.
+The active installation runs plugin `v0.3.0` with exporter `v0.3.0`. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
+
+The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording. The pilot still needs native phone verification and both reviewers' timing results.
