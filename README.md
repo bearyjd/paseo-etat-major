@@ -227,7 +227,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). The runner accepts `>=0.1.0 <0.4.0`. Use `v0.3.0` for Planning, Discover, and Milestones.
+   web dependencies). The runner accepts `>=0.1.0 <0.6.0`. Use `v0.5.0` for Planning, Discover, and Milestones.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
 
