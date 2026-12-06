@@ -7,6 +7,7 @@ Run the pilot with a maintainer and a second reviewer on the same real project. 
 1. Use the [Paseo État-major pilot workspace](../pilot/README.md) and its recorded GitHub data, or configure the released plugin with another real project and a current PR recording. [Deployment setup](../README.md#deployment-host)
 2. Confirm the expected answers from the underlying records before timing anyone. The two real cases cover a rejected alternative and merged work awaiting acceptance. Use rejected decision `0002` and its unsourced finding `research:0002#f2` in the [Harbor fixture](../fixtures/README.md#exportsharbor-discoverjson-recorded) to rehearse missing source evidence.
 3. Record the Paseo client and daemon versions, plugin tag, exporter version, PR recording date, and architecture capture revision.
+   Let Planning finish loading before opening Discover during setup. If another export is running, retry when it finishes.
 
 | Case | Starting task | Facilitator references |
 | --- | --- | --- |
@@ -35,3 +36,5 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 The active installation runs plugin `v0.3.0` with exporter `v0.3.0`. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
 
 The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording. The pilot still needs native phone verification and both reviewers' timing results.
+
+The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
