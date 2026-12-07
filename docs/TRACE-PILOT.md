@@ -38,6 +38,12 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 3. Use the brief in your research tool, verify the returned sources, and import the findings with the upstream CLI. Save proposals separately and generate a roadmap patch preview. Review the patch in Git and validate the workspace. [Upstream research handoff](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 4. When approved changes reach the configured workspace, refresh Discover and Planning. Confirm that the expected research appears with its recorded review status and the accepted roadmap changes show in **Milestones**. Record the PR, visible change, and any blocked step.
 
+### NetLens rehearsal result
+
+An isolated install of plugin v0.9.0 with exporter v0.5.1 used a disposable copy of the demo-derived NetLens intent. Fresh external research was imported as eight unreviewed findings. A combined research and roadmap patch passed Git apply and reverse checks and workspace validation. The isolated web client showed the unreviewed record in Discover and all four proposed features in Milestones. The Now proposal joined the existing Latency history milestone. Next and Later each gained one draft milestone.
+
+Human source review, review of proposed roadmap adoption in Git, and verification after a reviewed change reaches the configured workspace remain open.
+
 ## Pilot readiness
 
 The recorded trace fixtures were produced with exporter `v0.3.0`. Plugin `v0.8.0` verified that a reviewer can prepare the public GitHub editor handoff for the pilot repository and its `pilot` folder. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
@@ -48,4 +54,4 @@ The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo 
 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
 
-On an isolated installation of the published v0.9.0 tag, the NetLens research brief preview and clipboard matched exporter v0.5.1 CLI output at desktop and phone widths. The restored live NetLens deployment returned the same brief as the CLI. The paired-client checks, linked-session return and end-to-end research pilot are pending. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0)
+On an isolated installation of the published v0.9.0 tag, the NetLens research brief preview and clipboard matched exporter v0.5.1 CLI output at desktop and phone widths. The restored live NetLens deployment returned the same brief as the CLI. The paired-client checks and linked-session return are pending. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0)
