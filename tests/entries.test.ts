@@ -79,7 +79,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
 // TypeScript and run in a vm with stubbed UI modules. contribute() is exercised for real.
 function loadClientEntry(
   summary: { short: string; label: string } | null = null,
-  settings: { status: string; values?: { project?: string } } = { status: "loading" },
+  settings: { status: string; values?: { project?: string; executable?: string; workspace?: string } } = { status: "loading" },
 ): { default: (c: never) => () => void } {
   const src = readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8");
   const js = ts.transpileModule(src, {
@@ -138,18 +138,19 @@ test("the sidebar row's trailing summary text takes its color from the host them
 
 test("the sidebar opens a pending task once and uses the normal entry on other hosts", (t) => {
   const { ctx, components } = fakeClient();
-  loadClientEntry().default(ctx as never);
+  const values = { project: "harbor", executable: "/opt/etat-major", workspace: "/srv/harbor" };
+  loadClientEntry(null, { status: "ready", values }).default(ctx as never);
   const { host } = hostProps;
   sessionHandoff.setSessionReturn(host.id, "harbor/0003");
   t.after(() => sessionHandoff.setSessionReturn(host.id, null));
   const opened: unknown[] = [];
   const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
-  assert.equal(components.footer!({ ...props, host: { ...host, id: "another" } }).props.label, "État-major");
+  assert.equal(components.footer!({ ...props, host: { ...host, id: "another" } }).props.label, "État-major · harbor");
   const row = components.footer!(props);
   assert.equal(row.props.label, "État-major · harbor · Return to task");
   row.props.onPress();
   assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID, params: { task: "harbor/0003" } }]));
-  assert.equal(components.footer!(props).props.label, "État-major");
+  assert.equal(components.footer!(props).props.label, "État-major · harbor");
 });
 
 
@@ -177,9 +178,40 @@ test("sidebar hides a previous project's summary after settings change", () => {
 
 test("sidebar keeps the project name in a configured return label", (t) => {
   const { ctx, components } = fakeClient();
-  loadClientEntry(null, { status: "ready", values: { project: "netlens" } }).default(ctx as never);
+  loadClientEntry(null, { status: "ready", values: { project: "netlens", executable: "/opt/etat-major", workspace: "/srv/netlens" } }).default(ctx as never);
   sessionHandoff.setSessionReturn(hostProps.host.id, "netlens/0042");
   t.after(() => sessionHandoff.setSessionReturn(hostProps.host.id, null));
   const row = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
   assert.equal(row.props.label, "État-major · netlens · Return to task");
+});
+
+
+test("a return for another project stays pending and does not replace the current sidebar entry", (t) => {
+  const { ctx, components } = fakeClient();
+  loadClientEntry({ short: "7 tasks", label: "x" }, { status: "ready", values: { project: "netlens", executable: "/opt/etat-major", workspace: "/srv/netlens" } })
+    .default(ctx as never);
+  sessionHandoff.setSessionReturn(hostProps.host.id, "harbor/0003");
+  t.after(() => sessionHandoff.setSessionReturn(hostProps.host.id, null));
+  const opened: unknown[] = [];
+  const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
+  const row = components.footer!(props);
+  assert.equal(row.props.label, "État-major · netlens");
+  row.props.onPress();
+  assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID }]));
+  assert.equal(sessionHandoff.getSessionReturn(hostProps.host.id), "harbor/0003");
+});
+
+
+test("sidebar does not consume a pending return while settings are loading", (t) => {
+  const { ctx, components } = fakeClient();
+  loadClientEntry().default(ctx as never);
+  sessionHandoff.setSessionReturn(hostProps.host.id, "netlens/0042");
+  t.after(() => sessionHandoff.setSessionReturn(hostProps.host.id, null));
+  const opened: unknown[] = [];
+  const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
+  const row = components.footer!(props);
+  assert.equal(row.props.label, "État-major");
+  row.props.onPress();
+  assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID }]));
+  assert.equal(sessionHandoff.getSessionReturn(hostProps.host.id), "netlens/0042");
 });

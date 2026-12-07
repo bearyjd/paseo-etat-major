@@ -13,12 +13,13 @@ import { PLANNING_SCREEN_ID } from "./shared/ids.ts";
 // The counts appear only after the screen has loaded data; the row never starts an export itself.
 function PlanningEntry({ theme, layout, host, openScreen, currentScreen }: PluginSidebarItemProps) {
   const pendingTask = useSyncExternalStore(subscribeSessionReturn, () => getSessionReturn(host.id));
-  const returnTask = currentScreen ? null : pendingTask;
   const settings = useSettings(clientSettings);
-  const project = settings.status === "ready" ? settings.values.project : undefined;
+  const values = settings.status === "ready" ? settings.values : undefined;
+  const project = values?.project;
+  const canReturn = !currentScreen && values?.executable && values.workspace && project;
+  const returnTask = canReturn && pendingTask?.startsWith(`${project}/`) ? pendingTask : null;
   const summary = useSyncExternalStore(subscribeSummary, () => getSummary(host.id, project));
-  const label = ["État-major", returnTask?.split("/", 1)[0] ?? project, returnTask && "Return to task"]
-    .filter(Boolean).join(" · ");
+  const label = ["État-major", project, returnTask && "Return to task"].filter(Boolean).join(" · ");
   const styles = makeStyles(theme, layout);
   return (
     <SidebarRow
