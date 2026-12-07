@@ -319,7 +319,7 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
-The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The live install and full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
+The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The separate live NetLens instance now runs v0.9.0 with exporter v0.5.1. Live Planning and Discover calls and refreshes passed, Planning returned milestone data, and the brief response matched the CLI. Live client verification and the full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
 
 The v0.8.0 public tag ran on Paseo 0.19.3. The compact-width web check verified the GitHub editor handoff, and the live pilot daemon prepared all three review outcomes. [v0.8.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0)
 
