@@ -1,78 +1,61 @@
 # Changelog
 
+The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
+
 ## 0.9.0 (2026-12-07)
 
-- Generate, review, and copy a project-wide brief from Discover for competitor research, feature ideas, and draft milestones. Requires exporter `v0.5.1` or later within the supported range. (#38)
+- Generate a project research brief from **Discover** using the configured project's vision. The brief asks for competitor findings, feature ideas, and draft milestones. Review the read-only preview and copy it to a research tool. Use the upstream CLI to import reviewed findings and preview a Git patch for proposed roadmap changes. Requires État-major exporter `>=0.5.1 <0.6.0`. [#38](https://github.com/bearyjd/paseo-etat-major/pull/38)
+- Keep the preview scoped to the active project settings. Retry if the settings change during generation, and use the CLI for briefs that exceed the preview limit. [#38](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 ## 0.8.2 (2026-12-07)
 
-- Show the configured project name in the sidebar before opening Planning. (#36)
-- Keep sidebar task counts and pending task returns scoped to their project. (#36)
+- Show the configured project name in the sidebar before opening Planning. [#36](https://github.com/bearyjd/paseo-etat-major/pull/36)
+- Scope task counts and pending **Return to task** actions to the active project so its sidebar displays the matching task state. [#36](https://github.com/bearyjd/paseo-etat-major/pull/36)
+- Document how to preserve custom plugin runtime IDs when updating on Paseo versions that require removing and reinstalling. [#37](https://github.com/bearyjd/paseo-etat-major/pull/37)
 
 ## 0.8.1 (2026-12-07)
 
-- Support État-major 0.4.x and 0.5.x exporters for Planning, Discover, and Milestones. (#33)
-- Clarify how to pair a published plugin tag with its supported exporter version. (#34)
+- Accept État-major 0.4.x and 0.5.x exporters for Planning, Discover, and Milestones. The plugin accepts exporters `>=0.1.0 <0.6.0`. [#33](https://github.com/bearyjd/paseo-etat-major/pull/33)
+- Document which exporter to pair with each current plugin tag. [#34](https://github.com/bearyjd/paseo-etat-major/pull/34)
 
 ## 0.8.0 (2026-12-06)
 
-- Open a verified public GitHub task edit from a review preview and copy the full proposed file for a pull request using your browser sign-in.
+- Configure a public GitHub repository and its workspace folder. From a task review preview, verify the source file against the default branch, copy the proposed file, and open its GitHub editor. Use your browser sign-in to start a pull request. A changed source file asks the reviewer to make a new preview. [#32](https://github.com/bearyjd/paseo-etat-major/pull/32)
 
 ## 0.7.0 (2026-12-06)
 
-- Show authored acceptance criteria beside task review actions and display the recorded reviewer and date for accepted tasks.
+- Show authored acceptance criteria on tasks in **Review** and **Done**. Show the reviewer and acceptance date when Planning records human acceptance. [#31](https://github.com/bearyjd/paseo-etat-major/pull/31)
 
 ## 0.6.0 (2026-12-06)
 
-- Remember review PRs across app sessions and show their GitHub status on the originating task.
+- Save the latest review PR created by the plugin on that daemon. Reopen or refresh the task to see whether its PR is Draft, Open, Merged, or Closed, and view the original reviewer and reason while the PR still matches the proposal. [#29](https://github.com/bearyjd/paseo-etat-major/pull/29)
+- After a request for rework merges, show **Open linked session** first on clients that support session navigation. [#29](https://github.com/bearyjd/paseo-etat-major/pull/29)
 
 ## 0.5.0 (2026-12-06)
 
-- Optionally create a GitHub draft pull request from an explicitly confirmed task review preview.
+- Configure draft publishing for one GitHub repository with a daemon-owned fine-grained token. Confirm the task preview, then create and open a draft PR against the default branch. Publishing verifies the original file on GitHub, and retrying the same proposal returns its existing PR. [#27](https://github.com/bearyjd/paseo-etat-major/pull/27)
 
 ## 0.4.0 (2026-12-06)
 
-- Propose approval, rejection, or rework from a task in Review and preview the Git patch before submitting it for review.
+- Choose **Approve**, **Reject**, or **Request rework** for a task in Review. Preview and copy a Git patch. Approval proposes a Done status with reviewer and UTC date. Rejection and rework append a dated reason. [#25](https://github.com/bearyjd/paseo-etat-major/pull/25)
 
 ## 0.3.0 (2026-12-06)
 
-- Inspect a feature's declared code components from Planning or the task trace, with paths, summary provenance, and review status.
-- Read an optional Understand recording to show recorded Floorplan and Trail revisions, ownership coverage, and missing evidence.
-- Open a uniquely labelled session on the selected Paseo host and return to the originating task from the sidebar.
+- Inspect declared code targets in Planning or the task trace. See paths, summary provenance, review state, and missing or ambiguous component references. [#18](https://github.com/bearyjd/paseo-etat-major/pull/18)
+- Read an optional Understand recording for Floorplan and Trail revisions, ownership coverage, component inventory, and missing or mismatched evidence. [#19](https://github.com/bearyjd/paseo-etat-major/pull/19)
+- Open a uniquely labelled and visible Paseo session on the selected host. The sidebar can return to the originating task. [#20](https://github.com/bearyjd/paseo-etat-major/pull/20)
 
 ## 0.2.0 (2026-12-06)
 
-- Add a Now, Next, and Later milestone view for exporters that supply the optional Planning roadmap section.
-- Support État-major 0.3.x alongside 0.1.x and 0.2.x. Use État-major v0.3.0 for milestones.
+- Open **Milestones** from Planning. Browse Now, Next, and Later, inspect dependencies, linked features and tasks, delivery evidence and acceptance criteria, and open a task from its milestone. Older exporters and incomplete roadmap snapshots get a visible status. [#16](https://github.com/bearyjd/paseo-etat-major/pull/16)
+- Support État-major 0.3.x alongside 0.1.x and 0.2.x. Use État-major v0.3.0 for milestones. [#16](https://github.com/bearyjd/paseo-etat-major/pull/16)
 
 ## 0.1.0 (2026-12-04)
 
-First public release. The plugin displays read-only État-major Planning and Discover views inside Paseo.
+First public release. Supports Paseo `>=0.17.4 <0.20.0` with SDK 0.19.1, and État-major 0.1.x and 0.2.x for Planning and Discover. [Exporter support](https://github.com/bearyjd/paseo-etat-major/pull/10) · [Release preparation](https://github.com/bearyjd/paseo-etat-major/pull/13)
 
-- Discover says "N issues found in research or decision records" instead of "failed to load": the count is of
-  workspace issues, and an affected record still shows.
-- Trace between the two views: from a task to its feature, decisions and cited findings, and from a decision or
-  research record back to tasks, with recorded evidence and human acceptance. Missing, omitted, stale and failed
-  data are shown as such.
-- Support Paseo `>=0.17.4 <0.20.0`, with SDK 0.19.1.
-- Support État-major 0.2.x for Planning and Discover alongside 0.1.x.
-- Discover view, reached from the Planning screen: decisions (rejected ones marked) and research with review status,
-  provenance and citation state always shown; source URLs as plain text. New RPCs `etat-major.discover.get` and
-  `etat-major.discover.refresh`, running only `export discover --json` with the workspace and project.
-- New error code `DISCOVER_UNSUPPORTED` with an "update etat-major" hint for an exporter without that command.
-- Optional `prs` and `releases` settings: absolute paths of JSON files recorded by hand, validated on every export and
-  passed to the exporter as `--prs` and `--releases`. Nothing is fetched.
-- `prs` lets the In progress and Review lanes populate.
-- `releases` only sets the Releases source status: without `--repo`, which the plugin never passes, it adds no
-  `shipped` evidence.
-- New error code `INPUT_INVALID` for a missing, unreadable, non-regular or oversized input file.
-
-- Sidebar row and a mobile-first Planning screen: issues banner, stale banner, task lanes with counts, evidence detail,
-  features and sources.
-- Screen, settings page messages and sidebar summary take their colors from the host theme.
-- Host-scoped settings and separate Planning and Discover refresh actions.
-- Runner for the pinned `etat-major` executable: validated path, scrubbed environment, no shell, timeouts, process-group
-  cleanup, one export at a time, in-memory cache, rate-limited refresh.
-- Zod schema for the `etat-major/planning@1` export; all payload text sanitized and rendered as plain text.
-- Fixed error codes with one sentence and hint each.
-- Tests include a static guard: no network, no agent hooks, `child_process` only in `server/runner.ts`.
+- Open mobile-first Planning from the sidebar. Browse task lanes and counts, freshness and workspace issues, task evidence, features, and sources. The screens and sidebar use the host theme. [#5](https://github.com/bearyjd/paseo-etat-major/pull/5)
+- Configure the executable, workspace, and project per host. Planning and Discover have separate caches and manual refresh controls. The runner validates the executable path, invokes it without a shell, bounds and validates output, and cleans up its process group. [Runner](https://github.com/bearyjd/paseo-etat-major/pull/3) · [Settings and cache](https://github.com/bearyjd/paseo-etat-major/pull/4)
+- Discover view shows decisions and research with review status, provenance, and citation state. Source URLs are selectable as plain text. Affected records stay visible when the workspace reports issues. The `DISCOVER_UNSUPPORTED` error explains when an exporter needs updating. [#8](https://github.com/bearyjd/paseo-etat-major/pull/8)
+- Follow a task to its feature, decisions, and cited findings, then return through **Delivery**. Missing, omitted, stale, and failed evidence remains visible, and merged work is displayed separately from human acceptance. [#12](https://github.com/bearyjd/paseo-etat-major/pull/12)
+- Add optional recorded `prs` and `releases` inputs. PR recordings populate **In progress** and **Review**. Release recordings report source status and leave shipped evidence unverified. Invalid input paths return `INPUT_INVALID`. [#7](https://github.com/bearyjd/paseo-etat-major/pull/7)

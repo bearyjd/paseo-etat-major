@@ -1,10 +1,8 @@
 # paseo-etat-major
 
-Paseo plugin (SDK 0.19.1, Paseo `>=0.17.4 <0.20.0`) that shows read-only État-major views: a sidebar row
-"État-major" opens the Planning screen, which leads to the Discover view (research and decisions). The server half has
-host-scoped settings and typed RPCs (below). Raw TypeScript, no bundling.
+Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.20.0` and uses SDK 0.19.1.
 
-[Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
+[Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
 ## What you can do
 
@@ -67,7 +65,7 @@ The project research brief is available starting with plugin v0.9.0. It requires
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings and generate a roadmap patch preview from the separate proposals JSON.
-3. Review the patch in Git. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+3. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
@@ -231,6 +229,9 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 17. With a public repository configured, prepare the GitHub edit, copy the full proposal, and open the matching task
     editor. Check the same steps at compact width and verify a changed source file asks for a new preview.
 
+18. Switch between configured projects and verify the sidebar shows the active project's name, counts, and session return action.
+19. With exporter v0.5.1, generate and copy a project brief at desktop and compact widths. Compare it with the CLI output. Check the upgrade hint with an older exporter that still supports Discover.
+
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
@@ -292,6 +293,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.refresh`: the only call that re-runs the exporter over an existing cache entry.
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
+- `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
@@ -313,6 +315,10 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
+The v0.9.0 research brief matched the exporter v0.5.1 CLI output on the NetLens project at desktop and phone-sized web widths. The check covered the preview and clipboard. The tagged-install rehearsal and a full run from external research through a reviewed roadmap change are tracked in the roadmap. [Feature verification](https://github.com/bearyjd/paseo-etat-major/pull/38) · [Pilot next steps](ROADMAP.md#whats-next)
+
+The v0.8.0 public tag ran on Paseo 0.19.3. The compact-width web check verified the GitHub editor handoff, and the live pilot daemon prepared all three review outcomes. [v0.8.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0)
+
 The v0.3.0 candidate ran on Paseo 0.19.2 with État-major v0.3.0. The bundled web client
 showed the pilot's recorded Floorplan revision, coverage and missing Trail evidence. It opened a pre-existing
 test session and returned to the exact task at desktop and phone-sized widths. An unlinked task showed an
@@ -329,8 +335,7 @@ exercised invalid settings and the older-exporter hint.
 ## Unproven
 
 - The full native acceptance checklist beyond the tested Android pilot flow.
-- An export run by the plugin's runner on the deployment host (daemon-user permissions, timeout and process-group
-  cleanup).
+- Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 
 ## Layout

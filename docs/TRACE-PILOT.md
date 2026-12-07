@@ -31,12 +31,21 @@ Give each reviewer only the starting task and this prompt: “Why was this work 
 
 The proposed pass condition is three correct answers on each run, at least 30% lower median time in the plugin, and no case where missing evidence or a merged PR is counted as human acceptance. Take the median of the two elapsed times for each workflow and compare the medians. Record the first screen or label that caused any misread. [Roadmap](../ROADMAP.md#pilot-and-decision-criteria)
 
+## Run the research-to-roadmap pilot
+
+1. Install plugin v0.9.0 from its published tag and configure exporter v0.5.1 with a project that has a vision. NetLens was used for the browser rehearsal. Use a disposable Git branch or workspace for proposed changes.
+2. Open **Discover → Generate project brief** at desktop and compact widths. Compare the copied preview with the CLI brief for the same project. Record the client, daemon, plugin tag, exporter version, project, and result.
+3. Use the brief in your research tool, verify the returned sources, and import the findings with the upstream CLI. Save proposals separately and generate a roadmap patch preview. Review the patch in Git and validate the workspace. [Upstream research handoff](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+4. When approved changes reach the configured workspace, refresh Discover and Planning. Confirm that the expected research appears with its recorded review status and the accepted roadmap changes show in **Milestones**. Record the PR, visible change, and any blocked step.
+
 ## Pilot readiness
 
-The pilot uses exporter `v0.3.0`. With plugin `v0.8.0`, a reviewer can prepare the public GitHub editor handoff for the pilot repository and its `pilot` folder. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
+The recorded trace fixtures were produced with exporter `v0.3.0`. Plugin `v0.8.0` verified that a reviewer can prepare the public GitHub editor handoff for the pilot repository and its `pilot` folder. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
 
-The tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording.
+The v0.3.0 tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording.
 
 The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo app 0.17.4, connected to the pilot daemon on Paseo 0.19.1. The device opened Planning, showed finding `research:0001#f1` and the recorded revision and coverage, opened decision `0001` in Discover, and returned through **Delivery** to task `0012`. The pilot still needs both reviewers' timing results.
 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
+
+The v0.9.0 research brief preview and clipboard matched exporter v0.5.1 CLI output on NetLens at desktop and phone widths. The documented check used the feature build. The tagged-install rehearsal and end-to-end research pilot are pending. [Browser verification](https://github.com/bearyjd/paseo-etat-major/pull/38)
