@@ -20,14 +20,14 @@ The comparison covers documented workflows and informs product priorities. Adopt
 ## Current release and pilot status
 
 - **v0.8.2.** Planning, Discover and Milestones support the État-major 0.4.x and 0.5.x exporters. The sidebar shows the project name before Planning opens and keeps counts and return links scoped to that project. Task review already supports a verified public GitHub editor handoff and optional draft PR publishing. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.2) · [Feature guide](README.md#what-you-can-do)
-- **v0.9.0.** Discover can generate and copy a project research brief with exporter `>=0.5.1 <0.6.0`. The NetLens browser check matched the CLI output at desktop and phone widths. A complete run from external research to a reviewed roadmap change is still pending. [v0.9.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+- **v0.9.0.** Discover can generate and copy a project research brief with exporter `>=0.5.1 <0.6.0`. The isolated tagged install used exporter v0.5.1. At desktop and phone widths, the NetLens preview and clipboard text matched the CLI brief. A complete run from external research to a reviewed roadmap change is still pending. [v0.9.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 - **Pilot.** The trace passed on native Android and the GitHub editor handoff passed on compact-width web. Both reviewers’ timing runs are pending. [Pilot runbook](docs/TRACE-PILOT.md)
 
 ## What's next
 
 | Horizon | Work | How we'll know it works |
 | --- | --- | --- |
-| **Now** | Verify an installation from the v0.9.0 tag with exporter `v0.5.1`. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) | A reviewer opens Discover, generates and copies the brief on a real project at desktop and compact widths, and sees the older-exporter guidance when the brief is unavailable. |
+| **Now** | Restore and verify the separate NetLens installation with plugin v0.9.0 and exporter v0.5.1. The instance was absent at the latest live check. [Deployment handoff](https://github.com/bearyjd/etat-major/blob/main/docs/NEXT.md) | In the authenticated client, verify Planning, Discover, Milestones and refresh. Generate and copy the brief and check return from an existing configured session. The older-exporter hint has automated coverage. |
 | **Next** | Run one full research-to-roadmap handoff and finish the two-reviewer trace pilot. [Pilot runbook](docs/TRACE-PILOT.md#run-the-research-to-roadmap-pilot) | Verify sources, import findings, review a roadmap patch in Git, and see the merged change in Planning. Record timing and evidence misreads using the pilot gate below. |
 | **Later** | Use pilot findings to prioritize improvements to review navigation and missing-evidence messages. | Fix the first recurring point of confusion and rerun that exercise. Consider live evidence or release correlation when a real pilot case and an upstream contract support it. |
 

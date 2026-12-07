@@ -64,7 +64,7 @@ Two tabs, Decisions and Research, in the exporter's order; tapping a row shows i
 The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.6.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
-2. Review and verify the returned sources. Use the État-major CLI to import findings and generate a roadmap patch preview from the separate proposals JSON.
+2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
 3. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 
 ## Trace
@@ -238,6 +238,10 @@ Install a published plugin tag, never a branch, and pair it with a supported exp
     paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.0
     paseo plugin ls
 
+For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
+
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.0 --id <runtime-id>
+
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
 On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.0`.
@@ -249,7 +253,7 @@ The daemon needs access to the Git repository for installation, Node `>=22.6`, a
 manifest's `npm ci --omit=dev --ignore-scripts` step.
 
 ## Deployment host
-The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
+Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
    web dependencies). Plugin versions `v0.8.1` through `v0.9.0` accept exporters `>=0.1.0 <0.6.0`.
    Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0`.
@@ -315,7 +319,7 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
-The v0.9.0 research brief matched the exporter v0.5.1 CLI output on the NetLens project at desktop and phone-sized web widths. The check covered the preview and clipboard. The tagged-install rehearsal and a full run from external research through a reviewed roadmap change are tracked in the roadmap. [Feature verification](https://github.com/bearyjd/paseo-etat-major/pull/38) · [Pilot next steps](ROADMAP.md#whats-next)
+The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The live install and full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
 
 The v0.8.0 public tag ran on Paseo 0.19.3. The compact-width web check verified the GitHub editor handoff, and the live pilot daemon prepared all three review outcomes. [v0.8.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0)
 

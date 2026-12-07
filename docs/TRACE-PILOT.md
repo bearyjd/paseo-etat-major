@@ -48,4 +48,4 @@ The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo 
 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
 
-The v0.9.0 research brief preview and clipboard matched exporter v0.5.1 CLI output on NetLens at desktop and phone widths. The documented check used the feature build. The tagged-install rehearsal and end-to-end research pilot are pending. [Browser verification](https://github.com/bearyjd/paseo-etat-major/pull/38)
+On an isolated installation of the published v0.9.0 tag, the NetLens research brief preview and clipboard matched exporter v0.5.1 CLI output at desktop and phone widths. Live NetLens acceptance and the end-to-end research pilot are pending. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0)
