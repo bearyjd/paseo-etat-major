@@ -10,9 +10,9 @@
 - Optional draft publishing reads a daemon-owned private credential file. An explicit review action sends the proposed task file to the configured repository through `api.github.com`. The server checks the preview identity and the source blob before writing a review branch and draft PR.
 - The daemon saves review PR numbers, proposal commit identities, reviewer names, and reasons in a private directory beside its GitHub configuration. Checking a saved link sends a read-only request for that PR and verifies the repository and task branch before displaying proposal details.
 - **Generate project brief** runs `etat-major research brief project:PROJECT` against the host-configured workspace.
-  The runner reads a bounded, private output file from its own temporary directory and removes that directory.
-  The requesting client shows the text in a read-only preview and copies it only on request.
-- All text from the export is untrusted. It is sanitized and rendered as plain text only (no Markdown, links or images).
+  The runner reads a daemon-owned private output file of at most 128 KiB, verifies the configured project's header, and removes the temporary directory.
+  The requesting client shows the brief as selectable plain text and copies it only on request. The brief can contain content from the project vision. Review it before sharing it with an external research tool.
+- Planning and Discover sanitize their exported text before rendering it as plain text. The research brief validates bounded UTF-8 text and renders it without Markdown interpretation. [Architecture and runner details](docs/CODEMAPS/exporter.md)
 
 ## Accepted risks
 

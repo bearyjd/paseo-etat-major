@@ -1,6 +1,6 @@
 # Fixtures
 
-Test data for the planning and Discover schemas and the sanitizer. None of it ships in the package.
+Test data for the Planning and Discover schemas, milestone and architecture views, and text sanitizer. The package excludes this directory. The recorded versions below describe fixture provenance. For current installation and verification instructions, see the deployment guide and pilot runbook. [Deployment guide](../README.md#deployment-host) · [Pilot runbook](../docs/TRACE-PILOT.md)
 
 ## workspace/ (synthetic, written for this repo)
 A small invented project, `harbor`, in the exporter's workspace layout (Markdown with YAML frontmatter:
@@ -53,7 +53,7 @@ with that exporter tag.
 nodes for `client`, `shared`, `server`, the two plugin entry files, and `tests`. The same commit was
 passed as the source and Floorplan revision. The pilot workspace supplied the two component declarations
 that own 27 of the 71 recorded paths. Trail was omitted. The [Floorplan runner guide](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/FLOORPLAN-RUNNER.md)
-describes scan and build.
+describes scan and build. The [pilot workspace](../pilot/README.md) holds a later capture at the v0.3.0 plugin tag.
 
 ## exports/hostile.handcrafted.json (HAND-CRAFTED, not recorded)
 Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 control characters, `<script>`,
