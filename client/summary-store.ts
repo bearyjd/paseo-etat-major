@@ -5,13 +5,15 @@ export interface Summary {
   readonly label: string;
 }
 
-let current: Summary | null = null;
+let current: { hostId: string; project: string; summary: Summary } | null = null;
 const listeners = new Set<() => void>();
 
-export const getSummary = (): Summary | null => current;
+export function getSummary(hostId: string, project: string | undefined): Summary | null {
+  return current?.hostId === hostId && current.project === project ? current.summary : null;
+}
 
-export function publishSummary(next: Summary | null): void {
-  current = next;
+export function publishSummary(hostId: string, project: string | null, next: Summary | null): void {
+  current = project && next ? { hostId, project, summary: next } : null;
   listeners.forEach((l) => l());
 }
 

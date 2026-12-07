@@ -199,10 +199,11 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     if (!alive.current) return;
     const settled = settleLoad(loadedRef.current, next, force);
     loadedRef.current = settled;
-    publishSummary(settled.kind === "vm" ? footerSummary(settled.vm) : null);
+    const vm = settled.kind === "vm" ? settled.vm : null;
+    publishSummary(host.id, vm?.project ?? null, footerSummary(vm));
     setLoaded(settled);
     setRunning(false);
-  }, []);
+  }, [host.id]);
 
   useEffect(() => {
     alive.current = true;

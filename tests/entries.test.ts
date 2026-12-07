@@ -92,7 +92,10 @@ function loadClientEntry(
     "./client/PlanningScreen.tsx": { PlanningScreen: () => null },
     "./client/session-handoff.ts": sessionHandoff,
     "./client/settings-def.ts": { clientSettings: {} },
-    "./client/summary-store.ts": { getSummary: () => summary, subscribeSummary: () => () => {} },
+    "./client/summary-store.ts": {
+      getSummary: (hostId: string, project: string) => hostId === "test-host" && project === "netlens" ? summary : null,
+      subscribeSummary: () => () => {},
+    },
     "./client/styles.ts": styles,
     react: { useSyncExternalStore: (_s: unknown, get: () => unknown) => get() },
     "./shared/ids.ts": ids,
@@ -128,7 +131,7 @@ test("client entry default-exports contribute() returning cleanup, registers scr
 
 test("the sidebar row's trailing summary text takes its color from the host theme", () => {
   const { ctx, components } = fakeClient();
-  loadClientEntry({ short: "7 tasks", label: "x" }).default(ctx as never);
+  loadClientEntry({ short: "7 tasks", label: "x" }, { status: "ready", values: { project: "netlens" } }).default(ctx as never);
   const element = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
   assert.equal(element.props.trailing?.props.style.color, sentinelTheme.colors.foregroundMuted);
 });
@@ -143,7 +146,7 @@ test("the sidebar opens a pending task once and uses the normal entry on other h
   const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
   assert.equal(components.footer!({ ...props, host: { ...host, id: "another" } }).props.label, "État-major");
   const row = components.footer!(props);
-  assert.equal(row.props.label, "État-major · Return to task");
+  assert.equal(row.props.label, "État-major · harbor · Return to task");
   row.props.onPress();
   assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID, params: { task: "harbor/0003" } }]));
   assert.equal(components.footer!(props).props.label, "État-major");
@@ -156,4 +159,27 @@ test("sidebar names the configured project before Planning is opened", () => {
   const row = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
   assert.equal(row.props.label, "État-major · netlens");
   assert.equal(row.props.trailing, undefined);
+});
+
+
+test("sidebar hides a previous project's summary after settings change", () => {
+  const { ctx, components } = fakeClient();
+  const settings = { status: "ready", values: { project: "netlens" } };
+  loadClientEntry({ short: "7 tasks", label: "x" }, settings).default(ctx as never);
+  const props = { ...hostProps, openScreen: () => {}, currentScreen: null };
+  assert.ok(components.footer!(props).props.trailing);
+  settings.values.project = "harbor";
+  const row = components.footer!(props);
+  assert.equal(row.props.label, "État-major · harbor");
+  assert.equal(row.props.trailing, undefined);
+});
+
+
+test("sidebar keeps the project name in a configured return label", (t) => {
+  const { ctx, components } = fakeClient();
+  loadClientEntry(null, { status: "ready", values: { project: "netlens" } }).default(ctx as never);
+  sessionHandoff.setSessionReturn(hostProps.host.id, "netlens/0042");
+  t.after(() => sessionHandoff.setSessionReturn(hostProps.host.id, null));
+  const row = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
+  assert.equal(row.props.label, "État-major · netlens · Return to task");
 });
