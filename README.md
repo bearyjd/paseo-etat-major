@@ -213,12 +213,12 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.8.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.8.1
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.8.0`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.8.1`.
 On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
 then run the install command with the new published tag.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
@@ -227,10 +227,8 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). With the published plugin `v0.8.0`, use exporter `v0.3.0` for Planning, Discover, and
-   Milestones. The plugin accepts exporters `>=0.1.0 <0.4.0`.
-   The compatibility change on main extends that range to `>=0.1.0 <0.6.0`. Wait for a plugin release
-   that includes the change before selecting exporter `v0.5.0`.
+   web dependencies). Plugin `v0.8.1` accepts exporters `>=0.1.0 <0.6.0`. Use exporter `v0.5.1`
+   for Planning, Discover, and Milestones. For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
 
