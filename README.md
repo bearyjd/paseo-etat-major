@@ -16,8 +16,8 @@ names a recorded pull request file (see Recorded inputs below); the plugin never
 Tapping a task shows its seven evidence fields; `unverified`
 is a muted pill, never a percentage. Features and sources follow. Each error code has one fixed sentence and hint.
 Settings (executable, workspace, project, and optional pull request, release, and Understand recordings) open from the same screen
-(`initialPage=settings` param or the Settings button). The sidebar row shows a task-count summary (with a spoken label) only after the screen has loaded data; it
-never runs an export itself. The SDK's `SidebarRow` has no accessibility-label prop, so the label sits on the row's
+(`initialPage=settings` param or the Settings button). The sidebar row shows the configured project before the screen opens. It adds a task-count summary
+(with a spoken label) after the screen loads data. The row never runs an export itself. The SDK's `SidebarRow` has no accessibility-label prop, so the label sits on the row's
 trailing text.
 A task also shows whether human acceptance is recorded, and the [trace](#trace) behind it.
 All payload text goes through `shared/sanitize.ts` in `client/view-model.ts` (pure, unit tested) and is rendered as

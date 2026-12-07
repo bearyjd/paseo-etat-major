@@ -77,16 +77,21 @@ test("server entry default-exports contribute() returning cleanup, registers onl
 
 // Node cannot load .tsx or react-native, so the real client source is transpiled with
 // TypeScript and run in a vm with stubbed UI modules. contribute() is exercised for real.
-function loadClientEntry(summary: { short: string; label: string } | null = null): { default: (c: never) => () => void } {
+function loadClientEntry(
+  summary: { short: string; label: string } | null = null,
+  settings: { status: string; values?: { project?: string } } = { status: "loading" },
+): { default: (c: never) => () => void } {
   const src = readFileSync(new URL("../index.client.tsx", import.meta.url), "utf8");
   const js = ts.transpileModule(src, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const stubs: Record<string, unknown> = {
     "react/jsx-runtime": { jsx: (type: unknown, props: unknown) => ({ type, props }), jsxs: () => null, Fragment: null },
+    "@getpaseo/plugin/client": { useSettings: () => settings },
     "@getpaseo/plugin/client/ui": { SidebarRow: () => null },
     "./client/PlanningScreen.tsx": { PlanningScreen: () => null },
     "./client/session-handoff.ts": sessionHandoff,
+    "./client/settings-def.ts": { clientSettings: {} },
     "./client/summary-store.ts": { getSummary: () => summary, subscribeSummary: () => () => {} },
     "./client/styles.ts": styles,
     react: { useSyncExternalStore: (_s: unknown, get: () => unknown) => get() },
@@ -142,4 +147,13 @@ test("the sidebar opens a pending task once and uses the normal entry on other h
   row.props.onPress();
   assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID, params: { task: "harbor/0003" } }]));
   assert.equal(components.footer!(props).props.label, "État-major");
+});
+
+
+test("sidebar names the configured project before Planning is opened", () => {
+  const { ctx, components } = fakeClient();
+  loadClientEntry(null, { status: "ready", values: { project: "netlens" } }).default(ctx as never);
+  const row = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
+  assert.equal(row.props.label, "État-major · netlens");
+  assert.equal(row.props.trailing, undefined);
 });

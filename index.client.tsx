@@ -1,9 +1,10 @@
-import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
+import { useSettings, type PluginClientContext, type PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
 import { useSyncExternalStore } from "react";
 import { PlanningScreen } from "./client/PlanningScreen.tsx";
 import { getSessionReturn, setSessionReturn, subscribeSessionReturn } from "./client/session-handoff.ts";
+import { clientSettings } from "./client/settings-def.ts";
 import { makeStyles } from "./client/styles.ts";
 import { getSummary, subscribeSummary } from "./client/summary-store.ts";
 import { PLANNING_SCREEN_ID } from "./shared/ids.ts";
@@ -14,11 +15,14 @@ function PlanningEntry({ theme, layout, host, openScreen, currentScreen }: Plugi
   const summary = useSyncExternalStore(subscribeSummary, getSummary);
   const pendingTask = useSyncExternalStore(subscribeSessionReturn, () => getSessionReturn(host.id));
   const returnTask = currentScreen ? null : pendingTask;
+  const settings = useSettings(clientSettings);
+  const project = settings.status === "ready" ? settings.values.project : undefined;
+  const label = returnTask ? "État-major · Return to task" : ["État-major", project].filter(Boolean).join(" · ");
   const styles = makeStyles(theme, layout);
   return (
     <SidebarRow
       icon="Compass"
-      label={returnTask ? "État-major · Return to task" : "État-major"}
+      label={label}
       trailing={summary ? <Text accessibilityLabel={summary.label} style={styles.text.badge}>{summary.short}</Text> : undefined}
       active={currentScreen?.screenId === PLANNING_SCREEN_ID}
       onPress={() => {
