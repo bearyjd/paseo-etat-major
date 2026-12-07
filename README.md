@@ -220,8 +220,9 @@ If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allo
 
 On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.8.2`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
-On versions without a pinned update, save your settings paths, remove the plugin with `paseo plugin remove etat-major`,
-then run the install command with the new published tag.
+On versions without a pinned update, save the selected installation's settings first. Remove that installation
+by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
+with `--id <runtime-id>` using the same ID, then restore that installation's settings.
 The daemon needs access to the Git repository for installation, Node `>=22.6`, and npm registry access for the
 manifest's `npm ci --omit=dev --ignore-scripts` step.
 
