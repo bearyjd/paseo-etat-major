@@ -27,7 +27,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 | Horizon | Work | How we'll know it works |
 | --- | --- | --- |
-| **Now** | Restore and verify the separate NetLens installation with plugin v0.9.0 and exporter v0.5.1. The instance was absent at the latest live check. [Deployment handoff](https://github.com/bearyjd/etat-major/blob/main/docs/NEXT.md) | In the authenticated client, verify Planning, Discover, Milestones and refresh. Generate and copy the brief and check return from an existing configured session. The older-exporter hint has automated coverage. |
+| **Now** | Complete client verification on the restored separate NetLens installation with plugin v0.9.0 and exporter v0.5.1. Live Planning and Discover RPCs passed, and Planning returned milestones. [Deployment handoff](https://github.com/bearyjd/etat-major/blob/main/docs/NEXT.md) | In the authenticated client, verify Planning, Discover, Milestones and refresh. Generate and copy the brief and check return from an existing configured session. The older-exporter hint has automated coverage. |
 | **Next** | Run one full research-to-roadmap handoff and finish the two-reviewer trace pilot. [Pilot runbook](docs/TRACE-PILOT.md#run-the-research-to-roadmap-pilot) | Verify sources, import findings, review a roadmap patch in Git, and see the merged change in Planning. Record timing and evidence misreads using the pilot gate below. |
 | **Later** | Use pilot findings to prioritize improvements to review navigation and missing-evidence messages. | Fix the first recurring point of confusion and rerun that exercise. Consider live evidence or release correlation when a real pilot case and an upstream contract support it. |
 
