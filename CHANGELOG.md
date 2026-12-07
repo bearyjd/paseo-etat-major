@@ -4,7 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## 0.9.0 (2026-12-07)
 
-- Generate a project research brief from **Discover** using the configured project's vision. The brief asks for competitor findings, feature ideas, and draft milestones. Review the read-only preview and copy it to a research tool. Use the upstream CLI to import reviewed findings and preview a Git patch for proposed roadmap changes. Requires État-major exporter `>=0.5.1 <0.6.0`. [#38](https://github.com/bearyjd/paseo-etat-major/pull/38)
+- Generate a project research brief from **Discover** using the configured project's vision. The brief asks for competitor findings, feature ideas, and draft milestones. Review the read-only preview and copy it to a research tool. Use the upstream CLI to import findings as an unreviewed draft and preview a Git patch for proposed roadmap changes. Requires État-major exporter `>=0.5.1 <0.6.0`. [#38](https://github.com/bearyjd/paseo-etat-major/pull/38)
 - Keep the preview scoped to the active project settings. Retry if the settings change during generation, and use the CLI for briefs that exceed the preview limit. [#38](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 ## 0.8.2 (2026-12-07)
