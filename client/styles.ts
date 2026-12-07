@@ -59,6 +59,8 @@ function textStyles(c: Colors) {
     warningStrong: { color: c.statusWarning, fontWeight: "700" },
     success: { color: c.statusSuccess },
     patch: { ...body, fontFamily: "monospace", fontSize: 12 },
+    brief: { ...body, fontFamily: "monospace", fontSize: 12, height: 200, width: "100%" as const,
+      padding: 8, borderWidth: 1, borderRadius: 8, borderColor: c.border, backgroundColor: c.surface0 },
     pill: {
       ...muted,
       fontSize: 12,

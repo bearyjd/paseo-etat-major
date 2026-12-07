@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { discoverGet, discoverRefresh } from "../shared/contracts.ts";
 import { DiscoverBoard, type DiscoverSection } from "./DiscoverBoard.tsx";
 import { DeliverySection } from "./TraceSections.tsx";
+import { ProjectResearchBrief } from "./ProjectResearchBrief.tsx";
 import { Button } from "./controls.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { findOne } from "./links.ts";
+import { clientSettings } from "./settings-def.ts";
 import type { Styles } from "./styles.ts";
 import { useExport } from "./use-export.ts";
 import { freshness } from "./view-model.ts";
@@ -21,7 +23,14 @@ interface DiscoverViewProps {
   readonly onOpenTask: (taskId: string) => void;
 }
 
-export function DiscoverView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask }: DiscoverViewProps) {
+export function DiscoverView(props: DiscoverViewProps) {
+  const settings = useSettings(clientSettings);
+  const revision = settings.status === "ready" ? settings.revision : null;
+  return <DiscoverBoardView key={revision} {...props} revision={revision} />;
+}
+
+function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask, revision }:
+  DiscoverViewProps & { readonly revision: string | null }) {
   const getRpc = useRpc(discoverGet);
   const refreshRpc = useRpc(discoverRefresh);
   const pending = useRef(focusDecision);
@@ -84,6 +93,7 @@ export function DiscoverView({ styles, nowMs, onOpenSettings, focusDecision = nu
             </View>
           ) : null}
           {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
+          {revision && <ProjectResearchBrief styles={styles} revision={revision} />}
           <DiscoverBoard
             styles={styles}
             vm={loaded.vm}
