@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2 (2026-12-07)
+
+- Show the configured project name in the sidebar before opening Planning. (#36)
+- Keep sidebar task counts and pending task returns scoped to their project. (#36)
+
 ## 0.8.1 (2026-12-07)
 
 - Support État-major 0.4.x and 0.5.x exporters for Planning, Discover, and Milestones. (#33)
