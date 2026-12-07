@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 (2026-12-07)
+
+- Support État-major 0.4.x and 0.5.x exporters for Planning, Discover, and Milestones. (#33)
+- Clarify how to pair a published plugin tag with its supported exporter version. (#34)
+
 ## 0.8.0 (2026-12-06)
 
 - Open a verified public GitHub task edit from a review preview and copy the full proposed file for a pull request using your browser sign-in.
