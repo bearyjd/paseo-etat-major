@@ -1,6 +1,6 @@
 # Paseo État-major roadmap
 
-**Updated · 6 December 2026**
+**Updated · 7 December 2026**
 
 Help maintainers and reviewers of agent-assisted projects answer three questions from a task in Paseo: why are we doing it, what does the delivery evidence show, and what still needs a human decision? Start with one Git-backed project and one trace from research through decision, feature, task, and evidence. État-major owns the records and derivation rules. Paseo provides the review surface and owns session access. [État-major traceability model](https://github.com/bearyjd/etat-major/blob/main/docs/TRACEABILITY.md)
 
@@ -17,11 +17,21 @@ The comparison covers documented workflows and informs product priorities. Adopt
 | Vibe Kanban, Entire | Vibe Kanban uses worktrees to isolate agent attempts and shows execution logs. Entire associates captured agent-session checkpoints with Git work. [Vibe Kanban](https://github.com/BloopAI/vibe-kanban/blob/main/docs/core-features/monitoring-task-execution.mdx) · [Entire checkpoints](https://github.com/entireio/cli/blob/main/docs/architecture/sessions-and-checkpoints.md) | Keep execution in Paseo. A later handoff should return the reviewer to the exact task and use Paseo's access checks. |
 | Backstage TechDocs | TechDocs makes Markdown documentation stored alongside code visible from the software catalog. [Backstage TechDocs](https://backstage.io/docs/features/techdocs/) | Start architecture navigation from a feature's named code targets, and show the revision and gaps in the recorded map. |
 
-## Baseline
+## Current release and main branch
 
-Plugin v0.8.0 lets reviewers take a checked task proposal to the public GitHub editor using their browser sign-in. The GitHub editor handoff passed a compact-width web check on Paseo 0.19.3. The v0.3.0 release passed the native Android pilot trace. Both reviewers’ timing runs are pending. [v0.8.0](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0) · [Pilot](docs/TRACE-PILOT.md)
+- **Public v0.8.2.** Planning, Discover and Milestones support the État-major 0.4.x and 0.5.x exporters. The sidebar shows the project name before Planning opens and keeps counts and return links scoped to that project. Task review already supports a verified public GitHub editor handoff and optional draft PR publishing. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.2) · [Feature guide](README.md#what-you-can-do)
+- **Merged after v0.8.2.** Discover can generate and copy a project research brief with exporter `>=0.5.1 <0.6.0`. The NetLens browser check matched the CLI output at desktop and phone widths. A complete run from external research to a reviewed roadmap change is still pending. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+- **Pilot.** The trace passed on native Android and the GitHub editor handoff passed on compact-width web. Both reviewers’ timing runs are pending. [Pilot runbook](docs/TRACE-PILOT.md)
 
-## Delivery milestones
+## What's next
+
+| Horizon | Work | How we'll know it works |
+| --- | --- | --- |
+| **Now** | Tag the research brief in the planned v0.9.0 release and verify the install with exporter `v0.5.1`. [Release preparation](https://github.com/bearyjd/paseo-etat-major/pull/39) | A reviewer opens Discover, generates and copies the brief on a real project at desktop and compact widths, and sees the older-exporter guidance when the brief is unavailable. |
+| **Next** | Run one full research-to-roadmap handoff and finish the two-reviewer trace pilot. | Verify sources, import findings, review a roadmap patch in Git, and see an approved change in Planning. Record timing and evidence misreads using the pilot gate below. |
+| **Later** | Use pilot findings to prioritize improvements to review navigation and missing-evidence messages. | Fix the first recurring point of confusion and rerun that exercise. Consider live evidence or release correlation when a real pilot case and an upstream contract support it. |
+
+## Released milestones
 
 | Priority | Proposed increment | Acceptance |
 | --- | --- | --- |
@@ -34,6 +44,7 @@ Plugin v0.8.0 lets reviewers take a checked task proposal to the public GitHub e
 | **v0.6.0 · 7. Follow the review outcome** | Show the latest review PR created from the task on this daemon and its status when the task reopens. [Review workflow](README.md#create-a-github-draft-pr) | An open draft leads back to its PR. After a rework proposal merges, session navigation comes first. |
 | **v0.7.0 · 8. Put acceptance criteria beside review actions** | Show the task’s authored acceptance criteria on its Review and Done screens. [Review a task](README.md#review-a-task) | A reviewer sees what to verify before choosing an outcome. Completed tasks show the recorded reviewer and date when Planning confirms acceptance. |
 | **v0.8.0 · 9. Open a review through GitHub’s editor** | Verify the preview against the public repository, then copy the proposed task file and open its editor under the reviewer’s GitHub sign-in. [GitHub editor setup](README.md#open-a-pull-request-in-githubs-editor) | The editor opens the matching file, the copied proposal matches the patch, and a changed source file stops the handoff. |
+| **v0.8.1–v0.8.2 · 10. Support newer exporters and identify the project** | Read exports from État-major 0.4.x and 0.5.x. Show the configured project in the sidebar and scope counts and session returns to it. [Compatibility](README.md#deployment-host) · [Sidebar PR](https://github.com/bearyjd/paseo-etat-major/pull/36) | The project name is visible before Planning loads, and a project change clears the previous project's counts and return action. |
 
 The plugin reads bounded, versioned exports and prepares task changes for Git review. Work on live evidence collection or release-tag correlation starts with an upstream contract and a concrete pilot need. Issue synchronization, workspace writes, agent scheduling, and transcript capture are outside this roadmap. [Plugin security model](https://github.com/bearyjd/paseo-etat-major/blob/main/SECURITY.md) · [Upstream delivery roadmap](https://github.com/bearyjd/etat-major/blob/main/docs/DELIVERY-ROADMAP.md)
 

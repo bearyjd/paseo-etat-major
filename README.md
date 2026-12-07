@@ -6,6 +6,21 @@ host-scoped settings and typed RPCs (below). Raw TypeScript, no bundling.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
+## What you can do
+
+The **v0.8.2** public tag shows the configured project name in the sidebar and keeps task counts and session returns scoped to that project. [v0.8.2 release notes](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.2)
+
+| Start here | What you can do in v0.8.2 |
+| --- | --- |
+| **Planning** | Pick a task, see its delivery evidence and human acceptance, and follow **Why this task** to the decision and cited finding. [Trace](#trace) |
+| **Milestones** | Browse Now, Next, and Later, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
+| **Code targets** | Inspect declared code paths and any recorded architecture revision, coverage, and gaps. [Code targets](#code-targets) |
+| **Discover** | Read decisions, alternatives, and research, then follow **Delivery** back to the work. [Discover](#discover-view) |
+| **Review** | Check acceptance criteria, then approve, reject, or request rework. Preview a Git patch, prepare a public GitHub edit, or open a draft PR if publishing is configured. [Review a task](#review-a-task) |
+| **Open linked session** | Open the existing Paseo session for a task and return through its project's sidebar entry. [Session handoff](#open-a-linked-session) |
+
+The project research brief landed on `main` after the v0.8.2 tag. [Research brief workflow](#project-research-brief) · [Roadmap](ROADMAP.md#whats-next)
+
 ## Planning screen
 Mobile-first single column (`client/PlanningScreen.tsx`). Header: project, export age, etat-major version, and a
 "Try again" button (the only refresh; disabled while an export runs; no polling). Below it, in order: an issues banner
@@ -50,11 +65,11 @@ Two tabs, Decisions and Research, in the exporter's order; tapping a row shows i
 
 ### Project research brief
 
-With exporter v0.5.1 or newer in the supported range, choose **Generate project brief** in Discover.
-Review the read-only preview and select **Copy brief** to take it to your research tool. The selected
-project's vision supplies context, and the exporter applies the same safety checks as the CLI.
-Use the [research handoff instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
-to import findings and preview a roadmap patch from the terminal.
+This feature landed after the v0.8.2 tag. It requires État-major exporter `>=0.5.1 <0.6.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+
+1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
+2. Review and verify the returned sources. Use the État-major CLI to import findings and generate a roadmap patch preview from the separate proposals JSON.
+3. Review the patch in Git. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
