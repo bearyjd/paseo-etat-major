@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 (2026-12-07)
+
+- Generate, review, and copy a project-wide brief from Discover for competitor research, feature ideas, and draft milestones. Requires exporter `v0.5.1` or later within the supported range. (#38)
+
 ## 0.8.2 (2026-12-07)
 
 - Show the configured project name in the sidebar before opening Planning. (#36)

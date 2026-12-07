@@ -236,12 +236,12 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.8.2
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.0
     paseo plugin ls
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.8.2`.
+On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.0`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
@@ -252,8 +252,9 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 The maintainer runs these steps by hand; the plugin never touches the host beyond the configured executable.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin `v0.8.1` and `v0.8.2` accept exporters `>=0.1.0 <0.6.0`. Use exporter `v0.5.1`
-   for Planning, Discover, and Milestones. For plugin `v0.8.0`, use exporter `v0.3.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.0` accept exporters `>=0.1.0 <0.6.0`.
+   Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0`.
+   For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
 
