@@ -20,14 +20,16 @@ test("the browser editor accepts a repository and an optional repository-relativ
 });
 
 test("summary store: empty at first, notifies subscribers, unsubscribe stops notifications", () => {
-  assert.equal(getSummary(), null);
+  assert.equal(getSummary("host", "netlens"), null);
   let calls = 0;
   const off = subscribeSummary(() => void (calls += 1));
-  publishSummary({ short: "7 tasks", label: "x" });
+  publishSummary("host", "netlens", { short: "7 tasks", label: "x" });
   assert.equal(calls, 1);
-  assert.deepEqual(getSummary(), { short: "7 tasks", label: "x" });
+  assert.deepEqual(getSummary("host", "netlens"), { short: "7 tasks", label: "x" });
+  assert.equal(getSummary("another-host", "netlens"), null);
+  assert.equal(getSummary("host", "another-project"), null);
   off();
-  publishSummary(null);
+  publishSummary("host", null, null);
   assert.equal(calls, 1);
-  assert.equal(getSummary(), null);
+  assert.equal(getSummary("host", "netlens"), null);
 });
