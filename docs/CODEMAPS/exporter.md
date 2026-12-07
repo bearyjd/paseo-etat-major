@@ -14,6 +14,8 @@
 10. `etat-major.review.prepare-editor` rebuilds the checked preview and verifies that the public GitHub default branch contains the same source blob. It returns the editor URL and bounded proposed file.
 11. `etat-major.review.details` uses the same bounded source reader as patch preparation in [`server/task-source.ts`](../../server/task-source.ts). It returns authored acceptance criteria for a uniquely resolved task and exposes attribution when Planning has accepted evidence.
 
+12. `etat-major.research-brief.generate` checks the settings revision before and after running `etat-major research brief` for the configured project. The shared runner checks exporter support and directs the CLI output to its temporary home. [`server/project-brief-file.ts`](../../server/project-brief-file.ts) reads the bounded output, and the runner checks its project header before returning the text.
+
 ## Where to verify changes
 
 | Change | Checks |
@@ -21,4 +23,5 @@
 | New or changed export fields | The associated schema and recorded fixture, the matching client view model, and the shared RPC contract. |
 | Cache, refresh, or settings behavior | [`plugin.test.ts`](../../tests/plugin.test.ts) and [`plugin-discover.test.ts`](../../tests/plugin-discover.test.ts). |
 | Process behavior or filesystem validation | [`runner-real.test.ts`](../../tests/runner-real.test.ts), [`validate-exe.test.ts`](../../tests/validate-exe.test.ts), and [`validate-input.test.ts`](../../tests/validate-input.test.ts). |
+| Project brief generation and preview | [`project-research-brief.test.ts`](../../tests/project-research-brief.test.ts) and [`project-research-brief-ui.test.ts`](../../tests/project-research-brief-ui.test.ts). |
 | Import and execution boundaries | [`guard.test.ts`](../../tests/guard.test.ts) and [`screen-imports.test.ts`](../../tests/screen-imports.test.ts). |
