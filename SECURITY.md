@@ -9,6 +9,9 @@
 - The optional GitHub editor handoff uses unauthenticated, read-only requests to `api.github.com` to verify the public repository and source blob. The proposed file goes to the requesting client, which puts it on the clipboard only when the reviewer selects **Copy proposed file**. Opening the editor sends GitHub the repository, branch and file path. The reviewer pastes the proposal and submits it in GitHub.
 - Optional draft publishing reads a daemon-owned private credential file. An explicit review action sends the proposed task file to the configured repository through `api.github.com`. The server checks the preview identity and the source blob before writing a review branch and draft PR.
 - The daemon saves review PR numbers, proposal commit identities, reviewer names, and reasons in a private directory beside its GitHub configuration. Checking a saved link sends a read-only request for that PR and verifies the repository and task branch before displaying proposal details.
+- **Generate project brief** runs `etat-major research brief project:PROJECT` against the host-configured workspace.
+  The runner reads a bounded, private output file from its own temporary directory and removes that directory.
+  The requesting client shows the text in a read-only preview and copies it only on request.
 - All text from the export is untrusted. It is sanitized and rendered as plain text only (no Markdown, links or images).
 
 ## Accepted risks

@@ -32,8 +32,9 @@ function host(answer: (name: string) => unknown) {
   const calls: string[] = [];
   const modules = {
     react: rt.react,
-    "@getpaseo/plugin/client": { useRpc: (c: { name: string }) => async () => (calls.push(c.name), answer(c.name)) },
+    "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", revision: "1" }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), answer(c.name)) },
     "../shared/contracts.ts": contracts,
+    "./settings-def.ts": { clientSettings: {} },
     "./view-model.ts": viewModel,
     "./discover-view-model.ts": discoverModel,
     "./trace-view-model.ts": traceModel,
@@ -181,6 +182,7 @@ test("the screen says when a followed task is not in the planning export", async
 function discoverViewWith(focusDecision: string) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
+    "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
     ...h.modules,
     "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": controls, "./trace-view-model.ts": traceModel }),
     "./TraceSections.tsx": { DeliverySection: () => ({ type: "DeliveryStub", props: {} }) },

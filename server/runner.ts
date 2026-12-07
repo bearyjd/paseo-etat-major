@@ -1,5 +1,5 @@
 // The only module allowed to import node:child_process (enforced by tests/guard.test.ts).
-// Runs the pinned exporter: validate -> version check -> export (planning or discover) -> parse.
+// Validates and runs the pinned executable for exports or the project research brief.
 // Never throws to the caller.
 import { spawn } from "node:child_process";
 import * as nodeFs from "node:fs/promises";
@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-schema.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
+import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
 import type { FsLike } from "./fs-like.ts";
+import { readProjectBrief } from "./project-brief-file.ts";
 import { redactStderrLine } from "./redact.ts";
 import { isInside, validateExecutable } from "./validate-exe.ts";
 import { isValidProject, validateInputFile, validateWorkspace } from "./validate-input.ts";
@@ -43,6 +45,7 @@ export interface LogEvent {
 export interface RunnerDeps {
   exec: ExecFn;
   fs: FsLike;
+  readBrief: typeof readProjectBrief;
   uid: number | undefined;
   tmpdir: string;
   timeoutMs: number;
@@ -71,10 +74,10 @@ const fail = (code: ErrorCode): ExportFailure => ({ ok: false, code });
 
 // What differs between the two exports; validation, environment, caps and single-flight do not.
 interface View<T> {
-  readonly name: "planning" | "discover";
+  readonly name: "planning" | "discover" | "research-brief";
   // Settings holding recorded input files that this export accepts.
   readonly inputs: readonly ("prs" | "releases")[];
-  readonly parse: (stdout: string) => { readonly ok: true; readonly data: T } | ExportFailure;
+  readonly parse: (text: string, project: string) => { readonly ok: true; readonly data: T } | ExportFailure;
   // An exit 2 whose stderr matches this means the installed exporter lacks the command.
   readonly unsupported?: { readonly stderr: RegExp; readonly code: ErrorCode };
 }
@@ -87,6 +90,16 @@ const DISCOVER: View<DiscoverPayload> = {
   parse: parseDiscoverJson,
   // The argument parser's own "unknown command" line, anchored so record text cannot imitate it.
   unsupported: { stderr: /^etat-major(?: export)?: error: argument \w+: invalid choice: '(?:export|discover)'/m, code: "DISCOVER_UNSUPPORTED" },
+};
+
+const PROJECT_BRIEF: View<string> = {
+  name: "research-brief",
+  inputs: [],
+  parse(text, project) {
+    const parsed = ProjectBriefText.safeParse(text);
+    const header = `# Project competitor research and roadmap brief\n\nProject: ${project}\n`;
+    return parsed.success && parsed.data.startsWith(header) ? { ok: true, data: parsed.data } : fail("EXPORT_FAILED");
+  },
 };
 
 // node's execFile silently drops `detached`, so the child would stay in our process group and a
@@ -131,6 +144,7 @@ const spawnExec: ExecFn = (file, args, options, cb) => {
 const defaultDeps = (): RunnerDeps => ({
   exec: spawnExec,
   fs: nodeFs,
+  readBrief: readProjectBrief,
   uid: process.getuid?.(),
   tmpdir: osTmpdir(),
   timeoutMs: TIMEOUT_MS,
@@ -209,6 +223,7 @@ export interface Runner {
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
   // `export discover`: workspace and project only; the recorded input files are not read.
   exportDiscover(settings: RunnerSettings): Promise<ExportResult<DiscoverPayload>>;
+  generateProjectBrief(settings: RunnerSettings): Promise<ExportResult<string>>;
 }
 
 export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
@@ -239,17 +254,25 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     try {
       const v = await checkVersion(exe, identity, ws, home);
       if (!("version" in v)) return v;
-      const args = ["export", view.name, "--json", `--workspace=${ws}`, `--project=${project}`, ...inputs];
+      const briefFile = view.name === "research-brief" ? join(home, "brief.md") : null;
+      if (briefFile && !supportsProjectBrief(v.version)) return fail("VERSION_UNSUPPORTED");
+      const args = briefFile
+        ? ["research", "brief", `project:${project}`, `--workspace=${ws}`, `--out=${briefFile}`]
+        : ["export", view.name, "--json", `--workspace=${ws}`, `--project=${project}`, ...inputs];
       const o = await runChild(d, exe, args, ws, home);
       if (o.kind === "timeout" || o.kind === "toolarge") return fail(OUTCOME_CODE[o.kind]);
       if (o.kind !== "ok") {
         const missing = o.kind === "exit" && o.status === 2 && view.unsupported?.stderr.test(o.stderr);
         const code: ErrorCode = missing ? view.unsupported!.code : "EXPORT_FAILED";
-        const detail = o.kind === "exit" ? redactStderrLine(o.stderr) : "spawn failed";
-        d.log({ code, detail });
+        if (!briefFile) {
+          const detail = o.kind === "exit" ? redactStderrLine(o.stderr) : "spawn failed";
+          d.log({ code, detail });
+        }
         return fail(code);
       }
-      const parsed = view.parse(o.stdout);
+      const content = briefFile ? await d.readBrief(briefFile) : { ok: true, data: o.stdout } as const;
+      if (!content.ok) return content;
+      const parsed = view.parse(content.data, project);
       if (!parsed.ok) return fail(parsed.code);
       return { ok: true, data: parsed.data, exportedAt: d.now().toISOString(), version: v.version };
     } finally {
@@ -288,5 +311,9 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
-  return { exportPlanning: (s) => run(PLANNING, s), exportDiscover: (s) => run(DISCOVER, s) };
+  return {
+    exportPlanning: (s) => run(PLANNING, s),
+    exportDiscover: (s) => run(DISCOVER, s),
+    generateProjectBrief: (s) => run(PROJECT_BRIEF, s),
+  };
 }

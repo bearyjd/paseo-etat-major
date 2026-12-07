@@ -22,11 +22,12 @@ const failed = (code: string) => ({ ok: false, code });
 function host(reply: (name: string) => unknown) {
   const rt = hookRuntime();
   const calls: string[] = [];
-  const client = { useRpc: (c: { name: string }) => async () => (calls.push(c.name), reply(c.name)) };
+  const client = { useSettings: () => ({ status: "ready", revision: "1" }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), reply(c.name)) };
   const modules = {
     react: rt.react,
     "@getpaseo/plugin/client": client,
     "../shared/contracts.ts": contracts,
+    "./settings-def.ts": { clientSettings: {} },
     "./view-model.ts": viewModel,
     "./controls.tsx": load("controls.tsx"),
     "./links.ts": links,
@@ -39,6 +40,7 @@ function host(reply: (name: string) => unknown) {
 function discoverView(reply: (name: string) => unknown) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
+    "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
     ...h.modules,
     "./discover-view-model.ts": discoverModel,
     "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": h.modules["./controls.tsx"], "./trace-view-model.ts": traceModel }),

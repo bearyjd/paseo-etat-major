@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DiscoverPayload } from "./discover-schema.ts";
 import { ErrorCode } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
+import { ProjectBriefText } from "./project-brief.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
 
 export const status = defineRpc({
@@ -39,3 +40,10 @@ export const planningRefresh = defineRpc({ name: "etat-major.planning.refresh", 
 export const discoverGet = defineRpc({ name: "etat-major.discover.get", input: z.object({}), output: DiscoverResult });
 
 export const discoverRefresh = defineRpc({ name: "etat-major.discover.refresh", input: z.object({}), output: DiscoverResult });
+
+// Explicit manual handoff, separate from the Discover export.
+export const projectBriefGenerate = defineRpc({
+  name: "etat-major.research-brief.generate",
+  input: z.object({ revision: z.string().min(1).max(256) }).strict(),
+  output: exportResult(ProjectBriefText),
+});

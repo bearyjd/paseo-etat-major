@@ -48,6 +48,14 @@ Two tabs, Decisions and Research, in the exporter's order; tapping a row shows i
   etat-major" hint. Any other failure is `EXPORT_FAILED`; one cause is a project with no planning records (features,
   tasks, milestones or components), which the exporter refuses even when it has research and decisions.
 
+### Project research brief
+
+With exporter v0.5.1 or newer in the supported range, choose **Generate project brief** in Discover.
+Review the read-only preview and select **Copy brief** to take it to your research tool. The selected
+project's vision supplies context, and the exporter applies the same safety checks as the CLI.
+Use the [research handoff instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+to import findings and preview a roadmap patch from the terminal.
+
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
 view's export if it is missing from the cache.

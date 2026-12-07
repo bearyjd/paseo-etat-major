@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { discoverGet, discoverRefresh, planningGet, planningRefresh, status } from "../shared/contracts.ts";
+import { discoverGet, discoverRefresh, planningGet, planningRefresh, projectBriefGenerate, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
@@ -98,6 +98,20 @@ export function createPlugin(
   server.handle(planningRefresh, () => planning.load(true));
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
+  server.handle(projectBriefGenerate, async ({ revision }) => {
+    const before = await settings.read();
+    const v = before.status === "ready" ? before.values : undefined;
+    const key = keyOf(v);
+    if (!v || key === null) return { ok: false, code: "NOT_CONFIGURED" } as const;
+    if (closed) return { ok: false, code: "EXPORT_FAILED" } as const;
+    if (before.revision !== revision) return { ok: false, code: "BUSY" } as const;
+    const result = await runner.generateProjectBrief(v);
+    const after = await settings.read();
+    if (closed || after.status !== "ready" || after.revision !== before.revision || keyOf(after.values) !== key) {
+      return { ok: false, code: "BUSY" } as const;
+    }
+    return result;
+  });
   async function reviewChange(input: ReviewInput) {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) {
