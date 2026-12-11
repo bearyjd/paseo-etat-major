@@ -2,8 +2,9 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.9.3 (2026-12-11)
 
+- Support Paseo 0.21.x while retaining the existing minimum and exporter requirements.
 - Coordinate manual refreshes with the task and decision traces. Planning waits for Discover while a task trace loads, and Discover waits for Planning while decision delivery loads.
 
 ## 0.9.2 (2026-12-11)

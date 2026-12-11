@@ -19,6 +19,8 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Current release and pilot status
 
+- **v0.9.3.** Supports Paseo 0.21.x and coordinates manual refreshes with automatic task and decision trace exports. [Refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/52)
+
 - **v0.9.2.** A refresh keeps the selected Planning task open when tasks reorder or move lanes. The paired browser rehearsal kept focus on the same task after a real exporter refresh changed its lane. [Task refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/50)
 
 - **v0.9.1.** Supports Paseo 0.20.x. On Paseo 0.20.3, the published tag passed desktop and compact web checks for Planning, Discover, Milestones, and the NetLens research brief. [Changelog](CHANGELOG.md#091-2026-12-11)
