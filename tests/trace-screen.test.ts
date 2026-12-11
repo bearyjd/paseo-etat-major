@@ -98,8 +98,8 @@ test("the delivery section loads Planning and opens a task by its id", async () 
   assert.deepEqual(opened, ["harbor/0003"]);
 });
 
-function planningScreen(params: Record<string, string> = {}) {
-  const h = host(reply);
+function planningScreen(params: Record<string, string> = {}, answer = reply) {
+  const h = host(answer);
   const seen: { discover: Props | null; trace: Props | null } = { discover: null, trace: null };
   const { PlanningScreen } = load(
     "PlanningScreen.tsx",
@@ -167,6 +167,42 @@ test("the screen goes from a task to a decision and back to a task by id", async
   press(tree, "Discover");
   await s.settle();
   assert.equal(s.seen.discover!.focusDecision, null, "the Discover button opens the list, not an old decision");
+});
+
+test("refresh keeps a task opened from a lane focused by its project-qualified ID", async () => {
+  const original = planningReply();
+  const changed = planningReply();
+  changed.data.tasks.reverse();
+  const moved = changed.data.tasks.find(({ id }) => id === "harbor/0003")!;
+  moved.state = "review";
+  const screen = planningScreen({}, (name) => name === "etat-major.planning.refresh" ? changed : original);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Try again");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("harbor/0003 · Review"));
+  assert.ok(tree.some((node) => node.type === "ReviewStub"));
+  assert.equal((screen.seen.trace!.task as { id: string }).id, "harbor/0003");
+});
+
+test("a duplicate task can be inspected by row only until the next export", async () => {
+  const original = planningReply();
+  const duplicate = original.data.tasks.find(({ id }) => id === "harbor/0003")!;
+  original.data.tasks.push({ ...duplicate, title: "Duplicate sensor task" });
+  const screen = planningScreen({}, (name) =>
+    name === "etat-major.planning.refresh" ? { ...original, exportedAt: "2026-12-11T00:00:00Z" } : original);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Try again");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."));
+  assert.ok(!texts(tree).includes("Back to list"));
 });
 
 test("the screen says when a followed task is not in the planning export", async () => {
