@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Keep the selected Planning task open when a refresh reorders tasks or moves it to a different lane. Rows without a unique project task ID can be inspected in their current export and are cleared on refresh.
+
 ## 0.9.1 (2026-12-11)
 
 - Support Paseo 0.20.x so existing État-major installations can load after a host update. The minimum stays at Paseo 0.17.4, and the exporter requirements are unchanged.

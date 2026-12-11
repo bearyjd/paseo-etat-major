@@ -44,8 +44,10 @@ function Section({ styles, title, children }: { styles: Styles; title: string; c
   );
 }
 
-// An open task, named by its row key or project-qualified ID.
-type OpenTask = { readonly by: "key" | "link" | "return"; readonly value: string } | null;
+type OpenTask =
+  | { readonly by: "link" | "return"; readonly value: string }
+  | { readonly by: "key"; readonly value: string; readonly snapshot: PlanningVm }
+  | null;
 
 function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
   styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode;
@@ -73,12 +75,12 @@ function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
   );
 }
 
-function Lane({ styles, lane, onOpen }: { styles: Styles; lane: LaneVm; onOpen: (id: string) => void }) {
+function Lane({ styles, lane, onOpen }: { styles: Styles; lane: LaneVm; onOpen: (task: TaskRow) => void }) {
   if (lane.count === 0) return <Text style={styles.text.muted}>{lane.emptyLine}</Text>;
   return (
     <View style={styles.tight}>
       {lane.tasks.map((t) => (
-        <Pressable key={t.key} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.unverifiedCount} of 7 unverified`} onPress={() => onOpen(t.key)} style={styles.taskRow}>
+        <Pressable key={t.key} accessibilityRole="button" accessibilityLabel={`${t.title}, ${t.unverifiedCount} of 7 unverified`} onPress={() => onOpen(t)} style={styles.taskRow}>
           <Text style={styles.text.strong}>{t.title}</Text>
           <Text style={styles.text.muted}>{`${t.id} · ${t.unverifiedCount} of 7 unverified`}</Text>
         </Pressable>
@@ -99,14 +101,19 @@ interface BoardProps {
 }
 
 function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: BoardProps) {
-  const found = open === null || (open.by === "return" && !open.value.startsWith(`${vm.project}/`))
+  const tasks = allTasks(vm);
+  const linkIdOf = (row: (typeof tasks)[number]) => row.task.linkId;
+  const projectTaskId = (task: TaskRow) => {
+    const id = task.linkId;
+    return id?.startsWith(`${vm.project}/`) && findOne(tasks, linkIdOf, id).kind === "one" ? id : null;
+  };
+  const expired = open?.by === "key" && open.snapshot !== vm;
+  const found = !open || expired || (open.by === "return" && !open.value.startsWith(`${vm.project}/`))
     ? null
-    : findOne(allTasks(vm), (t) => (open.by === "key" ? t.task.key : t.task.linkId), open.value);
+    : findOne(tasks, open.by === "key" ? (row) => row.task.key : linkIdOf, open.value);
   if (found?.kind === "one") {
     const { task, lane } = found.row;
-    const taskId = task.linkId;
-    const eligible = taskId && taskId.startsWith(`${vm.project}/`)
-      && findOne(allTasks(vm), (row) => row.task.linkId, taskId).kind === "one" ? taskId : null;
+    const eligible = projectTaskId(task);
     return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }}
       trace={trace(task)}
       criteria={eligible && (lane.state === "review" || lane.state === "done")
@@ -117,6 +124,7 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: Boa
   const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
   return (
     <View style={styles.loose}>
+      {expired ? <Text style={styles.text.warning}>Choose the task again after refreshing Planning.</Text> : null}
       {open && open.by !== "key" ? <Text style={styles.text.warning}>{found?.kind === "many" ? `More than one task has the id ${open.value}.` : `Task ${open.value} is not in this planning export.`}</Text> : null}
       <View accessibilityRole="tablist" style={styles.row}>
         {vm.lanes.map((l) => (
@@ -125,7 +133,10 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: Boa
           </Pressable>
         ))}
       </View>
-      <Lane styles={styles} lane={lane} onOpen={(key) => onOpen({ by: "key", value: key })} />
+      <Lane styles={styles} lane={lane} onOpen={(task) => {
+        const id = projectTaskId(task);
+        onOpen(id ? { by: "link", value: id } : { by: "key", value: task.key, snapshot: vm });
+      }} />
       <Section styles={styles} title="Features">
         {vm.features.length === 0 ? <Text style={styles.text.muted}>No features.</Text> : vm.features.map((f) => (
           <View key={f.id} style={styles.card}>
