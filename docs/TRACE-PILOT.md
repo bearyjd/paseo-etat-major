@@ -57,3 +57,12 @@ The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected,
 On an isolated installation of the published v0.9.0 tag, the NetLens research brief preview and clipboard matched exporter v0.5.1 CLI output at desktop and phone widths. The restored live NetLens deployment returned the same brief as the CLI. The paired-client checks and linked-session return are pending. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0)
 
 The published v0.9.1 tag loaded on Paseo 0.20.3 and passed Planning, Discover, milestone detail, and brief preview and clipboard checks at desktop and compact widths. On the deployment daemon running Paseo 0.20.2, both existing instances retained their settings and passed Planning and Discover refreshes. NetLens used exporter v0.5.1 and generated its brief. The trace pilot used exporter v0.3.0. The paired-client and linked-session checks remain on the live pilot checklist. [v0.9.1 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.1)
+
+
+## Paired-client session rehearsal
+
+An isolated password-protected Paseo 0.20.3 host ran the published v0.9.1 plugin and exporter v0.5.1 with a disposable NetLens workspace copy. In the paired desktop browser, Planning, Discover, both refreshes, and Milestones loaded. The research brief preview and clipboard matched the CLI output.
+
+Opening **Open linked session** on `netlens/0042` focused the existing labelled fixture session. The NetLens sidebar entry showed **Return to task**, which reopened the exact task and cleared the return action. On the unlinked task `netlens/0041`, the browser stayed on the task and reported that no accessible session was linked. The fixture session ran no prompts.
+
+The deployed pilot had no visible sessions with an État-major task label when checked. To run the same round trip there, label an existing session that belongs with the task and test it in the paired client. [Session setup](../README.md#open-a-linked-session)
