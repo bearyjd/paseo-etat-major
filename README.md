@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.21.0` and uses SDK 0.19.1.
+Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.22.0` and uses SDK 0.19.1.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
@@ -24,7 +24,7 @@ Mobile-first single column (`client/PlanningScreen.tsx`). Header: project, expor
 lane at a time under tabs with a count each (Draft, Ready, In progress, Review, Done, Blocked, plus Unrecognised only
 when the payload has a state this plugin does not know). `In progress` and `Review` stay empty unless the `prs` setting
 names a recorded pull request file (see Recorded inputs below); the plugin never passes `--repo`.
-When a refresh reorders tasks or changes the selected task’s lane, Planning keeps the uniquely identified task open.
+When a refresh reorders tasks or changes the selected task’s lane, Planning keeps the uniquely identified task open. A task or decision trace can briefly pause the main refresh while its other export loads. The refresh button names the export it is waiting for.
 Tapping a task shows its seven evidence fields; `unverified`
 is a muted pill, never a percentage. Features and sources follow. Each error code has one fixed sentence and hint.
 Settings (executable, workspace, project, and optional pull request, release, and Understand recordings) open from the same screen
@@ -236,16 +236,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.2
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.3
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.2 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.3 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 and 0.20, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.2`.
+On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.3`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
@@ -256,7 +256,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.2` accept exporters `>=0.1.0 <0.6.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.3` accept exporters `>=0.1.0 <0.6.0`.
    Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.

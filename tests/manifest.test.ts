@@ -10,7 +10,7 @@ const pkg = read("package.json");
 test("manifest identity and requirements", () => {
   assert.equal(manifest.id, "etat-major");
   assert.equal(manifest.name, "État-major");
-  assert.equal(manifest.requirements.paseo, ">=0.17.4 <0.21.0");
+  assert.equal(manifest.requirements.paseo, ">=0.17.4 <0.22.0");
 });
 
 test("manifest has no entries key (raw TS entry files by convention)", () => {
