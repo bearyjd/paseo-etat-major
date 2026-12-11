@@ -36,6 +36,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
   const pending = useRef(focusDecision);
   const [section, setSection] = useState<DiscoverSection>("decisions");
   const [selected, setSelected] = useState<string | null>(null);
+  const [deliveryRunning, setDeliveryRunning] = useState(false);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const { loaded, running, run } = useExport({
     get: () => getRpc({}),
@@ -62,7 +63,8 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
         <Text style={styles.text.heading}>Discover</Text>
         {vm ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
         <View style={styles.row}>
-          <Button styles={styles} label={running ? "Trying again" : "Try again"} disabled={running} onPress={() => void run(true)} />
+          <Button styles={styles} label={running ? "Trying again" : deliveryRunning ? "Waiting for Planning" : "Try again"}
+            disabled={running || deliveryRunning} onPress={() => void run(true)} />
         </View>
       </View>
       {loaded.kind === "loading" ? (
@@ -102,7 +104,8 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             onSection={(next) => { setSection(next); setSelected(null); setFocusNote(null); }}
             onSelect={(key) => { setSelected(key); setFocusNote(null); }}
             onOpenDecision={(key) => { setSection("decisions"); setSelected(key); }}
-            delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask} />}
+            delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask}
+              paused={running} onRunningChange={setDeliveryRunning} />}
           />
         </>
       )}

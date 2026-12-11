@@ -11,7 +11,7 @@ import * as summaryStore from "../client/summary-store.ts";
 import * as traceModel from "../client/trace-view-model.ts";
 import * as viewModel from "../client/view-model.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
-import { hookRuntime, load, press, texts, type Node, type Props } from "./ui-harness.ts";
+import { hookRuntime, load, press, texts, hosts, type Node, type Props } from "./ui-harness.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
 const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISOString(), version: "0.1.0" });
@@ -49,7 +49,7 @@ function section(name: "TaskTraceSection" | "DeliverySection", props: Props, ans
   const h = host(answer);
   const component = load("TraceSections.tsx", { ...h.modules, "./TraceBoards.tsx": boards })[name];
   const all = { styles: themed, nowMs: Date.now(), ...props };
-  return { ...h, render: () => h.rt.render(component, all), settle: () => h.rt.settle(component, all) };
+  return { ...h, render: () => h.rt.render(component, all), settle: (updates: Props = {}) => h.rt.settle(component, { ...all, ...updates }) };
 }
 
 test("the task trace loads Discover once and follows the citation to its finding", async () => {
@@ -68,6 +68,34 @@ test("the task trace loads Discover once and follows the citation to its finding
   assert.ok(all.some((t) => t.startsWith("Not taken: Show raw timestamps only.")));
   press(tree, "Open decision 0001");
   assert.deepEqual(opened, ["0001"]);
+});
+
+test("a trace waits for its parent export and reports when its own request settles", async () => {
+  let finish!: (result: unknown) => void;
+  const response = new Promise((resolve) => { finish = resolve; });
+  const activity: boolean[] = [];
+  const props: Props = {
+    planning,
+    task: taskRow,
+    onOpenDecision: () => {},
+    onRunningChange: (running: boolean) => activity.push(running),
+    paused: true,
+  };
+  const s = section("TaskTraceSection", props, () => response);
+  await s.settle();
+  assert.deepEqual(s.calls, []);
+  await s.settle({ paused: false });
+  assert.deepEqual(s.calls, ["etat-major.discover.get"]);
+  assert.deepEqual(activity, [true]);
+  await s.settle({ paused: true });
+  await s.settle({ paused: false });
+  assert.deepEqual(s.calls, ["etat-major.discover.get"]);
+  finish(discoverReply());
+  const tree = await s.settle({ paused: true });
+  assert.deepEqual(activity, [true, false]);
+  const retry = tree.find((node) => node.type === "Pressable" &&
+    texts(hosts(node.props.children)).includes("Try Discover again"));
+  assert.equal(retry?.props.disabled, true);
 });
 
 test("a failed Discover export leaves the links unknown, with the reason and a retry", async () => {
@@ -205,6 +233,20 @@ test("a duplicate task can be inspected by row only until the next export", asyn
   assert.ok(!texts(tree).includes("Back to list"));
 });
 
+test("Planning waits for the open task's Discover export before offering refresh", async () => {
+  const screen = planningScreen({ task: "harbor/0003" });
+  await screen.settle();
+  const report = screen.seen.trace?.onRunningChange as (running: boolean) => void;
+  report(true);
+  const waiting = (await screen.settle()).find((node) => node.type === "Pressable" &&
+    texts(hosts(node.props.children)).includes("Waiting for Discover"));
+  assert.equal(waiting?.props.disabled, true);
+  report(false);
+  const refresh = (await screen.settle()).find((node) => node.type === "Pressable" &&
+    texts(hosts(node.props.children)).includes("Try again"));
+  assert.equal(refresh?.props.disabled, false);
+});
+
 test("the screen says when a followed task is not in the planning export", async () => {
   const s = planningScreen();
   let tree = await s.settle();
@@ -216,15 +258,16 @@ test("the screen says when a followed task is not in the planning export", async
 });
 
 function discoverViewWith(focusDecision: string) {
+  let delivery: Props | undefined;
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
     ...h.modules,
     "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": controls, "./trace-view-model.ts": traceModel }),
-    "./TraceSections.tsx": { DeliverySection: () => ({ type: "DeliveryStub", props: {} }) },
+    "./TraceSections.tsx": { DeliverySection: (props: Props) => ((delivery = props), { type: "DeliveryStub", props: {} }) },
   });
   const props: Props = { styles: themed, nowMs: Date.now(), onOpenSettings: () => {}, focusDecision, onOpenTask: () => {} };
-  return { settle: () => h.rt.settle(DiscoverView, props) };
+  return { settle: () => h.rt.settle(DiscoverView, props), delivery: () => delivery };
 }
 
 test("Discover opens the decision it was asked for, with its delivery section", async () => {
@@ -235,6 +278,20 @@ test("Discover opens the decision it was asked for, with its delivery section", 
   press(tree, "Back to list");
   tree = await v.settle();
   assert.equal(tree.some((n) => n.type === "DeliveryStub"), false, "the request is used once");
+});
+
+test("Discover waits for the selected decision's Planning export before offering refresh", async () => {
+  const screen = discoverViewWith("0002");
+  await screen.settle();
+  const report = screen.delivery()?.onRunningChange as (running: boolean) => void;
+  report(true);
+  const waiting = (await screen.settle()).find((node) => node.type === "Pressable" &&
+    texts(hosts(node.props.children)).includes("Waiting for Planning"));
+  assert.equal(waiting?.props.disabled, true);
+  report(false);
+  const refresh = (await screen.settle()).find((node) => node.type === "Pressable" &&
+    texts(hosts(node.props.children)).includes("Try again"));
+  assert.equal(refresh?.props.disabled, false);
 });
 
 test("Discover says when the asked-for decision is not in the export", async () => {
