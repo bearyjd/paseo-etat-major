@@ -319,7 +319,7 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
-The v0.9.1 compatibility candidate ran on Paseo 0.20.3 with exporter v0.5.1. Planning, Discover, milestone detail, and the research brief preview and clipboard passed at desktop and compact widths. [Paseo v0.20.3](https://github.com/getpaseo/paseo/releases/tag/v0.20.3)
+The published v0.9.1 tag ran on Paseo 0.20.3 with exporter v0.5.1. Planning, Discover, milestone detail, and the research brief preview and clipboard passed at desktop and compact widths. [Plugin v0.9.1](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.1) · [Paseo v0.20.3](https://github.com/getpaseo/paseo/releases/tag/v0.20.3)
 
 The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The separate live NetLens instance was also verified on v0.9.0 with exporter v0.5.1 before the daemon upgrade. Live Planning and Discover calls and refreshes passed, Planning returned milestone data, and the brief response matched the CLI. Live client verification and the full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
 

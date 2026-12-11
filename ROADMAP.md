@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Current release and pilot status
 
-- **v0.9.1.** Supports Paseo 0.20.x. On Paseo 0.20.3, the compatibility candidate passed desktop and compact web checks for Planning, Discover, Milestones, and the NetLens research brief. [Changelog](CHANGELOG.md#091-2026-12-11)
+- **v0.9.1.** Supports Paseo 0.20.x. On Paseo 0.20.3, the published tag passed desktop and compact web checks for Planning, Discover, Milestones, and the NetLens research brief. [Changelog](CHANGELOG.md#091-2026-12-11)
 
 - **v0.8.2.** Planning, Discover and Milestones support the État-major 0.4.x and 0.5.x exporters. The sidebar shows the project name before Planning opens and keeps counts and return links scoped to that project. Task review already supports a verified public GitHub editor handoff and optional draft PR publishing. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.2) · [Feature guide](README.md#what-you-can-do)
 - **v0.9.0.** Discover can generate and copy a project research brief with exporter `>=0.5.1 <0.6.0`. The isolated tagged install used exporter v0.5.1. At desktop and phone widths, the NetLens preview and clipboard text matched the CLI brief. An isolated rehearsal with fresh competitor research showed unreviewed findings in Discover and four proposed features in Milestones. Maintainer review and adoption remain open. [v0.9.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
@@ -29,7 +29,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 | Horizon | Work | How we'll know it works |
 | --- | --- | --- |
-| **Now** | Complete client verification on the restored separate NetLens installation with plugin v0.9.1 and exporter v0.5.1. The previous live checks passed before the Paseo 0.20 upgrade. [Deployment handoff](https://github.com/bearyjd/etat-major/blob/main/docs/NEXT.md) | In the authenticated client, verify Planning, Discover, Milestones and refresh. Generate and copy the brief and check return from an existing configured session. The older-exporter hint has automated coverage. |
+| **Now** | Complete client verification on the restored separate NetLens installation with plugin v0.9.1 and exporter v0.5.1. After the upgrade, live Planning and Discover refreshes returned successfully, Planning included milestones, and the NetLens brief generated. [Deployment handoff](https://github.com/bearyjd/etat-major/blob/main/docs/NEXT.md) | In the authenticated client, verify Planning, Discover, Milestones and refresh. Generate and copy the brief and check return from an existing configured session. The older-exporter hint has automated coverage. |
 | **Next** | Complete maintainer review and adoption for the research-to-roadmap pilot. Run the two-reviewer trace pilot. [Pilot runbook](docs/TRACE-PILOT.md#run-the-research-to-roadmap-pilot) | Verify sources, record human review, review the selected roadmap changes in Git, and see the result in Discover and Milestones. Record timing and evidence misreads using the pilot gate below. |
 | **Later** | Use pilot findings to prioritize improvements to review navigation and missing-evidence messages. | Fix the first recurring point of confusion and rerun that exercise. Consider live evidence or release correlation when a real pilot case and an upstream contract support it. |
 
