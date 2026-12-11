@@ -19,6 +19,8 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Current release and pilot status
 
+- **v0.9.2.** A refresh keeps the selected Planning task open when tasks reorder or move lanes. The paired browser rehearsal kept focus on the same task after a real exporter refresh changed its lane. [Task refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/50)
+
 - **v0.9.1.** Supports Paseo 0.20.x. On Paseo 0.20.3, the published tag passed desktop and compact web checks for Planning, Discover, Milestones, and the NetLens research brief. [Changelog](CHANGELOG.md#091-2026-12-11)
 
 - **v0.8.2.** Planning, Discover and Milestones support the État-major 0.4.x and 0.5.x exporters. The sidebar shows the project name before Planning opens and keeps counts and return links scoped to that project. Task review already supports a verified public GitHub editor handoff and optional draft PR publishing. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.2) · [Feature guide](README.md#what-you-can-do)

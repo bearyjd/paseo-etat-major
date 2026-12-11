@@ -2,9 +2,9 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.9.2 (2026-12-11)
 
-- Keep the selected Planning task open when a refresh reorders tasks or moves it to a different lane. Rows without a unique project task ID can be inspected in their current export and are cleared on refresh.
+- Keep the selected Planning task open when a refresh reorders tasks or moves it to a different lane. Rows without a unique project task ID can be inspected in their current export and are cleared on refresh. [#50](https://github.com/bearyjd/paseo-etat-major/pull/50)
 
 ## 0.9.1 (2026-12-11)
 
