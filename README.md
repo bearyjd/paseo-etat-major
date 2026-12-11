@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.20.0` and uses SDK 0.19.1.
+Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.21.0` and uses SDK 0.19.1.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
@@ -235,16 +235,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.1
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.0 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.1 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.0`.
+On Paseo 0.19 and 0.20, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.1`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
@@ -255,8 +255,8 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.0` accept exporters `>=0.1.0 <0.6.0`.
-   Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.1` accept exporters `>=0.1.0 <0.6.0`.
+   Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:
@@ -319,7 +319,9 @@ Runner logs carry a code and a redacted line, never a setting value.
 
 ## Verification
 
-The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The separate live NetLens instance now runs v0.9.0 with exporter v0.5.1. Live Planning and Discover calls and refreshes passed, Planning returned milestone data, and the brief response matched the CLI. Live client verification and the full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
+The v0.9.1 compatibility candidate ran on Paseo 0.20.3 with exporter v0.5.1. Planning, Discover, milestone detail, and the research brief preview and clipboard passed at desktop and compact widths. [Paseo v0.20.3](https://github.com/getpaseo/paseo/releases/tag/v0.20.3)
+
+The published v0.9.0 tag ran in an isolated Paseo 0.19.1 host with exporter v0.5.1 and a NetLens workspace copy. At desktop and 390-pixel widths, the read-only preview and copied text matched the CLI brief. The separate live NetLens instance was also verified on v0.9.0 with exporter v0.5.1 before the daemon upgrade. Live Planning and Discover calls and refreshes passed, Planning returned milestone data, and the brief response matched the CLI. Live client verification and the full research-to-roadmap pilot are tracked in the roadmap. [Release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0) · [Pilot next steps](ROADMAP.md#whats-next)
 
 The v0.8.0 public tag ran on Paseo 0.19.3. The compact-width web check verified the GitHub editor handoff, and the live pilot daemon prepared all three review outcomes. [v0.8.0 release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.8.0)
 

@@ -33,7 +33,7 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 
 ## Run the research-to-roadmap pilot
 
-1. Install plugin v0.9.0 from its published tag and configure exporter v0.5.1 with a project that has a vision. NetLens was used for the browser rehearsal. Use a disposable Git branch or workspace for proposed changes.
+1. Install plugin v0.9.1 from its published tag and configure exporter v0.5.1 with a project that has a vision. NetLens was used for the browser rehearsal. Use a disposable Git branch or workspace for proposed changes.
 2. Open **Discover → Generate project brief** at desktop and compact widths. Compare the copied preview with the CLI brief for the same project. Record the client, daemon, plugin tag, exporter version, project, and result.
 3. Use the brief in your research tool, verify the returned sources, and import the findings with the upstream CLI. Save proposals separately and generate a roadmap patch preview. Review the patch in Git and validate the workspace. [Upstream research handoff](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 4. When approved changes reach the configured workspace, refresh Discover and Planning. Confirm that the expected research appears with its recorded review status and the accepted roadmap changes show in **Milestones**. Record the PR, visible change, and any blocked step.
@@ -55,3 +55,5 @@ The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
 
 On an isolated installation of the published v0.9.0 tag, the NetLens research brief preview and clipboard matched exporter v0.5.1 CLI output at desktop and phone widths. The restored live NetLens deployment returned the same brief as the CLI. The paired-client checks and linked-session return are pending. [Tagged release](https://github.com/bearyjd/paseo-etat-major/releases/tag/v0.9.0)
+
+The v0.9.1 compatibility candidate loaded on Paseo 0.20.3 and passed Planning, Discover, milestone detail, and brief preview and clipboard checks at desktop and compact widths. The paired-client and linked-session checks remain on the live pilot checklist.
