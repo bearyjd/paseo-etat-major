@@ -42,7 +42,13 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 
 An isolated install of plugin v0.9.0 with exporter v0.5.1 used a disposable copy of the demo-derived NetLens intent. Fresh external research was imported as eight unreviewed findings. A combined research and roadmap patch passed Git apply and reverse checks and workspace validation. The isolated web client showed the unreviewed record in Discover and all four proposed features in Milestones. The Now proposal joined the existing Latency history milestone. Next and Later each gained one draft milestone.
 
-Human source review, review of proposed roadmap adoption in Git, and verification after a reviewed change reaches the configured workspace remain open.
+### Merged Ping-gap proposal
+
+The narrowed proposal `netlens/0091` and research record `0091` merged into the NetLens Android repository. The feature is `proposed` and the research is `unreviewed` with AI-generated provenance. The two merged records reference `netlens/m3`. The Android repository does not include that milestone record. The deployment pilot snapshot already has `netlens/m3`, **Latency history**. [NetLens proposal](https://github.com/bearyjd/netlens-android/pull/249)
+
+A disposable copy of the configured pilot snapshot, with both exact merged records added, passed workspace validation. In the password-paired Paseo 0.20.3 browser with plugin v0.9.1 and exporter v0.5.1, **Milestones → Now → Latency history** showed the Ping-gap proposal and its checklist. **Discover → Research** showed all eight findings under an unreviewed record. Planning, Discover, refresh, brief generation and clipboard, and the fixture session round trip also passed. The two existing pilot tasks remained available.
+
+The proposal cites Fing’s documented online and offline event durations and PingPlotter’s documented timeline scrubbing and live scrolling. These sources support the competitor examples. NetLens still needs a maintainer decision on adoption and recorded human source review. Any future implementation should distinguish observed replies, inferred timeouts, and known gaps in sampling. [Fing timeline](https://help.fing.com/hc/en-us/articles/18357551035804-Timeline-of-Events) · [PingPlotter release notes](https://www.pingplotter.com/download/release-notes/)
 
 ## Pilot readiness
 
