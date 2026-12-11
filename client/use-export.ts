@@ -11,21 +11,26 @@ export interface ExportSource<D, T> {
   readonly refresh: () => Promise<Reply<D>>;
   readonly build: (input: Snapshot<D>) => T;
   readonly errorFor: (code: ErrorCode) => ErrorView;
+  readonly onRunningChange?: (running: boolean) => void;
   // Called with the new state before it is drawn.
   readonly onSettled?: (next: Loaded<T>, prev: Loaded<T>) => void;
 }
 
 // Loads one export when mounted; run(true) is the only forced refresh.
-export function useExport<D, T>(source: ExportSource<D, T>) {
+export function useExport<D, T>(source: ExportSource<D, T>, paused = false) {
   const latest = useRef(source);
   latest.current = source;
   const alive = useRef(true);
+  const inFlight = useRef(false);
   const [loaded, setLoaded] = useState<Loaded<T>>({ kind: "loading" });
   const loadedRef = useRef<Loaded<T>>(loaded);
   const [running, setRunning] = useState(false);
 
   const run = useCallback(async (force: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setRunning(true);
+    latest.current.onRunningChange?.(true);
     let next: Loaded<T>;
     try {
       const r = await (force ? latest.current.refresh() : latest.current.get());
@@ -35,21 +40,28 @@ export function useExport<D, T>(source: ExportSource<D, T>) {
     } catch {
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
     }
+    inFlight.current = false;
     if (!alive.current) return;
     const settled = settleLoad(loadedRef.current, next, force);
     latest.current.onSettled?.(settled, loadedRef.current);
     loadedRef.current = settled;
     setLoaded(settled);
     setRunning(false);
+    latest.current.onRunningChange?.(false);
   }, []);
 
   useEffect(() => {
     alive.current = true;
-    void run(false);
+    if (inFlight.current) latest.current.onRunningChange?.(true);
     return () => {
       alive.current = false;
+      latest.current.onRunningChange?.(false);
     };
-  }, [run]);
+  }, []);
+
+  useEffect(() => {
+    if (!paused && loadedRef.current.kind === "loading") void run(false);
+  }, [paused, run]);
 
   return { loaded, running, run };
 }

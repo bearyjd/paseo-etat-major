@@ -177,6 +177,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
+  const [traceRunning, setTraceRunning] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenTask>(returnTask ? { by: "return", value: returnTask } : null);
   const [focusDecision, setFocusDecision] = useState<string | null>(null);
@@ -235,7 +236,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
           <Text style={styles.text.title}>{vm ? `État-major · ${vm.project}` : "État-major"}</Text>
           {vm && page !== "discover" ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
           <View style={styles.row}>
-            {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : "Try again"} disabled={running || page === "settings"} onPress={() => void run(true)} />}
+            {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : traceRunning ? "Waiting for Discover" : "Try again"}
+              disabled={running || traceRunning || page === "settings"} onPress={() => void run(true)} />}
             <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
             {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => setPage("milestones")} /> : null}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
@@ -291,6 +293,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                   styles={styles}
                   nowMs={nowMs}
                   planning={loaded.vm}
+                  paused={running}
+                  onRunningChange={setTraceRunning}
                   task={task}
                   onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
                 />
