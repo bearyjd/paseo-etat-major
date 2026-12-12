@@ -1,0 +1,57 @@
+# État-major and the plugin: who does what
+
+This note is a proposal. It sets the intended split between the État-major application and this Paseo plugin, and it separates what the plugin does today from what it would add.
+
+## The split
+
+- **État-major** is where you brainstorm and build roadmaps and milestones. It owns the project vision, research, decisions, features, milestones and their records. Authoring happens there.
+- **The plugin** is the principal graphical interface to État-major inside Paseo. You use it to navigate a project, explore the trace from a task to its decision and research, and modify records through reviewed changes.
+
+The plugin should not grow its own authoring logic. When a behaviour decides what a roadmap or milestone should say, it belongs in État-major. When it helps a person find, read, compare or change a record, it belongs in the plugin.
+
+## What the plugin does today
+
+| Job | Plugin surface | Status |
+| --- | --- | --- |
+| Navigate | Sidebar project row, Planning lanes, Milestones (Now, Next, Later), return from a linked session | Shipped |
+| Explore | **Why this task**, Discover decisions and research, Delivery links back to work, Code targets | Shipped |
+| Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
+| Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
+
+Modification today means a bounded change to one task file that goes through Git review. The plugin never writes to the workspace, and the workspace stays a read-only clone.
+
+## What belongs in État-major, not the plugin
+
+- Writing or rewriting the vision, features, milestones and acceptance criteria.
+- Running or importing research, and deciding which findings count.
+- Generating roadmap patches from research.
+- Validating the workspace.
+
+The plugin may start these (for example by copying a brief) but should not reimplement them.
+
+## Proposed: wider modification
+
+To be the principal GUI, the plugin will eventually need to change more than task review state. The candidates, in the order that adds the least risk:
+
+1. **Milestone edits as proposals.** Move a milestone between Now, Next and Later, edit its blockers and acceptance criteria, and preview the Git patch. The change travels the same review path as task proposals. No workspace write.
+2. **Decision and research status as proposals.** Mark a finding reviewed or a decision accepted or rejected, previewed and reviewed the same way.
+3. **Create records as proposals.** Add a draft milestone or feature from a Discover finding.
+4. **Direct writes through État-major.** The plugin asks État-major to apply an approved change to the workspace. This is the only step that reverses the current boundary.
+
+Steps 1 to 3 need an upstream contract that accepts a bounded, versioned proposal for each record type and returns a patch. Step 4 additionally needs the Security changes below. Do not start step 4 until a pilot shows that reviewers need it.
+
+## What changing the boundary requires
+
+- A decision from the maintainer that direct writes are in scope. The roadmap lists workspace writes as out of scope today.
+- An update to `SECURITY.md`: the workspace stops being a read-only clone, the runner would run a write command, and a paired client could trigger it. The accepted risks list would need a new entry for that.
+- Writes go only through the État-major executable, never from plugin code, and each one needs a previewed patch and an explicit confirmation naming the file and the change.
+- Tests that fail if client code writes to the workspace or if a write runs without a confirmed preview.
+
+## Open questions
+
+1. Should milestone edits live in the plugin at all, or should the plugin only link out to État-major for them?
+2. Does a reviewer need to modify records from a phone, or only to review and explore there?
+3. Which upstream command would accept a milestone proposal, and is it planned?
+4. How should the plugin show that État-major has newer records than the last export, so a modification is never based on stale data?
+
+Until these are answered, new plugin work is limited to navigation, exploration and Git-reviewed proposals.

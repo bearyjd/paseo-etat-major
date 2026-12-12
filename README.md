@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-Review État-major projects from Paseo. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. The plugin supports Paseo `>=0.17.4 <0.22.0` and uses SDK 0.19.1.
+The Paseo interface to État-major. État-major is where you brainstorm and build roadmaps and milestones. This plugin is how you navigate and explore a project from Paseo and propose changes to it. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. [How the work is split](docs/PRODUCT-SPLIT.md) The plugin supports Paseo `>=0.17.4 <0.22.0` and uses SDK 0.19.1.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
