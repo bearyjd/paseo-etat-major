@@ -32,6 +32,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
   assert.deepEqual([...s.handlers.keys()].sort(), [
     "etat-major.discover.get",
     "etat-major.discover.refresh",
+    "etat-major.milestone.prepare-move",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
     "etat-major.research-brief.generate",
@@ -304,4 +305,15 @@ test("changing only the releases file re-exports; the same path as prs is a diff
   await s.call("etat-major.planning.get");
   assert.equal(exports().length, 3);
   assert.equal(exports()[2]!.args.at(-1), `--prs=${file}`);
+});
+
+test("milestone moves are unavailable until settings are complete and never spawn an export", async () => {
+  const s = setup({});
+  assert.deepEqual(await s.call("etat-major.milestone.prepare-move", { milestone: "harbor/m1", horizon: "next" }), { ok: false, code: "unavailable" });
+  assert.equal(execCount(s.h), 0);
+});
+
+test("a milestone move for an id the export does not list is refused as changed", async () => {
+  const s = setup();
+  assert.deepEqual(await s.call("etat-major.milestone.prepare-move", { milestone: "harbor/m9", horizon: "next" }), { ok: false, code: "milestone-changed" });
 });

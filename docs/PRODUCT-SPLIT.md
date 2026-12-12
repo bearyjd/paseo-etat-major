@@ -16,6 +16,7 @@ The plugin should not grow its own authoring logic. When a behaviour decides wha
 | Navigate | Sidebar project row, Planning lanes, Milestones (Now, Next, Later), return from a linked session | Shipped |
 | Explore | **Why this task**, Discover decisions and research, Delivery links back to work, Code targets | Shipped |
 | Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
+| Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Added in this branch; patch preview and copy only |
 | Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
 
 Modification today means a bounded change to one task file that goes through Git review. The plugin never writes to the workspace, and the workspace stays a read-only clone.
@@ -33,7 +34,7 @@ The plugin may start these (for example by copying a brief) but should not reimp
 
 To be the principal GUI, the plugin will eventually need to change more than task review state. The candidates, in the order that adds the least risk:
 
-1. **Milestone edits as proposals.** Move a milestone between Now, Next and Later, edit its blockers and acceptance criteria, and preview the Git patch. The change travels the same review path as task proposals. No workspace write.
+1. **Milestone edits as proposals.** Moving a milestone between Now, Next and Later now previews a Git patch and copies it on request. Still to add: editing blockers and acceptance criteria, and sending the patch to a draft PR or the GitHub editor. The change travels the same review path as task proposals. No workspace write.
 2. **Decision and research status as proposals.** Mark a finding reviewed or a decision accepted or rejected, previewed and reviewed the same way.
 3. **Create records as proposals.** Add a draft milestone or feature from a Discover finding.
 4. **Direct writes through État-major.** The plugin asks État-major to apply an approved change to the workspace. This is the only step that reverses the current boundary.

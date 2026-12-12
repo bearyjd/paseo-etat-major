@@ -3,6 +3,8 @@ import { discoverGet, discoverRefresh, planningGet, planningRefresh, projectBrie
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
+import { milestonePrepareMove, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
+import { prepareMilestoneMovePatch } from "./milestone-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createReviewLinkStore } from "./review-links.ts";
@@ -132,6 +134,20 @@ export function createPlugin(
     return change ? { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const
       : { ok: false, code: "task-changed" } as const;
   }
+
+  server.handle(milestonePrepareMove, async (input): Promise<MilestoneMoveResult> => {
+    const state = await settings.read();
+    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" };
+    const snapshot = await planning.load(false);
+    if (!snapshot.ok || snapshot.data.project !== state.values.project) return { ok: false, code: "unavailable" };
+    const listed = snapshot.data.roadmap?.milestones.filter((row) => row.id === input.milestone) ?? [];
+    if (listed.length !== 1) return { ok: false, code: "milestone-changed" };
+    const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input);
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
+    if (change.kind === "patch") return { ok: true, patch: change.patch };
+    return { ok: false, code: change.kind === "no-change" ? "no-change" : "milestone-changed" };
+  });
 
   server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
     const result = await reviewChange(input);

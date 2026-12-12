@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { makeStyles } from "../client/styles.ts";
+import { prepareMilestoneMovePatch } from "../server/milestone-patch.ts";
+import * as milestone from "../shared/milestone-contract.ts";
+import { HORIZONS } from "../shared/roadmap-schema.ts";
+import { sentinelTheme } from "./sentinel-theme.ts";
+import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
+
+const project = "paseo-etat-major";
+const id = `${project}/m1`;
+const source = await readFile(new URL("../pilot/milestones/paseo-etat-major/m1-first-release.md", import.meta.url), "utf8");
+
+async function workspace(t: { after: (callback: () => Promise<void>) => void }, body = source) {
+  const root = await mkdtemp(join(tmpdir(), "paseo-milestone-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, "milestones", project);
+  await mkdir(directory, { recursive: true });
+  const file = join(directory, "m1-first-release.md");
+  await writeFile(file, body);
+  return { root, directory, file };
+}
+
+test("a move patch changes only the horizon, applies with Git and never writes the file itself", async (t) => {
+  const { root, file } = await workspace(t);
+  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" });
+  assert.equal(result.kind, "patch");
+  if (result.kind !== "patch") return;
+  assert.equal(await readFile(file, "utf8"), source);
+  assert.equal(result.path, "milestones/paseo-etat-major/m1-first-release.md");
+  execFileSync("git", ["apply", "--check"], { cwd: root, input: result.patch });
+  execFileSync("git", ["apply"], { cwd: root, input: result.patch });
+  assert.equal(await readFile(file, "utf8"), source.replace("horizon: now", "horizon: next"));
+});
+
+test("a quoted horizon and a trailing comment survive the rewrite", async (t) => {
+  const body = source.replace("horizon: now", 'horizon: "now" # keep this');
+  const { root, file } = await workspace(t, body);
+  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "later" });
+  assert.equal(result.kind, "patch");
+  if (result.kind !== "patch") return;
+  execFileSync("git", ["apply"], { cwd: root, input: result.patch });
+  const next = await readFile(file, "utf8");
+  assert.ok(next.includes("# keep this"));
+  assert.ok(next.replace(/^---[\s\S]*?^---/m, (head) => head).includes("later"));
+  assert.ok(!next.includes('"now"'));
+});
+
+test("moving to the current horizon, an unknown milestone or a bad file produces no patch", async (t) => {
+  const { root, file } = await workspace(t);
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "now" }), { kind: "no-change" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: `${project}/m9`, horizon: "next" }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, "other", { milestone: "other/m1", horizon: "next" }), { kind: "unavailable" });
+  await writeFile(file, source.replace("horizon: now", "horizon: someday"));
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+  await writeFile(file, source.replace("id: m1", "id: m2"));
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+});
+
+test("a symlinked milestone file is refused", async (t) => {
+  const { root, directory, file } = await workspace(t);
+  await rm(file);
+  await writeFile(join(root, "elsewhere.md"), source);
+  await symlink(join(root, "elsewhere.md"), file);
+  assert.equal(directory.length > 0, true);
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+});
+
+test("the contract accepts only scoped ids and the three horizons", () => {
+  assert.ok(milestone.MilestoneMoveInput.safeParse({ milestone: id, horizon: "next" }).success);
+  for (const bad of [{ milestone: "m1", horizon: "next" }, { milestone: "../x/m1", horizon: "next" }, { milestone: id, horizon: "someday" }]) {
+    assert.equal(milestone.MilestoneMoveInput.safeParse(bad).success, false);
+  }
+});
+
+function panel(reply: unknown) {
+  const rt = hookRuntime();
+  const calls: unknown[] = [];
+  const copied: string[] = [];
+  const { MilestoneMove } = load("MilestoneMove.tsx", {
+    react: rt.react,
+    "react-native": { Text: "Text", View: "View" },
+    "@getpaseo/plugin/client": { useRpc: () => async (input: unknown) => (calls.push(input), reply) },
+    "@getpaseo/plugin/client/ui": { copyText: async (value: string) => { copied.push(value); } },
+    "../shared/milestone-contract.ts": milestone,
+    "../shared/roadmap-schema.ts": { HORIZONS },
+    "./controls.tsx": load("controls.tsx"),
+  });
+  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now" };
+  return { calls, copied, settle: () => rt.settle(MilestoneMove, props) };
+}
+
+test("the panel offers only the other horizons, prepares on request and copies only on request", async () => {
+  const patch = "--- a/x\n+++ b/x\n@@\n-horizon: now\n+horizon: next\n";
+  const p = panel({ ok: true, patch });
+  const initial = await p.settle();
+  const labels = texts(initial);
+  assert.ok(labels.includes("Move to Next") && labels.includes("Move to Later") && !labels.includes("Move to Now"));
+  assert.equal(p.calls.length, 0);
+  press(initial, "Move to Next");
+  const shown = await p.settle();
+  assert.equal(JSON.stringify(p.calls), JSON.stringify([{ milestone: id, horizon: "next" }]));
+  assert.ok(texts(shown).includes(patch));
+  assert.deepEqual(p.copied, []);
+  press(shown, "Copy Git patch");
+  assert.deepEqual(p.copied, [patch]);
+});
+
+test("a failed preparation shows its own fixed sentence and no patch", async () => {
+  const p = panel({ ok: false, code: "milestone-changed" });
+  press(await p.settle(), "Move to Later");
+  const shown = texts(await p.settle());
+  assert.ok(shown.some((line) => line.startsWith("The milestone could not be matched")));
+  assert.ok(!shown.includes("Copy Git patch"));
+});
