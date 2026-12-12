@@ -3,10 +3,11 @@ import { isScalar } from "yaml";
 import type { MilestoneMoveInput } from "../shared/milestone-contract.ts";
 import { PATCH_LIMIT } from "../shared/review-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
+import type { ReviewPatch } from "./review-patch.ts";
 import { TASK_LIMIT, readMilestoneSource } from "./task-source.ts";
 
 export type MilestonePatch =
-  | { readonly kind: "patch"; readonly path: string; readonly patch: string }
+  | ({ readonly kind: "patch" } & ReviewPatch)
   | { readonly kind: "no-change" }
   | { readonly kind: "mismatch" }
   | { readonly kind: "unavailable" };
@@ -27,7 +28,7 @@ export async function prepareMilestoneMovePatch(workspace: string, project: stri
     const patch = createTwoFilesPatch(`a/${path}`, `b/${path}`, original, next, "original", "proposed", {
       headerOptions: FILE_HEADERS_ONLY, context: 2, timeout: 150,
     });
-    return patch && Buffer.byteLength(patch) <= PATCH_LIMIT ? { kind: "patch", path, patch } : { kind: "unavailable" };
+    return patch && Buffer.byteLength(patch) <= PATCH_LIMIT ? { kind: "patch", path, original, proposed: next, patch } : { kind: "unavailable" };
   } catch {
     return { kind: "unavailable" };
   }

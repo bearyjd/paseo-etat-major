@@ -63,6 +63,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
   assert.deepEqual(handled.sort(), [
     "etat-major.discover.get",
     "etat-major.discover.refresh",
+    "etat-major.milestone.create-draft",
     "etat-major.milestone.prepare-move",
     "etat-major.planning.get",
     "etat-major.planning.refresh",

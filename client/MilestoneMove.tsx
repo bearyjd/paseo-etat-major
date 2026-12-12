@@ -1,8 +1,8 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { milestonePrepareMove, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
+import { milestoneCreateDraft, milestonePrepareMove, type MilestoneDraftResult, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import type { Styles } from "./styles.ts";
@@ -15,10 +15,21 @@ const errors = {
   "no-change": "The milestone is already in that horizon.",
 } satisfies Record<Extract<MilestoneMoveResult, { ok: false }>["code"], string>;
 
+const draftErrors = {
+  unavailable: "Draft PR publishing is unavailable on this daemon.",
+  "milestone-changed": "The milestone or destination changed. Preview the patch again.",
+  "base-changed": "The milestone on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
+  "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
+} satisfies Record<Extract<MilestoneDraftResult, { ok: false }>["code"], string>;
+
 // Proposes a horizon change as a Git patch. It never writes to the workspace.
 export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number] }) {
   const prepare = useRpc(milestonePrepareMove);
-  const [patch, setPatch] = useState<{ text: string; horizon: (typeof HORIZONS)[number] } | null>(null);
+  const create = useRpc(milestoneCreateDraft);
+  const [patch, setPatch] = useState<{
+    text: string; horizon: (typeof HORIZONS)[number]; draft?: { repository: string; digest: string } | undefined;
+  } | null>(null);
+  const [pull, setPull] = useState<{ repository: string; number: number } | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const preview = patch?.text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\r\n\t".includes(char) ? char : "�");
@@ -27,14 +38,38 @@ export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; 
     setBusy(true);
     setNotice(null);
     setPatch(null);
+    setPull(null);
     try {
       const result = await prepare({ milestone, horizon: target });
-      if (result.ok) setPatch({ text: result.patch, horizon: target });
+      if (result.ok) setPatch({ text: result.patch, horizon: target, draft: result.draft });
       else setNotice({ text: errors[result.code], error: true });
     } catch {
       setNotice({ text: errors.unavailable, error: true });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function publish(current: NonNullable<typeof patch>) {
+    if (busy || !current.draft) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const reply = await create({ move: { milestone, horizon: current.horizon }, digest: current.draft.digest });
+      if (reply.ok) setPull({ repository: current.draft.repository, number: reply.number });
+      else setNotice({ text: draftErrors[reply.code], error: true });
+    } catch {
+      setNotice({ text: draftErrors["github-failed"], error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openPull(target: NonNullable<typeof pull>) {
+    try {
+      await openExternalUrl(`https://github.com/${target.repository}/pull/${target.number}`);
+    } catch {
+      setNotice({ text: "Could not open GitHub. Use the pull request URL shown above.", error: true });
     }
   }
 
@@ -58,9 +93,21 @@ export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; 
       </View>
       {patch && preview !== undefined ? (
         <>
-          <Text style={styles.text.body}>{`Proposed move to ${LABELS[patch.horizon]}. Apply this patch on a branch and open a pull request for review.`}</Text>
+          <Text style={styles.text.body}>{`Proposed move to ${LABELS[patch.horizon]}. Apply this patch on a branch and open a pull request for review, or create a draft PR when publishing is configured.`}</Text>
           {preview !== patch.text ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
           <Text selectable={preview === patch.text} style={styles.text.patch}>{preview}</Text>
+          {pull ? (
+            <>
+              <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
+              <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
+              <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
+            </>
+          ) : patch.draft ? (
+            <>
+              <Text style={styles.text.body}>{`Publishing sends this milestone file to ${patch.draft.repository} as a draft pull request.`}</Text>
+              <Button styles={styles} label={busy ? "Publishing draft PR" : "Create draft PR"} disabled={busy} onPress={() => void publish(patch)} />
+            </>
+          ) : null}
           {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch.text)} /> : null}
         </>
       ) : null}
