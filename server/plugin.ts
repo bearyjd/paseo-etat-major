@@ -146,7 +146,7 @@ export function createPlugin(
     const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input, listed[0]!.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace } as const;
+    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, revision: state.revision } as const;
     return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
@@ -167,8 +167,10 @@ export function createPlugin(
     if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "milestone-changed" };
     if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "milestone-changed" };
     const draft = await (github.createMilestoneDraft ?? createGitHubMilestoneDraft)(config, move, result.change);
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
     if (draft.ok) return { ok: true, number: draft.number };
-    return { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
+    return { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {
@@ -201,7 +203,7 @@ export function createPlugin(
     if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "task-changed" };
     if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "task-changed" };
     const draft = await github.createDraft(config, review, result.change);
-    if (!draft.ok) return draft;
+    if (!draft.ok) return draft.code === "pr-closed" ? { ok: false, code: "github-failed" } : draft;
     const remembered = await reviewLinks.save(config, { number: draft.number, head: draft.head, proposal: review });
     return { ok: true, number: draft.number, remembered };
   });

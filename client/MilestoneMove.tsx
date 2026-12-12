@@ -19,6 +19,7 @@ const draftErrors = {
   unavailable: "Draft PR publishing is unavailable on this daemon.",
   "milestone-changed": "The milestone or destination changed. Preview the patch again.",
   "base-changed": "The milestone on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
+  "pr-closed": "A pull request for this move was already closed. Delete its branch on GitHub, then preview again.",
   "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
 } satisfies Record<Extract<MilestoneDraftResult, { ok: false }>["code"], string>;
 
@@ -93,7 +94,7 @@ export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; 
       </View>
       {patch && preview !== undefined ? (
         <>
-          <Text style={styles.text.body}>{`Proposed move to ${LABELS[patch.horizon]}. Apply this patch on a branch and open a pull request for review, or create a draft PR when publishing is configured.`}</Text>
+          <Text style={styles.text.body}>{`Proposed move to ${LABELS[patch.horizon]}. Apply this patch on a branch and open a pull request for review${patch.draft ? ", or create a draft PR" : ""}.`}</Text>
           {preview !== patch.text ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
           <Text selectable={preview === patch.text} style={styles.text.patch}>{preview}</Text>
           {pull ? (

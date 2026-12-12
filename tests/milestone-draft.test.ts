@@ -21,7 +21,7 @@ const newTree = "c".repeat(40);
 const newCommit = "d".repeat(40);
 const sha = (text: string) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
 
-function mockGitHub(prefix: string, fileSha = sha(change.original)) {
+function mockGitHub(prefix: string, fileSha = sha(change.original), state?: "open" | "closed") {
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   let branch: string | undefined;
   let pull: object | undefined;
@@ -34,7 +34,7 @@ function mockGitHub(prefix: string, fileSha = sha(change.original)) {
       if (path === "/git/trees") return Response.json({ sha: newTree });
       if (path === "/git/commits") return Response.json({ sha: newCommit });
       if (path === "/git/refs") { branch = body.ref.slice("refs/heads/".length); return Response.json({ object: { sha: newCommit } }); }
-      if (path === "/pulls") return Response.json(pull = { number: 21, head: { sha: newCommit, repo: { full_name: config.repository } }, base: { ref: "main" } });
+      if (path === "/pulls") return Response.json(pull = { number: 21, ...(state ? { state } : {}), head: { sha: newCommit, repo: { full_name: config.repository } }, base: { ref: "main" } });
     }
     if (path === "") return Response.json({ default_branch: "main" });
     if (path === "/git/ref/heads/main") return Response.json({ object: { sha: base } });
@@ -113,4 +113,11 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
   await writeFile(file, (await readFile(file, "utf8")).replace("horizon: now", "horizon: later"));
   assert.deepEqual(await submit(), { ok: false, code: "milestone-changed" });
   assert.equal(published, 1);
+});
+
+test("a retry that finds a closed milestone PR reports it instead of presenting it as new", async () => {
+  const gh = mockGitHub("etat-major/milestone", undefined, "closed");
+  assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, gh.send), { ok: false, code: "pr-closed" });
+  const open = mockGitHub("etat-major/milestone", undefined, "open");
+  assert.equal((await createGitHubMilestoneDraft(config, move, change, open.send)).ok, true);
 });

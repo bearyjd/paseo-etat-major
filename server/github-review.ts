@@ -17,6 +17,7 @@ const Tree = z.object({ truncated: z.literal(false), tree: z.array(z.object({
 })) });
 const Pull = z.object({
   number: z.number().int().positive(),
+  state: z.enum(["open", "closed"]).optional(),
   head: z.object({ sha: Sha, repo: z.object({ full_name: z.string() }) }),
   base: z.object({ ref: z.string() }),
 });
@@ -123,7 +124,7 @@ export async function prepareGitHubEditor(
 
 const titles = { approve: "Approve", reject: "Reject", rework: "Request rework for" } as const;
 
-export type PublishedReview = Extract<DraftResult, { ok: false }> | {
+export type PublishedReview = Extract<DraftResult, { ok: false }> | { ok: false; code: "pr-closed" } | {
   ok: true;
   number: number;
   head: string;
@@ -135,6 +136,8 @@ interface DraftSubject {
   readonly id: string;
   readonly title: string;
   readonly body: string;
+  /** A matched pull request that is no longer open is reported instead of being presented as new. */
+  readonly rejectClosed?: boolean;
 }
 
 export function createGitHubDraft(
@@ -152,6 +155,7 @@ export function createGitHubMilestoneDraft(
   return publishDraft(config, {
     prefix: "etat-major/milestone", id: move.milestone, title: `Move ${move.milestone} to ${move.horizon}`,
     body: `Horizon proposal for \`${move.milestone}\`. See the milestone diff for the proposed change.`,
+    rejectClosed: true,
   }, change, send);
 }
 
@@ -235,6 +239,7 @@ async function publishDraft(
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
       throw new BaseChanged();
     }
+    if (subject.rejectClosed && pull.state === "closed") return { ok: false, code: "pr-closed" };
     return { ok: true, number: pull.number, head };
   } catch (error) {
     return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };

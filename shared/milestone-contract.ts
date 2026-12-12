@@ -26,7 +26,7 @@ export const milestonePrepareMove = defineRpc({
 
 const MilestoneDraftResult = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), number: z.number().int().positive() }),
-  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "base-changed", "github-failed"]) }),
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "base-changed", "pr-closed", "github-failed"]) }),
 ]);
 export type MilestoneDraftResult = z.infer<typeof MilestoneDraftResult>;
 
