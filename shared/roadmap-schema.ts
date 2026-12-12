@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const HORIZONS = ["now", "next", "later"] as const;
-const ScopedId = z.string().max(128).regex(/^[a-z0-9][a-z0-9_-]*\/[a-z0-9]+$/);
+export const ScopedId = z.string().max(128).regex(/^[a-z0-9][a-z0-9_-]*\/[a-z0-9]+$/);
 const Count = z.number().int().nonnegative();
 
 export const RoadmapPayload = z.object({

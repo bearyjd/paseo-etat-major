@@ -43,11 +43,9 @@ async function readTaskFile(path: string) {
   }
 }
 
-export async function readTaskSource(workspace: string, project: string, task: string) {
+async function readRecordSource(workspace: string, kind: "tasks" | "milestones", project: string, id: string) {
   try {
-    const [taskProject, id] = task.split("/");
-    if (taskProject !== project || !id) return;
-    const directory = join(await realpath(workspace), "tasks", project);
+    const directory = join(await realpath(workspace), kind, project);
     if (await realpath(directory) !== directory) return;
     const name = await findTaskFile(directory, id);
     if (!name) return;
@@ -58,11 +56,24 @@ export async function readTaskSource(workspace: string, project: string, task: s
     const opening = frontmatter[1]!;
     const yaml = frontmatter[2]!;
     const doc = parseDocument(yaml, { schema: "failsafe", strict: true });
-    if (doc.errors.length || doc.warnings.length || !isMap(doc.contents) || doc.get("id") !== id || doc.get("project") !== project) return;
-    return { original, path: `tasks/${project}/${name}`, opening, yaml, doc, mapping: doc.contents };
+    if (doc.errors.length || doc.warnings.length || !isMap(doc.contents) || doc.get("id") !== id) return;
+    if (kind === "tasks" && doc.get("project") !== project) return;
+    return { original, path: `${kind}/${project}/${name}`, opening, yaml, doc, mapping: doc.contents };
   } catch {
     return;
   }
+}
+
+export async function readTaskSource(workspace: string, project: string, task: string) {
+  const [taskProject, id] = task.split("/");
+  if (taskProject !== project || !id) return;
+  return readRecordSource(workspace, "tasks", project, id);
+}
+
+export async function readMilestoneSource(workspace: string, project: string, milestone: string) {
+  const [milestoneProject, id] = milestone.split("/");
+  if (milestoneProject !== project || !id) return;
+  return readRecordSource(workspace, "milestones", project, id);
 }
 
 export async function readTaskReviewDetails(

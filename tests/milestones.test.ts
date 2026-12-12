@@ -19,6 +19,7 @@ function screen(data: unknown) {
     react: rt.react,
     "../shared/roadmap-schema.ts": { HORIZONS },
     "./controls.tsx": load("controls.tsx"),
+    "./MilestoneMove.tsx": { MilestoneMove: () => null },
   });
   const props = { styles, roadmap: model(data).roadmap, onOpenTask: (id: string) => opened.push(id) };
   return { render: () => rt.render(MilestoneView, props), opened };
