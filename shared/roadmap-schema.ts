@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const HORIZONS = ["now", "next", "later"] as const;
+export const PROOFS = ["commit", "pr", "check", "release", "acceptance"] as const;
 export const ScopedId = z.string().max(128).regex(/^[a-z0-9][a-z0-9_-]*\/[a-z0-9]+$/);
 const Count = z.number().int().nonnegative();
 
@@ -13,6 +14,10 @@ export const RoadmapPayload = z.object({
     target_date: z.iso.date().nullable(),
     task_ids: z.array(ScopedId).max(20),
     feature_ids: z.array(ScopedId).max(20),
+    // Absent from exporters before checkpoints. A checkpoint names the proof that would close it.
+    checkpoints: z.array(z.object({
+      id: z.string(), title: z.string(), proof: z.enum(PROOFS), state: z.literal("unverified"),
+    })).max(20).default([]),
   })).max(100),
   task_details: z.array(z.object({
     id: ScopedId,

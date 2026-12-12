@@ -7,6 +7,7 @@ import type { PlanningVm } from "./view-model.ts";
 const ref = (value: string) => sanitizeText(value, CAPS.ref);
 const title = (value: string) => sanitizeText(value, CAPS.title);
 const prose = (value: string) => sanitizeText(value, CAPS.prose, { allowNewline: true });
+const PROOF_TEXT = { commit: "a commit", pr: "a merged pull request", check: "a passing check", release: "a release", acceptance: "human acceptance" } as const;
 const MAX_MILESTONE_TASKS = 100;
 
 export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningVm, "lanes" | "features">) {
@@ -50,6 +51,7 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       outcome: prose(milestone.outcome),
       targetDate: milestone.target_date,
       features,
+      checkpoints: milestone.checkpoints.map((c) => `Checkpoint, unverified: ${title(c.title)}. Needs ${PROOF_TEXT[c.proof]}.`),
       tasks: [...taskIds].slice(0, MAX_MILESTONE_TASKS).map(taskRow),
       truncated: taskIds.size > MAX_MILESTONE_TASKS,
     };
