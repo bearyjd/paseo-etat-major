@@ -8,20 +8,21 @@ import { TASK_LIMIT, readMilestoneSource } from "./task-source.ts";
 export type MilestonePatch =
   | { readonly kind: "patch"; readonly path: string; readonly patch: string }
   | { readonly kind: "no-change" }
+  | { readonly kind: "mismatch" }
   | { readonly kind: "unavailable" };
 
-/** Rewrites only the `horizon` value in the milestone's frontmatter. Returns a patch; never writes. */
-export async function prepareMilestoneMovePatch(workspace: string, project: string, input: MilestoneMoveInput): Promise<MilestonePatch> {
+/** The file must still carry the horizon the export showed; otherwise the export is stale. Rewrites only the `horizon` value in the milestone's frontmatter. Returns a patch; never writes. */
+export async function prepareMilestoneMovePatch(workspace: string, project: string, input: MilestoneMoveInput, exported: (typeof HORIZONS)[number]): Promise<MilestonePatch> {
   try {
     const source = await readMilestoneSource(workspace, project, input.milestone);
     if (!source) return { kind: "unavailable" };
     const { original, opening, yaml, doc, path } = source;
     const horizon = doc.get("horizon", true);
     if (!isScalar(horizon) || !horizon.range || !HORIZONS.includes(horizon.value as never)) return { kind: "unavailable" };
+    if (horizon.value !== exported) return { kind: "mismatch" };
     if (horizon.value === input.horizon) return { kind: "no-change" };
     const [start, end] = horizon.range;
-    const trailing = /\r?\n$/.exec(yaml.slice(start, end))?.[0] ?? "";
-    const next = opening + `${yaml.slice(0, start)}${input.horizon}${trailing}${yaml.slice(end)}` + original.slice(opening.length + yaml.length);
+    const next = opening + `${yaml.slice(0, start)}${input.horizon}${yaml.slice(end)}` + original.slice(opening.length + yaml.length);
     if (Buffer.byteLength(next) > TASK_LIMIT) return { kind: "unavailable" };
     const patch = createTwoFilesPatch(`a/${path}`, `b/${path}`, original, next, "original", "proposed", {
       headerOptions: FILE_HEADERS_ONLY, context: 2, timeout: 150,

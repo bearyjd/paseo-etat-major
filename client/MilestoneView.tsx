@@ -29,14 +29,14 @@ function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; on
   );
 }
 
-function MilestoneDetail({ styles, row, onBack, onOpenTask }: { styles: Styles; row: Milestone; onBack: () => void; onOpenTask: (id: string) => void }) {
+function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styles: Styles; row: Milestone; exportedAt: string; onBack: () => void; onOpenTask: (id: string) => void }) {
   return (
     <View style={styles.stack}>
       <Button styles={styles} label="Back to milestones" onPress={onBack} />
       <Text style={styles.text.detailTitle}>{row.title}</Text>
       {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
       <Text style={styles.text.body}>{row.outcome}</Text>
-      <MilestoneMove styles={styles} milestone={row.id} horizon={row.horizon} />
+      <MilestoneMove key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} />
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>
           <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
@@ -49,7 +49,7 @@ function MilestoneDetail({ styles, row, onBack, onOpenTask }: { styles: Styles; 
   );
 }
 
-export function MilestoneView({ styles, roadmap, onOpenTask }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; onOpenTask: (id: string) => void }) {
+export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; exportedAt?: string; onOpenTask: (id: string) => void }) {
   const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>("now");
   const [selected, setSelected] = useState<string | null>(null);
   if (!roadmap) {
@@ -63,7 +63,7 @@ export function MilestoneView({ styles, roadmap, onOpenTask }: { styles: Styles;
     <View style={styles.loose}>
       <Text style={styles.text.heading}>Milestones</Text>
       {!roadmap.complete ? <View accessibilityRole="alert" style={styles.cardWarning}><Text style={styles.text.warning}>Milestone data is incomplete.</Text></View> : null}
-      {detail ? <MilestoneDetail styles={styles} row={detail} onBack={() => setSelected(null)} onOpenTask={onOpenTask} /> : (
+      {detail ? <MilestoneDetail styles={styles} row={detail} exportedAt={exportedAt} onBack={() => setSelected(null)} onOpenTask={onOpenTask} /> : (
         <>
           <View accessibilityRole="tablist" style={styles.row}>
             {HORIZONS.map((item) => (

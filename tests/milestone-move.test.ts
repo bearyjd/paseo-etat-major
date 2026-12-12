@@ -27,7 +27,7 @@ async function workspace(t: { after: (callback: () => Promise<void>) => void }, 
 
 test("a move patch changes only the horizon, applies with Git and never writes the file itself", async (t) => {
   const { root, file } = await workspace(t);
-  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" });
+  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }, "now");
   assert.equal(result.kind, "patch");
   if (result.kind !== "patch") return;
   assert.equal(await readFile(file, "utf8"), source);
@@ -40,34 +40,38 @@ test("a move patch changes only the horizon, applies with Git and never writes t
 test("a quoted horizon and a trailing comment survive the rewrite", async (t) => {
   const body = source.replace("horizon: now", 'horizon: "now" # keep this');
   const { root, file } = await workspace(t, body);
-  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "later" });
+  const result = await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "later" }, "now");
   assert.equal(result.kind, "patch");
   if (result.kind !== "patch") return;
   execFileSync("git", ["apply"], { cwd: root, input: result.patch });
   const next = await readFile(file, "utf8");
   assert.ok(next.includes("# keep this"));
-  assert.ok(next.replace(/^---[\s\S]*?^---/m, (head) => head).includes("later"));
-  assert.ok(!next.includes('"now"'));
+  assert.equal(next, body.replace('horizon: "now" # keep this', 'horizon: later # keep this'));
 });
 
 test("moving to the current horizon, an unknown milestone or a bad file produces no patch", async (t) => {
   const { root, file } = await workspace(t);
-  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "now" }), { kind: "no-change" });
-  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: `${project}/m9`, horizon: "next" }), { kind: "unavailable" });
-  assert.deepEqual(await prepareMilestoneMovePatch(root, "other", { milestone: "other/m1", horizon: "next" }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "now" }, "now"), { kind: "no-change" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: `${project}/m9`, horizon: "next" }, "now"), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, "other", { milestone: "other/m1", horizon: "next" }, "now"), { kind: "unavailable" });
   await writeFile(file, source.replace("horizon: now", "horizon: someday"));
-  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }, "now"), { kind: "unavailable" });
   await writeFile(file, source.replace("id: m1", "id: m2"));
-  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }, "now"), { kind: "unavailable" });
+});
+
+test("a file whose horizon differs from the export is refused as stale", async (t) => {
+  const { root } = await workspace(t, source.replace("horizon: now", "horizon: later"));
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }, "now"), { kind: "mismatch" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "later" }, "later"), { kind: "no-change" });
 });
 
 test("a symlinked milestone file is refused", async (t) => {
-  const { root, directory, file } = await workspace(t);
+  const { root, file } = await workspace(t);
   await rm(file);
   await writeFile(join(root, "elsewhere.md"), source);
   await symlink(join(root, "elsewhere.md"), file);
-  assert.equal(directory.length > 0, true);
-  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneMovePatch(root, project, { milestone: id, horizon: "next" }, "now"), { kind: "unavailable" });
 });
 
 test("the contract accepts only scoped ids and the three horizons", () => {

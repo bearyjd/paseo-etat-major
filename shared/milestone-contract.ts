@@ -1,16 +1,14 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { PATCH_LIMIT } from "./review-contract.ts";
-import { HORIZONS } from "./roadmap-schema.ts";
+import { HORIZONS, ScopedId } from "./roadmap-schema.ts";
 
-const milestone = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9]{1,32}$/);
-
-export const MilestoneMoveInput = z.object({ milestone, horizon: z.enum(HORIZONS) });
+export const MilestoneMoveInput = z.object({ milestone: ScopedId, horizon: z.enum(HORIZONS) });
 export type MilestoneMoveInput = z.infer<typeof MilestoneMoveInput>;
 
 const MilestoneMoveResult = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), patch: z.string().max(PATCH_LIMIT) }),
-  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "no-change"]) }),
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change"]) }),
 ]);
 export type MilestoneMoveResult = z.infer<typeof MilestoneMoveResult>;
 

@@ -142,11 +142,11 @@ export function createPlugin(
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { ok: false, code: "unavailable" };
     const listed = snapshot.data.roadmap?.milestones.filter((row) => row.id === input.milestone) ?? [];
     if (listed.length !== 1) return { ok: false, code: "milestone-changed" };
-    const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input);
+    const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input, listed[0]!.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
     if (change.kind === "patch") return { ok: true, patch: change.patch };
-    return { ok: false, code: change.kind === "no-change" ? "no-change" : "milestone-changed" };
+    return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" };
   });
 
   server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {

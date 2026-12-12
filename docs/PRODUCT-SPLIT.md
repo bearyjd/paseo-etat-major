@@ -16,7 +16,7 @@ The plugin should not grow its own authoring logic. When a behaviour decides wha
 | Navigate | Sidebar project row, Planning lanes, Milestones (Now, Next, Later), return from a linked session | Shipped |
 | Explore | **Why this task**, Discover decisions and research, Delivery links back to work, Code targets | Shipped |
 | Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
-| Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Added in this branch; patch preview and copy only |
+| Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Shipped (patch preview and copy only) |
 | Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
 
 Modification today means a bounded change to one task file that goes through Git review. The plugin never writes to the workspace, and the workspace stays a read-only clone.

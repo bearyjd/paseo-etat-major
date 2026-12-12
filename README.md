@@ -174,13 +174,13 @@ Open **Milestones** from Planning to browse Now, Next, and Later. Select a miles
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
 and the authored acceptance checklist. **Open task** returns to its Planning detail.
 
-### Propose a horizon change
-
-The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace, create a branch, or open a pull request for milestones. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
-
 The view reuses the Planning export and refresh action. It needs an exporter that supplies the optional
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
 gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
+
+### Propose a horizon change
+
+The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace, create a branch, or open a pull request for milestones. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
 
 ## Recorded inputs
 The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from

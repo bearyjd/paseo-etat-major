@@ -276,7 +276,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                 <Text style={styles.text.body}>{fresh!.stale.hint}</Text>
               </View>
             ) : null}
-            {page === "milestones" ? <MilestoneView styles={styles} roadmap={loaded.vm.roadmap} onOpenTask={openTask} /> : <Board
+            {page === "milestones" ? <MilestoneView styles={styles} roadmap={loaded.vm.roadmap} exportedAt={loaded.vm.exportedAt} onOpenTask={openTask} /> : <Board
               key={host.id}
               styles={styles}
               vm={loaded.vm}
