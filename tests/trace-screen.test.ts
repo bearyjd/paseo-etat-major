@@ -257,9 +257,9 @@ test("the screen says when a followed task is not in the planning export", async
   assert.ok(texts(tree).includes("Task harbor/0099 is not in this planning export."));
 });
 
-function discoverViewWith(focusDecision: string) {
+function discoverViewWith(focusDecision: string | null, answer = reply) {
   let delivery: Props | undefined;
-  const h = host(reply);
+  const h = host(answer);
   const { DiscoverView } = load("DiscoverView.tsx", {
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
     ...h.modules,
@@ -292,6 +292,41 @@ test("Discover waits for the selected decision's Planning export before offering
   const refresh = (await screen.settle()).find((node) => node.type === "Pressable" &&
     texts(hosts(node.props.children)).includes("Try again"));
   assert.equal(refresh?.props.disabled, false);
+});
+
+test("Discover refresh keeps a reordered decision or research record open", async () => {
+  const previous = discoverReply();
+  const next = discoverReply();
+  next.data.decisions.reverse();
+  next.data.research.reverse();
+  const answer = (name: string) => name === "etat-major.discover.refresh" ? next : previous;
+  const decisionScreen = discoverViewWith("0002", answer);
+  let tree = await decisionScreen.settle();
+  press(tree, "Try again");
+  tree = await decisionScreen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+  assert.ok(texts(tree).includes(discover.decisions[1]!.question));
+
+  const researchScreen = discoverViewWith(null, answer);
+  tree = await researchScreen.settle();
+  press(tree, "Research 3");
+  press(await researchScreen.settle(), "How do small teams monitor sensor fleets?");
+  press(await researchScreen.settle(), "Try again");
+  tree = await researchScreen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+  assert.ok(texts(tree).includes("How do small teams monitor sensor fleets?"));
+});
+
+test("Discover refresh clears a selection whose ID becomes ambiguous", async () => {
+  const previous = discoverReply();
+  const next = discoverReply();
+  const duplicate = next.data.decisions.find((row) => row.id === "0002")!;
+  next.data.decisions.unshift({ ...duplicate, question: "A different question with the same ID" });
+  const screen = discoverViewWith("0002", (name) => name === "etat-major.discover.refresh" ? next : previous);
+  press(await screen.settle(), "Try again");
+  const tree = await screen.settle();
+  assert.ok(!texts(tree).includes("Back to list"));
+  assert.ok(texts(tree).includes("More than one decision has the id 0002."));
 });
 
 test("Discover says when the asked-for decision is not in the export", async () => {

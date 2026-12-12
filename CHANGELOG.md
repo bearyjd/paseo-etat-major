@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Keep an open decision or research record in Discover after refreshing. If the original record is missing or its ID is ambiguous, return to the list with an explanation.
+
 ## 0.9.3 (2026-12-11)
 
 - Support Paseo 0.21.x while retaining the existing minimum and exporter requirements.
