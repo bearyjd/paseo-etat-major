@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { EDITOR_FILE_LIMIT, type DraftResult, type EditorResult, type GitHubDestination, type ReviewInput, type ReviewPullState } from "../shared/review-contract.ts";
+import type { MilestoneMoveInput } from "../shared/milestone-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 
@@ -16,6 +17,7 @@ const Tree = z.object({ truncated: z.literal(false), tree: z.array(z.object({
 })) });
 const Pull = z.object({
   number: z.number().int().positive(),
+  state: z.enum(["open", "closed"]).optional(),
   head: z.object({ sha: Sha, repo: z.object({ full_name: z.string() }) }),
   base: z.object({ ref: z.string() }),
 });
@@ -122,14 +124,43 @@ export async function prepareGitHubEditor(
 
 const titles = { approve: "Approve", reject: "Reject", rework: "Request rework for" } as const;
 
-export type PublishedReview = Extract<DraftResult, { ok: false }> | {
+export type PublishedReview = Extract<DraftResult, { ok: false }> | { ok: false; code: "pr-closed" } | {
   ok: true;
   number: number;
   head: string;
 };
 
-export async function createGitHubDraft(
+interface DraftSubject {
+  /** Branch names are `${prefix}/${id}-${hash}`; tasks keep their original prefix so existing links stay valid. */
+  readonly prefix: string;
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+  /** A matched pull request that is no longer open is reported instead of being presented as new. */
+  readonly rejectClosed?: boolean;
+}
+
+export function createGitHubDraft(
   config: GitHubConfig, review: ReviewInput, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  return publishDraft(config, {
+    prefix: "etat-major/review", id: review.task, title: `${titles[review.outcome]} ${review.task}`,
+    body: `Review proposal for \`${review.task}\`. See the task diff for the proposed outcome.`,
+  }, change, send);
+}
+
+export function createGitHubMilestoneDraft(
+  config: GitHubConfig, move: MilestoneMoveInput, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  return publishDraft(config, {
+    prefix: "etat-major/milestone", id: move.milestone, title: `Move ${move.milestone} to ${move.horizon}`,
+    body: `Horizon proposal for \`${move.milestone}\`. See the milestone diff for the proposed change.`,
+    rejectClosed: true,
+  }, change, send);
+}
+
+async function publishDraft(
+  config: GitHubConfig, subject: DraftSubject, change: ReviewPatch, send: Network,
 ): Promise<PublishedReview> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25_000);
@@ -137,12 +168,12 @@ export async function createGitHubDraft(
   const path = taskPath(config, change);
   const previousBlob = blobSha(change.original);
   const nextBlob = blobSha(change.proposed);
-  const title = `${titles[review.outcome]} ${review.task}`;
+  const { title } = subject;
   const owner = config.repository.split("/")[0]!;
   try {
     const { default_branch: base } = await request("", DefaultBranch);
     const hash = createHash("sha256").update(JSON.stringify([base, path, previousBlob, nextBlob])).digest("hex");
-    const branch = `etat-major/review/${review.task}-${hash.slice(0, 24)}`;
+    const branch = `${subject.prefix}/${subject.id}-${hash.slice(0, 24)}`;
 
     async function findBranch() {
       try {
@@ -197,7 +228,7 @@ export async function createGitHubDraft(
       try {
         pull = await request("pulls", Pull, "POST", {
           title, head: branch, base, draft: true,
-          body: `Review proposal for \`${review.task}\`. See the task diff for the proposed outcome.`,
+          body: subject.body,
         });
       } catch (error) {
         if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;
@@ -208,6 +239,7 @@ export async function createGitHubDraft(
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
       throw new BaseChanged();
     }
+    if (subject.rejectClosed && pull.state === "closed") return { ok: false, code: "pr-closed" };
     return { ok: true, number: pull.number, head };
   } catch (error) {
     return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };

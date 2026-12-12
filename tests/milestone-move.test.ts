@@ -81,21 +81,25 @@ test("the contract accepts only scoped ids and the three horizons", () => {
   }
 });
 
-function panel(reply: unknown) {
+function panel(reply: unknown, draft: unknown = { ok: true, number: 21 }) {
   const rt = hookRuntime();
   const calls: unknown[] = [];
+  const opened: string[] = [];
   const copied: string[] = [];
   const { MilestoneMove } = load("MilestoneMove.tsx", {
     react: rt.react,
     "react-native": { Text: "Text", View: "View" },
-    "@getpaseo/plugin/client": { useRpc: () => async (input: unknown) => (calls.push(input), reply) },
+    "@getpaseo/plugin/client": {
+      useRpc: (contract: { name: string }) => async (input: unknown) => (calls.push([contract.name, input]), contract.name.endsWith("create-draft") ? draft : reply),
+      openExternalUrl: async (url: string) => { opened.push(url); },
+    },
     "@getpaseo/plugin/client/ui": { copyText: async (value: string) => { copied.push(value); } },
     "../shared/milestone-contract.ts": milestone,
     "../shared/roadmap-schema.ts": { HORIZONS },
     "./controls.tsx": load("controls.tsx"),
   });
   const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now" };
-  return { calls, copied, settle: () => rt.settle(MilestoneMove, props) };
+  return { calls, copied, opened, settle: () => rt.settle(MilestoneMove, props) };
 }
 
 test("the panel offers only the other horizons, prepares on request and copies only on request", async () => {
@@ -107,7 +111,7 @@ test("the panel offers only the other horizons, prepares on request and copies o
   assert.equal(p.calls.length, 0);
   press(initial, "Move to Next");
   const shown = await p.settle();
-  assert.equal(JSON.stringify(p.calls), JSON.stringify([{ milestone: id, horizon: "next" }]));
+  assert.equal(JSON.stringify(p.calls), JSON.stringify([["etat-major.milestone.prepare-move", { milestone: id, horizon: "next" }]]));
   assert.ok(texts(shown).includes(patch));
   assert.deepEqual(p.copied, []);
   press(shown, "Copy Git patch");
@@ -120,4 +124,36 @@ test("a failed preparation shows its own fixed sentence and no patch", async () 
   const shown = texts(await p.settle());
   assert.ok(shown.some((line) => line.startsWith("The milestone could not be matched")));
   assert.ok(!shown.includes("Copy Git patch"));
+});
+
+test("a draft PR is offered only when publishing is configured and is created only on request", async () => {
+  const patch = "--- a/x\n+++ b/x\n";
+  const draft = { repository: "example/project", digest: "a".repeat(64) };
+  const without = panel({ ok: true, patch });
+  press(await without.settle(), "Move to Next");
+  assert.ok(!texts(await without.settle()).includes("Create draft PR"));
+
+  const p = panel({ ok: true, patch, draft });
+  press(await p.settle(), "Move to Later");
+  const shown = await p.settle();
+  assert.equal(p.calls.length, 1);
+  assert.ok(texts(shown).some((line) => line.includes("sends this milestone file to example/project")));
+  press(shown, "Create draft PR");
+  const done = await p.settle();
+  assert.equal(JSON.stringify(p.calls[1]), JSON.stringify(["etat-major.milestone.create-draft", { move: { milestone: id, horizon: "later" }, digest: draft.digest }]));
+  assert.ok(texts(done).includes("Draft PR #21 created in example/project."));
+  assert.ok(!texts(done).includes("Create draft PR"));
+  press(done, "Open pull request");
+  await p.settle();
+  assert.deepEqual(p.opened, ["https://github.com/example/project/pull/21"]);
+});
+
+test("a failed publish keeps the preview and shows its own sentence", async () => {
+  const draft = { repository: "example/project", digest: "a".repeat(64) };
+  const p = panel({ ok: true, patch: "--- a/x\n", draft }, { ok: false, code: "base-changed" });
+  press(await p.settle(), "Move to Next");
+  press(await p.settle(), "Create draft PR");
+  const shown = texts(await p.settle());
+  assert.ok(shown.some((line) => line.startsWith("The milestone on GitHub differs")));
+  assert.ok(shown.includes("Create draft PR"));
 });

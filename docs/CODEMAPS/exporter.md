@@ -16,6 +16,8 @@
 
 12. `etat-major.research-brief.generate` checks the settings revision before and after running `etat-major research brief` for the configured project. The shared runner requires exporter `>=0.5.1 <0.6.0` and directs the CLI output to its temporary home. Brief generation runs on demand and bypasses the Discover cache. [`server/project-brief-file.ts`](../../server/project-brief-file.ts) reads the bounded output, and the runner checks its project header before returning the text.
 
+13. [`shared/milestone-contract.ts`](../../shared/milestone-contract.ts) defines `etat-major.milestone.prepare-move` and `etat-major.milestone.create-draft`. [`server/milestone-patch.ts`](../../server/milestone-patch.ts) reads one milestone through the same bounded reader as tasks, requires its `horizon` to match the export, and builds a patch that changes only that value. Publishing rebuilds the preview and checks its digest, then `createGitHubMilestoneDraft` in [`server/github-review.ts`](../../server/github-review.ts) uses the same publisher as task review drafts under an `etat-major/milestone/` branch prefix. A matched pull request that was closed is reported as `pr-closed`, and no link is stored.
+
 ## Where to verify changes
 
 | Change | Checks |
