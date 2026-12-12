@@ -13,6 +13,8 @@ export const PROVENANCES = ["verified", "inferred", "ai-generated", "human"] as 
 export const DECISION_STATUSES = ["proposed", "approved", "rejected", "postponed", "superseded"] as const;
 export const CITE_STATES = ["ok", "unsourced", "missing"] as const;
 
+export const FINDING_KINDS = ["reddit", "github-issue", "docs", "article", "store-review", "ux", "other"] as const;
+
 const NullableString = z.string().nullable();
 const Count = z.number().int().min(0);
 const Strings = z.array(z.string());
@@ -23,6 +25,8 @@ const Finding = z.object({
   source: NullableString,
   source_date: NullableString,
   unsourced: z.boolean(),
+  // Absent from older exporters. An unrecognised kind is dropped, never a mismatch.
+  kind: z.enum(FINDING_KINDS).nullable().optional().catch(null),
 });
 
 const Research = z.object({

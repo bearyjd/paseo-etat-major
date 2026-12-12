@@ -46,6 +46,7 @@ export interface FindingRow {
   readonly linkId: string | null;
   readonly text: string;
   readonly unsourced: boolean;
+  readonly kindText: string | null;
   // Shown as plain text only; never opened or turned into a link.
   readonly sourceUrl: string | null;
   readonly sourceDate: string | null;
@@ -170,6 +171,7 @@ function findingRow(f: Research["findings"][number], i: number): FindingRow {
     text: prose(f.text),
     // Without both a URL and a date a finding is unsourced, whatever the flag says.
     unsourced: f.unsourced || sourceUrl === null || sourceDate === null,
+    kindText: f.kind === "ux" ? "UI and UX" : null,
     sourceUrl,
     sourceDate,
   };

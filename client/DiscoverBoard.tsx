@@ -106,6 +106,7 @@ function ResearchDetail({ styles, row, citedBy }: { styles: Styles; row: Researc
         <View key={f.key} style={f.unsourced ? styles.cardWarning : styles.card}>
           <Text style={styles.text.muted}>{f.id}</Text>
           <Text style={styles.text.body}>{f.text}</Text>
+          {f.kindText === null ? null : <Pill styles={styles} text={f.kindText} />}
           {f.unsourced ? <Pill styles={styles} text="unsourced" /> : null}
           {f.sourceUrl === null ? null : <Text selectable style={styles.text.muted}>{f.sourceUrl}</Text>}
           {f.sourceDate === null ? null : <Text style={styles.text.muted}>{`Source date ${f.sourceDate}`}</Text>}

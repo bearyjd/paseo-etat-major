@@ -207,3 +207,13 @@ test("the exporter's escaped newline is undone before cleaning in every prose an
   assert.equal(v.decisions[1]!.chosen, null, "only line breaks means absent");
   assert.equal(v.decisions[1]!.rationale, "a\n\nb", "the newline run limit still applies");
 });
+
+test("a UX finding is labelled, and an unknown or missing kind shows no label", () => {
+  const raw = JSON.parse(JSON.stringify(parse("harbor-discover.json")));
+  raw.research[1].findings[0].kind = "ux";
+  raw.research[1].findings[1].kind = "from-the-future";
+  const v = vm(DiscoverPayload.parse(raw));
+  assert.equal(v.research[1]!.findings[0]!.kindText, "UI and UX");
+  assert.equal(v.research[1]!.findings[1]!.kindText, null);
+  assert.equal(vm().research[1]!.findings[0]!.kindText, null);
+});

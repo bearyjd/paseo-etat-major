@@ -65,3 +65,25 @@ test("partial data shows missing blockers and never claims an empty horizon is c
   assert.ok(lines.includes("This task is marked blocked."));
   assert.ok(lines.includes("Dependency paseo-etat-major/0015 · missing"));
 });
+
+test("checkpoints show the proof that would close them and are never claimed done", () => {
+  const payload = read("pilot-roadmap.json");
+  payload.roadmap.milestones[0].checkpoints = [
+    { id: "cp1", title: "Install passes on a clean host", proof: "check", state: "unverified" },
+    { id: "cp2", title: "Maintainer accepts the pilot", proof: "acceptance", state: "unverified" },
+  ];
+  const view = screen(payload);
+  press(view.render(), "First public release and trace pilot");
+  const lines = texts(view.render());
+  assert.ok(lines.includes("Checkpoint, unverified: Install passes on a clean host. Needs a passing check."));
+  assert.ok(lines.includes("Checkpoint, unverified: Maintainer accepts the pilot. Needs human acceptance."));
+});
+
+test("an exporter without checkpoints still loads and shows none", () => {
+  const view = screen(read("pilot-roadmap.json"));
+  press(view.render(), "First public release and trace pilot");
+  assert.ok(!texts(view.render()).some((line) => line.startsWith("Checkpoint")));
+  const bad = read("pilot-roadmap.json");
+  bad.roadmap.milestones[0].checkpoints = [{ id: "x", title: "t", proof: "vibes", state: "unverified" }];
+  assert.ok(texts(screen(bad).render()).includes("The milestone export has an unexpected shape."));
+});
