@@ -16,7 +16,11 @@ Run the pilot with a maintainer and a second reviewer on the same real project. 
 
 ## Check the native app
 
-On an iOS or Android device connected to the pilot host, open **État-major** from the sidebar. Confirm Planning and Discover both load. From task `0012`, find `research:0001#f1` in **Why this task**, open decision `0001`, and return through **Delivery** to the same task. Check that **Code targets** shows the captured Floorplan revision and missing Trail evidence. Record the device, app version, result and first screen that blocked a step. Keep phone verification pending until someone completes this check on a native app.
+On an iOS or Android device connected to the pilot host, open **État-major** from the sidebar. Confirm Planning and Discover both load. From task `0012`, find `research:0001#f1` in **Why this task**, open decision `0001`, and return through **Delivery** to the same task. Check that **Code targets** shows the captured Floorplan revision and missing Trail evidence. Record the device, app version, result and first screen that blocked a step.
+
+### Native app result
+
+On 2026-12-12, a Pixel 10 Pro Fold (Android 17) running Paseo 0.21.1 connected to the pilot host with plugin v0.9.4 and completed this check on `paseo-etat-major` task `0012`. Planning and Discover loaded, and both showed a stale-export warning until refreshed with **Try again** and **Try Discover again**. **Why this task** showed `research:0001#f1` as evidence ok, unreviewed and AI-generated. **Open decision 0001** opened decision `0001`, and **Open task paseo-etat-major/0012** under **Delivery** returned to task `0012`. **Inspect Export contracts** under **Code targets** showed recorded Floorplan revision `d285b790fc7c9c81bd774e86234664ef3edb265a` with matching revisions and **Trail · missing**. Task `0012` still showed human acceptance as unverified. No step blocked. Refreshing moved the task list, so check the title before opening a task.
 
 ## Run and score the pilot
 
