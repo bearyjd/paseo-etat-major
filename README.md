@@ -51,7 +51,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
   counts rejected decisions. A proposed one is marked as not decided. Each citation shows whether it resolves
   (`ok`, `unsourced`, `missing`), plus the cited record's review status and provenance.
 - Every research record shows its review status and provenance, in the list and in the detail. A finding without both
-  a source URL and a date is marked `unsourced`. Source URLs are selectable plain text, never links.
+  a source URL and a date is marked `unsourced`. A finding the exporter labels as UI and UX research shows that label. Older exporters omit the label, and an unrecognised one is ignored. Source URLs are selectable plain text, never links.
 - Omitted records, findings, alternatives and citations are counted on screen, and issues the workspace reports in
   research or decisions are announced (`etat-major workspace validate` gives the details). A record with an issue, such
   as a citation to a missing record, still shows.
@@ -172,7 +172,7 @@ shown ahead of the review controls on apps that support session navigation.
 
 Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
-and the authored acceptance checklist. **Open task** returns to its Planning detail.
+and the authored acceptance checklist. Checkpoints appear as unverified steps that name the proof that would close them. **Open task** returns to its Planning detail.
 
 The view reuses the Planning export and refresh action. It needs an exporter that supplies the optional
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data

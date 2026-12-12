@@ -11,6 +11,7 @@ Existing exports can omit the object. An empty milestone list represents an empt
 | Field | Content and source |
 | --- | --- |
 | `milestones` | Stable project-scoped ID, title, `now` / `next` / `later` horizon, outcome, and optional target date. Read these from the validated milestone records. |
+| `milestones[].checkpoints` | Optional. Up to 20 authored steps, each with an `id`, a `title`, a `proof` kind (`commit`, `pr`, `check`, `release` or `acceptance`) and `state`, which is always `unverified`. Older exporters omit it, and the plugin treats that as no checkpoints. An unknown `proof` kind makes the milestone data fail validation. |
 | `milestones[].task_ids` and `feature_ids` | Project-scoped IDs taken from task milestone assignments and feature milestone references. Use the same IDs as the existing Planning rows. A task can appear directly and through a feature. Show it once per milestone. |
 | `task_details` | A bounded list keyed by task ID. Include authored acceptance items and the unresolved dependency IDs that explain the derived lane. Preserve whether each referenced dependency is open, missing, or unavailable in the snapshot. Use the same project-scoped dependency resolution as upstream board derivation. |
 | `feature_details` | A bounded list keyed by feature ID. Include authored acceptance item IDs and text, with item state `unverified` in the current schema. Task acceptance and feature-level acceptance remain separate from an individual checklist item. |
