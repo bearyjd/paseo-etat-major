@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## 0.9.6 (2026-12-12)
+
+- Show each milestone checkpoint in the milestone detail as unverified, with the proof that would close it. Label research findings of kind `ux` as UI and UX. Both need an exporter newer than v0.5.1 (État-major #77 and #79). Older exporters still load and show neither. [#61](https://github.com/bearyjd/paseo-etat-major/pull/61)
+
 ## 0.9.5 (2026-12-12)
 
 - Propose a milestone's horizon change from its detail. **Move to** prepares a bounded Git patch that changes only the `horizon` line, shows it, and copies it on request. The plugin writes nothing, refuses a move when the source file no longer matches the export, and keeps the patch from outliving a refresh. [#58](https://github.com/bearyjd/paseo-etat-major/pull/58)
