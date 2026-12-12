@@ -44,14 +44,32 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
     build: buildDiscoverVm,
     errorFor: discoverErrorView,
     onSettled: (next, prev) => {
-      // Row keys are positional, so a new export drops the selection.
-      if (next.kind !== "vm" || prev.kind !== "vm" || next.vm !== prev.vm) setSelected(null);
+      if (next.kind !== "vm") return;
+
+      function restore(rows: readonly { key: string; linkId: string | null }[], id: string, name: "decision" | "research record") {
+        const hit = findOne(rows, (row) => row.linkId, id);
+        setSelected(hit.kind === "one" ? hit.row.key : null);
+        setFocusNote(hit.kind === "none" ? `${name === "decision" ? "Decision" : "Research record"} ${id} is not in this export.`
+          : hit.kind === "many" ? `More than one ${name} has the id ${id}.` : null);
+      }
+
       const wanted = pending.current;
-      if (next.kind !== "vm" || wanted === null) return;
-      pending.current = null;
-      const hit = findOne(next.vm.decisions, (d) => d.linkId, wanted);
-      if (hit.kind === "one") setSelected(hit.row.key);
-      else setFocusNote(hit.kind === "none" ? `Decision ${wanted} is not in this export.` : `More than one decision has the id ${wanted}.`);
+      if (wanted !== null) {
+        pending.current = null;
+        restore(next.vm.decisions, wanted, "decision");
+        return;
+      }
+      if (selected === null || prev.kind !== "vm" || next.vm === prev.vm) return;
+
+      const previousRows: readonly { key: string; linkId: string | null }[] = prev.vm[section];
+      const id = previousRows.find((row) => row.key === selected)?.linkId;
+      // A row key only identifies a position in one export.
+      if (!id || findOne(previousRows, (row) => row.linkId, id).kind !== "one") {
+        setSelected(null);
+        setFocusNote("Choose the record again after refreshing Discover.");
+        return;
+      }
+      restore(next.vm[section], id, section === "decisions" ? "decision" : "research record");
     },
   });
 
@@ -103,7 +121,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             selected={selected}
             onSection={(next) => { setSection(next); setSelected(null); setFocusNote(null); }}
             onSelect={(key) => { setSelected(key); setFocusNote(null); }}
-            onOpenDecision={(key) => { setSection("decisions"); setSelected(key); }}
+            onOpenDecision={(key) => { setSection("decisions"); setSelected(key); setFocusNote(null); }}
             delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask}
               paused={running} onRunningChange={setDeliveryRunning} />}
           />
