@@ -1,6 +1,6 @@
 # Paseo État-major roadmap
 
-**Updated · 11 December 2026**
+**Updated · 12 December 2026**
 
 Help maintainers and reviewers of agent-assisted projects answer three questions from a task in Paseo: why are we doing it, what does the delivery evidence show, and what still needs a human decision? Start with one Git-backed project and one trace from research through decision, feature, task, and evidence. État-major owns the records and derivation rules. Paseo provides the review surface and owns session access. [État-major traceability model](https://github.com/bearyjd/etat-major/blob/main/docs/TRACEABILITY.md)
 
@@ -18,6 +18,8 @@ The comparison covers documented workflows and informs product priorities. Adopt
 | Backstage TechDocs | TechDocs makes Markdown documentation stored alongside code visible from the software catalog. [Backstage TechDocs](https://backstage.io/docs/features/techdocs/) | Start architecture navigation from a feature's named code targets, and show the revision and gaps in the recorded map. |
 
 ## Current release and pilot status
+
+- **v0.9.4.** Discover keeps the selected decision or research record open when a refresh reorders the list. [Discover refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/54)
 
 - **v0.9.3.** Supports Paseo 0.21.x and coordinates manual refreshes with automatic task and decision trace exports. [Refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/52)
 
