@@ -19,6 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Current release and pilot status
 
+- **v0.9.5.** The milestone detail can propose a horizon change as a Git patch, and the plugin is described as the Paseo interface to État-major. [Milestone proposals](https://github.com/bearyjd/paseo-etat-major/pull/58) · [Product split](docs/PRODUCT-SPLIT.md)
 - **v0.9.4.** Discover keeps the selected decision or research record open when a refresh reorders the list. [Discover refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/54)
 
 - **v0.9.3.** Supports Paseo 0.21.x and coordinates manual refreshes with automatic task and decision trace exports. [Refresh fix](https://github.com/bearyjd/paseo-etat-major/pull/52)

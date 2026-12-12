@@ -2,6 +2,12 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## 0.9.5 (2026-12-12)
+
+- Propose a milestone's horizon change from its detail. **Move to** prepares a bounded Git patch that changes only the `horizon` line, shows it, and copies it on request. The plugin writes nothing, refuses a move when the source file no longer matches the export, and keeps the patch from outliving a refresh. [#58](https://github.com/bearyjd/paseo-etat-major/pull/58)
+- Describe the plugin as the Paseo interface to État-major, which is where roadmaps and milestones are brainstormed and built, and add the proposed split and staged plan for wider modification. [#57](https://github.com/bearyjd/paseo-etat-major/pull/57)
+- Record the native Android check of the task, decision and Code targets trace in the pilot runbook. [#56](https://github.com/bearyjd/paseo-etat-major/pull/56)
+
 ## 0.9.4 (2026-12-12)
 
 - Keep an open decision or research record in Discover after refreshing. If the original record is missing or its ID is ambiguous, return to the list with an explanation. [#54](https://github.com/bearyjd/paseo-etat-major/pull/54)
