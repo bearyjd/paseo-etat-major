@@ -4,17 +4,18 @@ import { link, lstat, mkdir, mkdtemp, open, opendir, rm, writeFile } from "node:
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { MilestoneMoveInput } from "../shared/milestone-contract.ts";
 import { ReviewInput } from "../shared/review-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
 
 const MAX_BYTES = 16 * 1024;
 const MAX_LINKS = 2048;
-const Record = z.object({
+const linkRecord = <P extends z.ZodType>(proposal: P) => z.object({
   number: z.number().int().positive(),
   head: z.string().regex(/^[a-f0-9]{40}$/),
-  proposal: ReviewInput,
+  proposal,
 });
-type Record = z.infer<typeof Record>;
+export interface LinkRecord<P> { readonly number: number; readonly head: string; readonly proposal: P }
 
 const missing = (error: unknown) => error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT";
 
@@ -25,7 +26,7 @@ async function privateDirectory(path: string) {
   }
 }
 
-async function readRecord(path: string) {
+async function readRecord<P extends z.ZodType>(path: string, schema: ReturnType<typeof linkRecord<P>>): Promise<LinkRecord<z.infer<P>>> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const info = await file.stat();
@@ -40,13 +41,18 @@ async function readRecord(path: string) {
       length += bytesRead;
     }
     if (length !== info.size) throw new Error("Review link changed.");
-    return Record.parse(JSON.parse(buffer.subarray(0, length).toString("utf8")));
+    return schema.parse(JSON.parse(buffer.subarray(0, length).toString("utf8"))) as LinkRecord<z.infer<P>>;
   } finally {
     await file.close();
   }
 }
 
-export function createReviewLinkStore(root = join(homedir(), ".config", "paseo-etat-major", "reviews")) {
+const defaultRoot = (name: string) => join(homedir(), ".config", "paseo-etat-major", name);
+
+/** Stores one private JSON link per pull request, keyed by destination and subject. */
+function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subjectOf: (proposal: z.infer<P>) => string) {
+  type Record = LinkRecord<z.infer<P>>;
+  const Record = linkRecord(proposal);
   function directory(config: Pick<GitHubConfig, "repository" | "workspacePath">, task: string) {
     const key = createHash("sha256").update(JSON.stringify([config.repository, config.workspacePath, task])).digest("hex");
     return join(root, key);
@@ -54,7 +60,7 @@ export function createReviewLinkStore(root = join(homedir(), ".config", "paseo-e
 
   return {
     async save(config: GitHubConfig, record: Record): Promise<boolean> {
-      const target = directory(config, record.proposal.task);
+      const target = directory(config, subjectOf(record.proposal));
       let temporary: string | undefined;
       try {
         await mkdir(root, { mode: 0o700, recursive: true });
@@ -69,8 +75,8 @@ export function createReviewLinkStore(root = join(homedir(), ".config", "paseo-e
           await link(source, final);
         } catch (error) {
           if (!(error instanceof Error) || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-          const existing = await readRecord(final);
-          return existing.head === record.head && existing.proposal.task === record.proposal.task;
+          const existing = await readRecord(final, Record);
+          return existing.head === record.head && subjectOf(existing.proposal) === subjectOf(record.proposal);
         }
         return true;
       } catch {
@@ -97,9 +103,12 @@ export function createReviewLinkStore(root = join(homedir(), ".config", "paseo-e
         throw error;
       }
       if (!newest) return;
-      const result = await readRecord(join(target, `${newest}.json`));
-      if (result.number !== newest || result.proposal.task !== task) throw new Error("Review link does not match task.");
+      const result = await readRecord(join(target, `${newest}.json`), Record);
+      if (result.number !== newest || subjectOf(result.proposal) !== task) throw new Error("Review link does not match task.");
       return result;
     },
   };
 }
+
+export const createReviewLinkStore = (root = defaultRoot("reviews")) => createLinkStore(root, ReviewInput, (proposal) => proposal.task);
+export const createMilestoneLinkStore = (root = defaultRoot("milestones")) => createLinkStore(root, MilestoneMoveInput, (proposal) => proposal.milestone);

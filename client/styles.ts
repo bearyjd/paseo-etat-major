@@ -39,6 +39,17 @@ function viewStyles(c: Colors, compact: boolean) {
     reviewReject: { ...review, borderColor: c.statusDanger },
     reviewRework: { ...review, borderColor: c.statusWarning },
     reviewInput: { ...card, minHeight: MIN_TAP },
+    lanes: { flexDirection: compact ? "column" : "row", gap: 12, backgroundColor: c.surface0 },
+    lane: { ...(compact ? {} : { flex: 1 }), gap: 8, backgroundColor: c.surface0 },
+    barTrack: { flexDirection: "row", height: 10, borderRadius: 5, overflow: "hidden", backgroundColor: c.surface2 },
+    barDone: { backgroundColor: c.statusSuccess },
+    barReview: { backgroundColor: c.accent },
+    barActive: { backgroundColor: c.statusWarning },
+    barBlocked: { backgroundColor: c.statusDanger },
+    barTodo: { backgroundColor: c.border },
+    timelineTrack: { height: 10, borderRadius: 5, overflow: "hidden", backgroundColor: c.surface2 },
+    timelineBar: { height: 10, backgroundColor: c.accent },
+    timelineLate: { height: 10, backgroundColor: c.statusDanger },
   } satisfies Record<string, ViewStyle>;
 }
 

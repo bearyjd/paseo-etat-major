@@ -9,6 +9,23 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 - Edit a task's acceptance items and dependencies, or a feature's acceptance items, from a milestone. État-major builds the patch with `record propose`; it is previewed and copied only. Needs exporter 0.6.0 or newer.
 - Accept État-major 0.6.x exporters. The plugin accepts exporters `>=0.1.0 <0.7.0`, and the project research brief requires `>=0.5.1 <0.7.0`.
 
+## 0.9.9 (2026-12-13)
+
+- Add a roadmap overview to Milestones. **Lanes** shows Now, Next and Later as lanes (stacked on a phone, columns on a wide screen). Each milestone card has a progress bar built from its linked tasks (done, in review, in progress, blocked, to do), the same counts as text, unverified checkpoints and the target date. **Timeline** draws a bar from the export date to each target date, marks overdue milestones, and lists milestones without a target date below. The existing **List** view remains. Selecting a card opens the milestone detail. The views use plain React Native elements, so no chart dependency is added. [#73](https://github.com/bearyjd/paseo-etat-major/pull/73)
+
+## 0.9.8 (2026-12-13)
+
+- Open a milestone horizon move in GitHub's editor. When **Settings → GitHub editor** is set, the move preview offers **Prepare GitHub edit**. The daemon checks the file on the public repository, then the milestone view can copy the proposed file and open the editor under your own GitHub sign-in. The plugin writes nothing, and the check is refused if the milestone changed since the preview. [#70](https://github.com/bearyjd/paseo-etat-major/pull/70)
+
+## 0.9.7 (2026-12-13)
+
+- Remember the pull request when a milestone move is published as a draft. Reopening the milestone shows **Milestone PR #N** with its Draft, Open, Merged or Closed status. Moves are paused while the proposal is waiting for review, while its status cannot be read, and after it merges until Planning shows the new horizon. The daemon stores each link in a private `milestones` directory beside the review links. [#67](https://github.com/bearyjd/paseo-etat-major/pull/67)
+
+## 0.9.6 (2026-12-12)
+
+- Publish a milestone horizon move as a draft pull request. When draft PR publishing is configured, the move preview offers **Create draft PR**. The server re-reads the milestone file and checks the preview digest first, so an edit after the preview is refused. The branch uses its own `etat-major/milestone/` prefix, a closed pull request is reported instead of presented as new, and task review drafts are unchanged. [#60](https://github.com/bearyjd/paseo-etat-major/pull/60)
+- Show each milestone checkpoint in the milestone detail as unverified, with the proof that would close it. Label research findings of kind `ux` as UI and UX. Both need an exporter newer than v0.5.1 (État-major #77 and #79). Older exporters still load and show neither. [#61](https://github.com/bearyjd/paseo-etat-major/pull/61)
+
 ## 0.9.5 (2026-12-12)
 
 - Propose a milestone's horizon change from its detail. **Move to** prepares a bounded Git patch that changes only the `horizon` line, shows it, and copies it on request. The plugin writes nothing, refuses a move when the source file no longer matches the export, and keeps the patch from outliving a refresh. [#58](https://github.com/bearyjd/paseo-etat-major/pull/58)

@@ -3,13 +3,13 @@ import { discoverGet, discoverRefresh, planningGet, planningRefresh, projectBrie
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
-import { milestoneCreateDraft, milestonePrepareMove, type MilestoneDraftResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
+import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
 import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
 import { changedRecordFields, patchTouchesOnly } from "./record-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
-import { createReviewLinkStore } from "./review-links.ts";
+import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
+import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import { readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
@@ -31,6 +31,8 @@ interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
+  getMilestoneStatus?: typeof getGitHubMilestoneStatus;
+  milestoneLinks?: ReturnType<typeof createMilestoneLinkStore>;
   getStatus?: typeof getGitHubReviewStatus;
   prepareEditor?: typeof prepareGitHubEditor;
   links?: ReturnType<typeof createReviewLinkStore>;
@@ -42,6 +44,7 @@ export function createPlugin(
 ): () => void {
   const settings = server.registerSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: SettingsSchema });
   const reviewLinks = github.links ?? createReviewLinkStore();
+  const milestoneLinks = github.milestoneLinks ?? createMilestoneLinkStore();
   let lastError: ErrorCode | null = null;
   let latestKey: string | null = null;
   let closed = false;
@@ -154,7 +157,10 @@ export function createPlugin(
       : await prepareMilestoneMovePatch(values.workspace!, values.project!, input, row.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, revision: state.revision } as const;
+    const editor = state.values.editorRepository ? {
+      repository: state.values.editorRepository.toLowerCase(), workspacePath: state.values.editorWorkspacePath ?? "",
+    } : undefined;
+    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const;
     return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "stale" ? "stale" : change.kind === "rejected" ? "rejected" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
@@ -165,6 +171,7 @@ export function createPlugin(
     return {
       ok: true, patch: result.change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
+      ...(result.editor ? { editor: { repository: result.editor.repository, digest: draftDigest(result.editor, result.workspace, result.change) } } : {}),
     };
   });
 
@@ -191,6 +198,17 @@ export function createPlugin(
     return patchTouchesOnly(result.patch, input.kind, values.project!, local) ? { ok: true, patch: result.patch } : { ok: false, code: "unavailable" };
   });
 
+  server.handle(milestonePrepareEditor, async ({ move, digest }): Promise<MilestoneEditorResult> => {
+    const result = await milestoneChange(move);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "milestone-changed" };
+    if (!result.editor) return { ok: false, code: "unavailable" };
+    if (draftDigest(result.editor, result.workspace, result.change) !== digest) return { ok: false, code: "milestone-changed" };
+    const prepared = await (github.prepareEditor ?? prepareGitHubEditor)(result.editor, result.change);
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
+    return prepared.ok ? prepared : { ok: false, code: prepared.code === "task-changed" ? "milestone-changed" : prepared.code };
+  });
+
   server.handle(milestoneCreateDraft, async ({ move, digest }): Promise<MilestoneDraftResult> => {
     const config = await github.readConfig();
     if (!config) return { ok: false, code: "unavailable" };
@@ -200,8 +218,36 @@ export function createPlugin(
     const draft = await (github.createMilestoneDraft ?? createGitHubMilestoneDraft)(config, move, result.change);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
-    if (draft.ok) return { ok: true, number: draft.number };
+    if (draft.ok) {
+      const remembered = await milestoneLinks.save(config, { number: draft.number, head: draft.head, proposal: move });
+      return { ok: true, number: draft.number, remembered };
+    }
     return { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
+  });
+
+  server.handle(milestoneStatus, async ({ milestone }): Promise<MilestoneStatus> => {
+    const config = await github.readConfig();
+    if (!config) return { kind: "none" };
+    const initial = await settings.read();
+    if (initial.status !== "ready" || initial.values.project !== milestone.split("/")[0]) return { kind: "none" };
+    try {
+      const link = await milestoneLinks.latest(config, milestone);
+      if (!link) return { kind: "none" };
+      const snapshot = await planning.load(false);
+      if (!snapshot.ok) return { kind: "unavailable" };
+      if (snapshot.data.project !== initial.values.project || (snapshot.data.roadmap?.milestones.filter((row) => row.id === milestone).length ?? 0) !== 1) {
+        return { kind: "none" };
+      }
+      const actual = await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, link.number, milestone, link.head);
+      const current = await settings.read();
+      if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
+      return {
+        kind: "linked", repository: config.repository, number: link.number, state: actual.state,
+        ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+      };
+    } catch {
+      return { kind: "unavailable" };
+    }
   });
 
   server.handle(reviewPrepare, async (input): Promise<ReviewResult> => {

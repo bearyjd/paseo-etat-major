@@ -2,7 +2,7 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { milestoneCreateDraft, milestonePrepareMove, type MilestoneCheckpoint, type MilestoneDraftResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
+import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, type MilestoneCheckpoint, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
 import { HORIZONS, PROOFS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import type { Styles } from "./styles.ts";
@@ -21,20 +21,34 @@ const draftErrors = {
   unavailable: "Draft PR publishing is unavailable on this daemon.",
   "milestone-changed": "The milestone or destination changed. Preview the patch again.",
   "base-changed": "The milestone on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
-  "pr-closed": "A pull request for this move was already closed. Delete its branch on GitHub, then preview again.",
+  "pr-closed": "A pull request for this move was already closed. Reopen it on GitHub, or change the milestone file and preview again.",
   "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
 } satisfies Record<Extract<MilestoneDraftResult, { ok: false }>["code"], string>;
+
+const editorErrors = {
+  unavailable: "GitHub browser review is unavailable on this daemon.",
+  "milestone-changed": "The milestone changed. Preview the patch again.",
+  "base-changed": "The milestone on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
+  "github-failed": "Could not verify the file on public GitHub. Try again or copy the Git patch.",
+  "too-large": "This file is too large for the browser handoff. Copy the Git patch instead.",
+} satisfies Record<Extract<MilestoneEditorResult, { ok: false }>["code"], string>;
 
 const MAX_CHECKPOINTS = 20;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Proposes a change to one milestone as a Git patch. It never writes to the workspace; État-major validates the change and builds the patch.
-export function MilestoneMove({ styles, milestone, horizon, checkpoints = [] }: { styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; checkpoints?: readonly MilestoneCheckpoint[] }) {
+export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], onPublished }: {
+  styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; checkpoints?: readonly MilestoneCheckpoint[];
+  onPublished?: (repository: string, number: number) => void;
+}) {
   const prepare = useRpc(milestonePrepareMove);
   const create = useRpc(milestoneCreateDraft);
+  const prepareEditor = useRpc(milestonePrepareEditor);
   const [patch, setPatch] = useState<{
     text: string; input: MilestoneMoveInput; summary: string; draft?: { repository: string; digest: string } | undefined;
+    editor?: { repository: string; digest: string } | undefined;
   } | null>(null);
+  const [editor, setEditor] = useState<Extract<MilestoneEditorResult, { ok: true }> | null>(null);
   const [editing, setEditing] = useState(false);
   // Blank means unchanged, so display text that was shortened for the screen can never overwrite the record.
   const [outcome, setOutcome] = useState("");
@@ -76,14 +90,47 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [] }: 
     setNotice(null);
     setPatch(null);
     setPull(null);
+    setEditor(null);
     try {
       const result = await prepare(input);
-      if (result.ok) setPatch({ text: result.patch, input, summary, draft: result.draft });
+      if (result.ok) setPatch({ text: result.patch, input, summary, draft: result.draft, editor: result.editor });
       else setNotice({ text: errors[result.code], error: true });
     } catch {
       setNotice({ text: errors.unavailable, error: true });
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function checkEditor(current: NonNullable<typeof patch>) {
+    if (busy || !current.editor) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const reply = await prepareEditor({ move: current.input, digest: current.editor.digest });
+      if (reply.ok) setEditor(reply);
+      else setNotice({ text: editorErrors[reply.code], error: true });
+    } catch {
+      setNotice({ text: editorErrors["github-failed"], error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openEditor(url: string) {
+    try {
+      await openExternalUrl(url);
+    } catch {
+      setNotice({ text: "Could not open GitHub. Use the editor URL shown above.", error: true });
+    }
+  }
+
+  async function copyFile(text: string) {
+    try {
+      await copyText(text);
+      setNotice({ text: "Proposed file copied.", error: false });
+    } catch {
+      setNotice({ text: "Clipboard unavailable.", error: true });
     }
   }
 
@@ -93,7 +140,11 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [] }: 
     setNotice(null);
     try {
       const reply = await create({ move: current.input, digest: current.draft.digest });
-      if (reply.ok) setPull({ repository: current.draft.repository, number: reply.number });
+      if (reply.ok && reply.remembered && onPublished) onPublished(current.draft.repository, reply.number);
+      else if (reply.ok) {
+        setPull({ repository: current.draft.repository, number: reply.number });
+        if (!reply.remembered) setNotice({ text: "The PR exists, but its link could not be saved, so its status will not show here.", error: true });
+      }
       else setNotice({ text: draftErrors[reply.code], error: true });
     } catch {
       setNotice({ text: draftErrors["github-failed"], error: true });
@@ -175,6 +226,16 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [] }: 
               <Button styles={styles} label={busy ? "Publishing draft PR" : "Create draft PR"} disabled={busy} onPress={() => void publish(patch)} />
             </>
           ) : null}
+          {patch.editor && typeof copyText === "function" ? (editor ? (
+            <View style={styles.stack}>
+              <Text style={styles.text.body}>Copy the proposed file, replace the editor contents, and compare the diff. Choose a new branch to open a pull request.</Text>
+              <Text selectable style={styles.text.muted}>{editor.url}</Text>
+              <View style={styles.row}>
+                <Button styles={styles} label="Copy proposed file" onPress={() => void copyFile(editor.proposed)} />
+                <Button styles={styles} label="Open GitHub editor" onPress={() => void openEditor(editor.url)} />
+              </View>
+            </View>
+          ) : <Button styles={styles} label={busy ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy} onPress={() => void checkEditor(patch)} />) : null}
           {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch.text)} /> : null}
         </>
       ) : null}

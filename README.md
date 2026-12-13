@@ -11,7 +11,7 @@ The sidebar shows the configured project name and keeps task counts and session 
 | Start here | What you can do |
 | --- | --- |
 | **Planning** | Pick a task, see its delivery evidence and human acceptance, and follow **Why this task** to the decision and cited finding. [Trace](#trace) |
-| **Milestones** | Browse Now, Next, and Later, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
+| **Milestones** | See Now, Next, and Later as lanes with task progress, or on a timeline by target date, browse them as a list, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
 | **Code targets** | Inspect declared code paths and any recorded architecture revision, coverage, and gaps. [Code targets](#code-targets) |
 | **Discover** | Read decisions and research, follow **Delivery** back to the work, and generate a project research brief. [Discover](#discover-view) |
 | **Review** | Check acceptance criteria, then approve, reject, or request rework. Preview a Git patch, prepare a public GitHub edit, or open a draft PR if publishing is configured. [Review a task](#review-a-task) |
@@ -51,7 +51,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
   counts rejected decisions. A proposed one is marked as not decided. Each citation shows whether it resolves
   (`ok`, `unsourced`, `missing`), plus the cited record's review status and provenance.
 - Every research record shows its review status and provenance, in the list and in the detail. A finding without both
-  a source URL and a date is marked `unsourced`. Source URLs are selectable plain text, never links.
+  a source URL and a date is marked `unsourced`. A finding the exporter labels as UI and UX research shows that label. Older exporters omit the label, and an unrecognised one is ignored. Source URLs are selectable plain text, never links.
 - Omitted records, findings, alternatives and citations are counted on screen, and issues the workspace reports in
   research or decisions are announced (`etat-major workspace validate` gives the details). A record with an issue, such
   as a citation to a missing record, still shows.
@@ -170,9 +170,9 @@ shown ahead of the review controls on apps that support session navigation.
 
 ## Milestones
 
-Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
+Open **Milestones** from Planning. **Lanes** (the default) shows Now, Next and Later with a task progress bar per milestone, **Timeline** shows bars from the export date to each target date, and **List** browses one horizon at a time. Select a milestone to see its outcome, target date,
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
-and the authored acceptance checklist. **Open task** returns to its Planning detail.
+and the authored acceptance checklist. Checkpoints appear as unverified steps that name the proof that would close them. **Open task** returns to its Planning detail.
 
 The view reuses the Planning export and refresh action. It needs an exporter that supplies the optional
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
@@ -180,7 +180,7 @@ gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
 ### Propose a milestone change
 
-The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The plugin does not yet remember or track a milestone PR after you leave the screen. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
+The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The daemon remembers the PR, so the milestone shows **Milestone PR #N** with its status (Draft, Open, Merged or Closed) whenever you reopen it. **Refresh PR status** checks again and **View milestone PR** opens it. While a proposal is Draft or Open, **Move to** is paused. When it is Merged, moves stay paused until you refresh Planning and the milestone shows its new horizon. When it is Closed, reopen it on GitHub, or change the milestone file and preview the move again. If the status cannot be read, moves stay paused until it can. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
 
 With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer), État-major builds the patch with its `milestone propose` command, and a record that changed since the export is refused as stale. **Edit details** then lets you propose a new outcome, a new target date (or its removal) and a replaced checkpoint list. A blank field is left alone, and only fields you fill in are proposed. Checkpoints stay unverified until their proof exists. État-major checks every value, and its patch rewrites the milestone's frontmatter, so YAML comments in that file are not kept. Older exporters offer only the horizon move.
 
@@ -244,16 +244,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.5
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.9
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.5 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.9 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.5`.
+On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.9`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
@@ -264,7 +264,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.5` accept exporters `>=0.1.0 <0.6.0`; the next release accepts `>=0.1.0 <0.7.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; the next release accepts `>=0.1.0 <0.7.0`.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
@@ -306,12 +306,14 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.refresh`: the only call that re-runs the exporter over an existing cache entry.
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
-- `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file.
+- `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.
+- `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
+- `etat-major.milestone.prepare-editor`: verifies a milestone move preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.prepare-editor`: verifies the preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task.
