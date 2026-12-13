@@ -143,6 +143,12 @@ test("a merged PR pauses moves until the export shows the new horizon, then offe
   assert.ok(applied.includes("MOVE CONTROLS"));
 });
 
+test("a merged edit that did not change the horizon never pauses the milestone", async () => {
+  const applied = texts(await panel(linked("merged", { milestone: "project/m1", outcome: "A clearer outcome" })).settle());
+  assert.ok(applied.includes("Merged."));
+  assert.ok(applied.includes("MOVE CONTROLS"));
+});
+
 test("a closed PR explains how to continue and offers moves again", async () => {
   const closed = texts(await panel(linked("closed")).settle());
   assert.ok(closed.some((line) => line.startsWith("Closed without merging. Reopen it")));

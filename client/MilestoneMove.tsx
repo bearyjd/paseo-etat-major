@@ -34,11 +34,14 @@ const editorErrors = {
 } satisfies Record<Extract<MilestoneEditorResult, { ok: false }>["code"], string>;
 
 const MAX_CHECKPOINTS = 20;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const isDate = (text: string) => {
+  const ms = Date.parse(`${text}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === text;
+};
 
 // Proposes a change to one milestone as a Git patch. It never writes to the workspace; État-major validates the change and builds the patch.
-export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], onPublished }: {
-  styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; checkpoints?: readonly MilestoneCheckpoint[];
+export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], canEdit = true, onPublished }: {
+  styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; checkpoints?: readonly MilestoneCheckpoint[]; canEdit?: boolean;
   onPublished?: (repository: string, number: number) => void;
 }) {
   const prepare = useRpc(milestonePrepareMove);
@@ -64,7 +67,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], on
 
   const list = edited ?? [...checkpoints];
   const dateText = date.trim();
-  const dateInvalid = !clearDate && dateText !== "" && !DATE.test(dateText);
+  const dateInvalid = !clearDate && dateText !== "" && !isDate(dateText);
   const changes: Omit<MilestoneMoveInput, "milestone"> = {
     ...(outcome.trim() ? { outcome: outcome.trim() } : {}),
     ...(clearDate ? { target_date: null } : dateText && !dateInvalid ? { target_date: dateText } : {}),
@@ -179,8 +182,8 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], on
           <Button key={item} styles={styles} label={`Move to ${LABELS[item]}`} disabled={busy} onPress={() => void move(item)} />
         ))}
       </View>
-      <Button styles={styles} label={editing ? "Hide details form" : "Edit details"} onPress={() => setEditing(!editing)} />
-      {editing ? (
+      {canEdit ? <Button styles={styles} label={editing ? "Hide details form" : "Edit details"} onPress={() => setEditing(!editing)} /> : null}
+      {canEdit && editing ? (
         <View style={styles.stack}>
           <Text style={styles.text.muted}>Leave a field blank to keep it as it is.</Text>
           <TextInput accessibilityLabel="New outcome" placeholder="New outcome" placeholderTextColor={styles.text.muted.color}

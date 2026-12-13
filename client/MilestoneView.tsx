@@ -42,7 +42,7 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
       <Text style={styles.text.detailTitle}>{row.title}</Text>
       {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
       <Text style={styles.text.body}>{row.outcome}</Text>
-      <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} checkpoints={row.checkpointRows} />
+      <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} checkpoints={row.checkpointRows} canEdit={row.canEdit} />
       {row.checkpoints.map((line, index) => <Text key={index} style={styles.text.body}>{line}</Text>)}
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>

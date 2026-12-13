@@ -81,7 +81,7 @@ test("the contract accepts only scoped ids and the three horizons", () => {
   }
 });
 
-function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remembered: true }, checkpoints: unknown[] = []) {
+function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remembered: true }, checkpoints: unknown[] = [], canEdit = true) {
   const rt = hookRuntime();
   const calls: unknown[] = [];
   const opened: string[] = [];
@@ -98,7 +98,7 @@ function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remember
     "../shared/roadmap-schema.ts": { HORIZONS, PROOFS: ["commit", "pr", "check", "release", "acceptance"] },
     "./controls.tsx": load("controls.tsx"),
   });
-  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now", checkpoints };
+  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now", checkpoints, canEdit };
   return { calls, copied, opened, settle: () => rt.settle(MilestoneMove, props) };
 }
 
@@ -208,4 +208,21 @@ test("a draft created after an edit sends exactly the edited change", async () =
   press(await p.settle(), "Create draft PR");
   await p.settle();
   assert.equal(JSON.stringify(p.calls[1]), JSON.stringify(["etat-major.milestone.create-draft", { move: { milestone: id, outcome: "Updated" }, digest: draft.digest }]));
+});
+
+test("an impossible calendar date is refused before anything is sent", async () => {
+  const p = panel({ ok: true, patch: "--- a/x\n" });
+  press(await p.settle(), "Edit details");
+  field(await p.settle(), "New target date")("2026-02-31");
+  const shown = await p.settle();
+  assert.ok(texts(shown).includes("Use the form YYYY-MM-DD."));
+  press(shown, "Preview changes");
+  await p.settle();
+  assert.equal(p.calls.length, 0);
+});
+
+test("details editing is not offered when the exporter sent no milestone revision", async () => {
+  const labels = texts(await panel({ ok: true, patch: "x" }, undefined, [], false).settle());
+  assert.ok(labels.includes("Move to Next"));
+  assert.ok(!labels.includes("Edit details"));
 });
