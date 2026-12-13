@@ -3,7 +3,7 @@ import { discoverGet, discoverRefresh, planningGet, planningRefresh, projectBrie
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
-import { milestoneCreateDraft, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
+import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch } from "./milestone-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
@@ -149,7 +149,10 @@ export function createPlugin(
     const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input, listed[0]!.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, revision: state.revision } as const;
+    const editor = state.values.editorRepository ? {
+      repository: state.values.editorRepository.toLowerCase(), workspacePath: state.values.editorWorkspacePath ?? "",
+    } : undefined;
+    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const;
     return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
@@ -160,7 +163,19 @@ export function createPlugin(
     return {
       ok: true, patch: result.change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
+      ...(result.editor ? { editor: { repository: result.editor.repository, digest: draftDigest(result.editor, result.workspace, result.change) } } : {}),
     };
+  });
+
+  server.handle(milestonePrepareEditor, async ({ move, digest }): Promise<MilestoneEditorResult> => {
+    const result = await milestoneChange(move);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "milestone-changed" };
+    if (!result.editor) return { ok: false, code: "unavailable" };
+    if (draftDigest(result.editor, result.workspace, result.change) !== digest) return { ok: false, code: "milestone-changed" };
+    const prepared = await (github.prepareEditor ?? prepareGitHubEditor)(result.editor, result.change);
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
+    return prepared.ok ? prepared : { ok: false, code: prepared.code === "task-changed" ? "milestone-changed" : prepared.code };
   });
 
   server.handle(milestoneCreateDraft, async ({ move, digest }): Promise<MilestoneDraftResult> => {
