@@ -2,7 +2,7 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.9.9 (2026-12-13)
 
 - Add a roadmap overview to Milestones. **Lanes** shows Now, Next and Later as lanes (stacked on a phone, columns on a wide screen). Each milestone card has a progress bar built from its linked tasks (done, in review, in progress, blocked, to do), the same counts as text, unverified checkpoints and the target date. **Timeline** draws a bar from the export date to each target date, marks overdue milestones, and lists milestones without a target date below. The existing **List** view remains. Selecting a card opens the milestone detail. The views use plain React Native elements, so no chart dependency is added. [#73](https://github.com/bearyjd/paseo-etat-major/pull/73)
 
