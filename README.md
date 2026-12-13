@@ -244,16 +244,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.9
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.0
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.9.9 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.0 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.9.9`.
+On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.10.0`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag
@@ -264,7 +264,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; the next release accepts `>=0.1.0 <0.7.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` and newer accept `>=0.1.0 <0.7.0`.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
