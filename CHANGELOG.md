@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Open a milestone horizon move in GitHub's editor. When **Settings → GitHub editor** is set, the move preview offers **Prepare GitHub edit**. The daemon checks the file on the public repository, then the milestone view can copy the proposed file and open the editor under your own GitHub sign-in. The plugin writes nothing, and the check is refused if the milestone changed since the preview. [#70](https://github.com/bearyjd/paseo-etat-major/pull/70)
+
 ## 0.9.7 (2026-12-13)
 
 - Remember the pull request when a milestone move is published as a draft. Reopening the milestone shows **Milestone PR #N** with its Draft, Open, Merged or Closed status. Moves are paused while the proposal is waiting for review, while its status cannot be read, and after it merges until Planning shows the new horizon. The daemon stores each link in a private `milestones` directory beside the review links. [#67](https://github.com/bearyjd/paseo-etat-major/pull/67)
