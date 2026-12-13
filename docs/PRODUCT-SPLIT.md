@@ -38,7 +38,7 @@ The plugin may start these (for example by copying a brief) but should not reimp
 
 To be the principal GUI, the plugin will eventually need to change more than task review state. The candidates, in the order that adds the least risk:
 
-1. **Milestone edits as proposals.** Moving a milestone between Now, Next and Later now previews a Git patch, copies it on request and publishes it as a draft PR. The daemon remembers the pull request and the milestone shows its status when it reopens, which closes the loop back into exploring. Still to add: editing blockers and acceptance criteria, and sending the patch to the GitHub editor. The change travels the same review path as task proposals. No workspace write.
+1. **Milestone edits as proposals.** Moving a milestone between Now, Next and Later now previews a Git patch from État-major's own command when the exporter provides `revision`, copies it on request and publishes it as a draft PR. Outcome, target date and checkpoints can now be edited the same way. Task and feature acceptance items and task dependencies (the blockers) can be edited through `record propose`, preview and copy only. The change travels the same review path as task proposals. No workspace write. The daemon remembers the pull request and the milestone shows its status when it reopens.
 2. **Decision and research status as proposals.** Mark a finding reviewed or a decision accepted or rejected, previewed and reviewed the same way.
 3. **Create records as proposals.** Add a draft milestone or feature from a Discover finding.
 4. **Direct writes through État-major.** The plugin asks État-major to apply an approved change to the workspace. This is the only step that reverses the current boundary.
@@ -54,8 +54,8 @@ Steps 1 to 3 need an upstream contract that accepts a bounded, versioned proposa
 
 ## Open questions
 
-1. Which upstream command would accept a milestone proposal, and is it planned?
-2. How should the plugin show that État-major has newer records than the last export, so a modification is never based on stale data?
+1. Answered: `etat-major milestone propose` (État-major v0.6.0) accepts a bounded `etat-major/milestone-proposal@1` file for one existing milestone and prints a patch. It can change horizon, outcome, target date and checkpoints. Milestones have no blocker or acceptance fields upstream: blockers derive from task dependencies and acceptance lives on features and tasks. Editing those needs separate upstream proposal types, which do not exist yet.
+2. Answered for milestone moves: each exported milestone carries a `revision`. The preview sends it as `base`, and État-major refuses with **stale** when the record has changed since the export. The plugin then says État-major has newer records and asks for a refresh, so no patch is built on old data. The 15-minute clock warning stays as the weaker, time-based signal. Exporters without `revision` keep the horizon-only patch path and no revision check.
 3. After a change merges, how does the plugin bring you back to the same place in the roadmap with the refreshed data?
 
 Until these are answered, new plugin work is limited to navigation, exploration and Git-reviewed proposals.

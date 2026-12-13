@@ -1,7 +1,7 @@
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { milestoneStatus, type MilestoneStatus } from "../shared/milestone-contract.ts";
+import { milestoneStatus, type MilestoneCheckpoint, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import type { ReviewPullState } from "../shared/review-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
@@ -14,7 +14,9 @@ const STATES: Record<ReviewPullState, string> = {
 const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
 
 // Shows the remembered pull request for this milestone and offers new moves only when none is waiting for review.
-export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number] }) {
+export function MilestoneChange({ styles, milestone, horizon, checkpoints, canEdit }: {
+  styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; checkpoints?: readonly MilestoneCheckpoint[]; canEdit?: boolean;
+}) {
   const get = useRpc(milestoneStatus);
   const rpc = useRef(get);
   rpc.current = get;
@@ -48,7 +50,7 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
   const pending = link !== null && (link.state === "draft" || link.state === "open");
   const unreadable = status?.kind === "unavailable" || link?.state === "unavailable";
   // Merged, but this export still shows the old horizon: the workspace has not caught up.
-  const behind = link?.state === "merged" && link.proposal !== undefined && link.proposal.horizon !== horizon;
+  const behind = link?.state === "merged" && link.proposal?.horizon !== undefined && link.proposal.horizon !== horizon;
   const paused = pending || unreadable || behind;
   const url = link && `https://github.com/${link.repository}/pull/${link.number}`;
 
@@ -66,7 +68,7 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
       {link && url ? (
         <View style={styles.card}>
           <Text style={styles.text.heading}>{`Milestone PR #${link.number} · ${STATES[link.state]}`}</Text>
-          {link.proposal ? <Text style={styles.text.strong}>{`Proposed move to ${LABELS[link.proposal.horizon]}`}</Text>
+          {link.proposal ? <Text style={styles.text.strong}>{link.proposal.horizon ? `Proposed move to ${LABELS[link.proposal.horizon]}` : "Proposed change to this milestone"}</Text>
             : !refreshing && link.state !== "unavailable" ? <Text style={styles.text.muted}>Open GitHub to see the current proposal.</Text> : null}
           {pending ? <Text style={styles.text.body}>This proposal is waiting for review. Moves are paused until it is merged or closed.</Text> : null}
           {behind ? <Text style={styles.text.body}>Merged. Refresh Planning to see the milestone in its new horizon. Moves are paused until then.</Text> : null}
@@ -88,7 +90,7 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
       ) : null}
       {status === null ? <Text style={styles.text.muted}>Checking milestone PR status.</Text> : null}
       {status !== null && !paused ? (
-        <MilestoneMove styles={styles} milestone={milestone} horizon={horizon}
+        <MilestoneMove styles={styles} milestone={milestone} horizon={horizon} checkpoints={checkpoints} canEdit={canEdit}
           onPublished={(repository, number) => { setStatus({ kind: "linked", repository, number, state: "draft" }); void refresh(); }} />
       ) : null}
     </>

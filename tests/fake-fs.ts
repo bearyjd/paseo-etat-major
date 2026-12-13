@@ -6,9 +6,10 @@ export type Entry =
   | { kind: "link"; target: string };
 
 // In-memory FsLike. Defaults: mode 0o755, uid 1000. Links resolve one hop.
-export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: string[]; made: string[] } {
+export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: string[]; made: string[]; written: Record<string, string> } {
   const removed: string[] = [];
   const made: string[] = [];
+  const written: Record<string, string> = {};
   const err = (code: string): Error => Object.assign(new Error(code), { code });
   const resolve = (p: string): string => {
     const e = entries[p];
@@ -31,6 +32,7 @@ export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: stri
   return {
     removed,
     made,
+    written,
     async lstat(p) {
       const e = at(p);
       if (!e) throw err("ENOENT");
@@ -55,6 +57,9 @@ export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: stri
       made.push(p);
       entries[p] = { kind: "dir" };
       return p;
+    },
+    async writeFile(p, data) {
+      written[p] = data;
     },
     async rm(p) {
       removed.push(p);

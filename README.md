@@ -62,7 +62,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.6.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.7.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
@@ -178,9 +178,13 @@ The view reuses the Planning export and refresh action. It needs an exporter tha
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
 gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
-### Propose a horizon change
+### Propose a milestone change
 
 The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The daemon remembers the PR, so the milestone shows **Milestone PR #N** with its status (Draft, Open, Merged or Closed) whenever you reopen it. **Refresh PR status** checks again and **View milestone PR** opens it. While a proposal is Draft or Open, **Move to** is paused. When it is Merged, moves stay paused until you refresh Planning and the milestone shows its new horizon. When it is Closed, reopen it on GitHub, or change the milestone file and preview the move again. If the status cannot be read, moves stay paused until it can. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
+
+With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer), État-major builds the patch with its `milestone propose` command, and a record that changed since the export is refused as stale. **Edit details** then lets you propose a new outcome, a new target date (or its removal) and a replaced checkpoint list. A blank field is left alone, and only fields you fill in are proposed. Checkpoints stay unverified until their proof exists. État-major checks every value, and its patch rewrites the milestone's frontmatter, so YAML comments in that file are not kept. Older exporters offer only the horizon move.
+
+Inside a milestone, a task offers **Edit task acceptance and dependencies** and a feature offers **Edit feature acceptance**. You can add or remove acceptance items, and for a task add or remove dependency task numbers (the blockers Planning derives). **Preview changes** asks État-major's `record propose` for a Git patch, which you can copy. There is no draft PR for these. The form cannot mark work done or record acceptance: État-major refuses a done task and an accepted feature, and only a person records acceptance. It needs an exporter that sends task and feature `revision` (État-major `v0.6.0` or newer), and a changed record is refused as stale.
 
 ## Recorded inputs
 The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
@@ -260,8 +264,8 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`.
-   Use exporter `v0.5.1` for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; the next release accepts `>=0.1.0 <0.7.0`.
+   Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
    Use either `python3 -m venv` (needs the OS venv and pip packages) or `uv`:

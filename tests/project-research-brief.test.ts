@@ -35,6 +35,15 @@ test("project brief refuses exporter versions before the reviewed v0.5.1 release
   assert.deepEqual(h.calls.map((call) => call.args), [["--version"]]);
 });
 
+test("project brief accepts 0.6.x exporters and refuses 0.7.0", async () => {
+  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", false]] as const) {
+    const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
+    const result = await createRunner(h.deps).generateProjectBrief(SETTINGS);
+    if (ok) assert.notEqual((result as { code?: string }).code, "VERSION_UNSUPPORTED", version);
+    else assert.deepEqual(result, { ok: false, code: "VERSION_UNSUPPORTED" }, version);
+  }
+});
+
 test("the brief RPC uses host settings, runs on demand and does not return a stale project", async () => {
   const h = harness((call) => ({ stdout: call.args[0] === "--version" ? "etat-major 0.5.1\n" : "" }));
   const plugin = fakeServer(SETTINGS);

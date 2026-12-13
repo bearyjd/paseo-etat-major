@@ -7,5 +7,5 @@ export const ProjectBriefText = z.string().min(1).max(PROJECT_BRIEF_LIMIT).refin
 
 export function supportsProjectBrief(version: string): boolean {
   // The previous release lacks the reviewed location and ambiguity fixes.
-  return /^0\.5\.[1-9]\d*$/.test(version);
+  return /^0\.(?:5\.[1-9]\d*|6\.\d+)$/.test(version);
 }

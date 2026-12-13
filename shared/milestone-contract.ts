@@ -1,9 +1,24 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { EditorFile, GitHubRepository, PATCH_LIMIT, ReviewPullState } from "./review-contract.ts";
-import { HORIZONS, ScopedId } from "./roadmap-schema.ts";
+import { HORIZONS, PROOFS, ScopedId } from "./roadmap-schema.ts";
 
-export const MilestoneMoveInput = z.object({ milestone: ScopedId, horizon: z.enum(HORIZONS) });
+export const MilestoneCheckpoint = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/),
+  title: z.string().min(1).max(1000),
+  proof: z.enum(PROOFS),
+});
+export type MilestoneCheckpoint = z.infer<typeof MilestoneCheckpoint>;
+
+/** A bounded change to one milestone. Only the fields that differ are sent; État-major validates them and builds the patch. */
+export const MilestoneMoveInput = z.object({
+  milestone: ScopedId,
+  horizon: z.enum(HORIZONS).optional(),
+  outcome: z.string().min(1).max(1000).optional(),
+  // null removes the target date.
+  target_date: z.iso.date().nullable().optional(),
+  checkpoints: z.array(MilestoneCheckpoint).max(20).optional(),
+}).refine((input) => Object.keys(input).some((key) => key !== "milestone" && (input as Record<string, unknown>)[key] !== undefined), "Nothing to change");
 export type MilestoneMoveInput = z.infer<typeof MilestoneMoveInput>;
 
 const Digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -14,7 +29,7 @@ const MilestoneMoveResult = z.discriminatedUnion("ok", [
     draft: z.object({ repository: GitHubRepository, digest: Digest }).optional(),
     editor: z.object({ repository: GitHubRepository, digest: Digest }).optional(),
   }),
-  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change"]) }),
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change", "stale", "rejected"]) }),
 ]);
 export type MilestoneMoveResult = z.infer<typeof MilestoneMoveResult>;
 

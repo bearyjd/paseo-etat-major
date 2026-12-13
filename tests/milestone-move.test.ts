@@ -9,7 +9,7 @@ import { prepareMilestoneMovePatch } from "../server/milestone-patch.ts";
 import * as milestone from "../shared/milestone-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
-import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
+import { hookRuntime, hosts, load, press, textOf, texts, type Props } from "./ui-harness.ts";
 
 const project = "paseo-etat-major";
 const id = `${project}/m1`;
@@ -81,24 +81,24 @@ test("the contract accepts only scoped ids and the three horizons", () => {
   }
 });
 
-function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remembered: true }) {
+function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remembered: true }, checkpoints: unknown[] = [], canEdit = true) {
   const rt = hookRuntime();
   const calls: unknown[] = [];
   const opened: string[] = [];
   const copied: string[] = [];
   const { MilestoneMove } = load("MilestoneMove.tsx", {
     react: rt.react,
-    "react-native": { Text: "Text", View: "View" },
+    "react-native": { Text: "Text", View: "View", TextInput: "TextInput" },
     "@getpaseo/plugin/client": {
       useRpc: (contract: { name: string }) => async (input: unknown) => (calls.push([contract.name, input]), contract.name.endsWith("create-draft") ? draft : reply),
       openExternalUrl: async (url: string) => { opened.push(url); },
     },
     "@getpaseo/plugin/client/ui": { copyText: async (value: string) => { copied.push(value); } },
     "../shared/milestone-contract.ts": milestone,
-    "../shared/roadmap-schema.ts": { HORIZONS },
+    "../shared/roadmap-schema.ts": { HORIZONS, PROOFS: ["commit", "pr", "check", "release", "acceptance"] },
     "./controls.tsx": load("controls.tsx"),
   });
-  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now" };
+  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now", checkpoints, canEdit };
   return { calls, copied, opened, settle: () => rt.settle(MilestoneMove, props) };
 }
 
@@ -156,4 +156,73 @@ test("a failed publish keeps the preview and shows its own sentence", async () =
   const shown = texts(await p.settle());
   assert.ok(shown.some((line) => line.startsWith("The milestone on GitHub differs")));
   assert.ok(shown.includes("Create draft PR"));
+});
+
+const field = (tree: { type: unknown; props: Props }[], label: string) => {
+  const node = tree.find((n) => n.type === "TextInput" && n.props.accessibilityLabel === label);
+  assert.ok(node, label);
+  return (value: string) => (node.props.onChangeText as (v: string) => void)(value);
+};
+
+test("the details form sends only the fields the reviewer filled in, and nothing until asked", async () => {
+  const p = panel({ ok: true, patch: "--- a/x\n" });
+  const first = await p.settle();
+  assert.ok(!first.some((n) => n.type === "TextInput"));
+  press(first, "Edit details");
+  const form = await p.settle();
+  assert.ok(form.some((n) => n.type === "Text" && textOf(n) === "Leave a field blank to keep it as it is."));
+  assert.equal(form.find((n) => n.type === "Pressable" && n.props.disabled === true && texts(hosts(n.props.children)).includes("Preview changes")) !== undefined, true);
+  field(form, "New outcome")("A clearer outcome");
+  const filled = await p.settle();
+  press(filled, "Preview changes");
+  await p.settle();
+  assert.equal(JSON.stringify(p.calls), JSON.stringify([["etat-major.milestone.prepare-move", { milestone: id, outcome: "A clearer outcome" }]]));
+});
+
+test("a date must look like a date, can be removed, and checkpoints are replaced as a whole list", async () => {
+  const existing = [{ id: "c1", title: "Samples shown", proof: "check" }];
+  const p = panel({ ok: true, patch: "--- a/x\n" }, undefined, existing);
+  press(await p.settle(), "Edit details");
+  field(await p.settle(), "New target date")("soon");
+  const bad = await p.settle();
+  assert.ok(texts(bad).includes("Use the form YYYY-MM-DD."));
+  press(bad, "Preview changes");
+  await p.settle();
+  assert.equal(p.calls.length, 0);
+  press(await p.settle(), "Remove the target date");
+  field(await p.settle(), "New checkpoint title")("Release notes written");
+  press(await p.settle(), "Proof: release");
+  press(await p.settle(), "Add checkpoint");
+  press(await p.settle(), "Remove checkpoint c1");
+  press(await p.settle(), "Preview changes");
+  await p.settle();
+  assert.equal(JSON.stringify(p.calls), JSON.stringify([["etat-major.milestone.prepare-move", { milestone: id, target_date: null, checkpoints: [{ id: "c2", title: "Release notes written", proof: "release" }] }]]));
+});
+
+test("a draft created after an edit sends exactly the edited change", async () => {
+  const draft = { repository: "example/project", digest: "a".repeat(64) };
+  const p = panel({ ok: true, patch: "--- a/x\n", draft });
+  press(await p.settle(), "Edit details");
+  field(await p.settle(), "New outcome")("Updated");
+  press(await p.settle(), "Preview changes");
+  press(await p.settle(), "Create draft PR");
+  await p.settle();
+  assert.equal(JSON.stringify(p.calls[1]), JSON.stringify(["etat-major.milestone.create-draft", { move: { milestone: id, outcome: "Updated" }, digest: draft.digest }]));
+});
+
+test("an impossible calendar date is refused before anything is sent", async () => {
+  const p = panel({ ok: true, patch: "--- a/x\n" });
+  press(await p.settle(), "Edit details");
+  field(await p.settle(), "New target date")("2026-02-31");
+  const shown = await p.settle();
+  assert.ok(texts(shown).includes("Use the form YYYY-MM-DD."));
+  press(shown, "Preview changes");
+  await p.settle();
+  assert.equal(p.calls.length, 0);
+});
+
+test("details editing is not offered when the exporter sent no milestone revision", async () => {
+  const labels = texts(await panel({ ok: true, patch: "x" }, undefined, [], false).settle());
+  assert.ok(labels.includes("Move to Next"));
+  assert.ok(!labels.includes("Edit details"));
 });

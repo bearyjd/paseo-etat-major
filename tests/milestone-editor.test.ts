@@ -20,6 +20,8 @@ test("the milestone browser handoff is bound to the exact move preview", async (
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async () => ({ ok: false, code: "failed" }),
+    proposeRecord: async () => ({ ok: false, code: "failed" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => undefined,
     createDraft: async () => { throw new Error("Browser handoff must not publish."); },

@@ -14,6 +14,8 @@ export const RoadmapPayload = z.object({
     target_date: z.iso.date().nullable(),
     task_ids: z.array(ScopedId).max(20),
     feature_ids: z.array(ScopedId).max(20),
+    // Digest of the milestone record; sent back as `base` so a changed record is refused as stale. Absent from older exporters.
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
     // Absent from exporters before checkpoints. A checkpoint names the proof that would close it.
     checkpoints: z.array(z.object({
       id: z.string(), title: z.string(), proof: z.enum(PROOFS), state: z.literal("unverified"),
@@ -24,10 +26,14 @@ export const RoadmapPayload = z.object({
     explicitly_blocked: z.boolean(),
     blockers: z.array(z.object({ id: ScopedId, status: z.enum(["open", "missing", "unavailable"]) })).max(20),
     acceptance: z.array(z.string()).max(20),
+    // Declared dependencies and a digest of the task record. Absent from exporters before 0.6.0.
+    depends_on: z.array(ScopedId).max(20).optional(),
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   })).max(100),
   feature_details: z.array(z.object({
     id: ScopedId,
     acceptance: z.array(z.object({ id: z.string(), text: z.string(), state: z.literal("unverified") })).max(20),
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   })).max(100),
   complete: z.boolean(),
   omitted: z.object({

@@ -30,6 +30,8 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, stat
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async () => ({ ok: false, code: "failed" }),
+    proposeRecord: async () => ({ ok: false, code: "failed" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { throw new Error("Task publisher must not run."); },
@@ -137,6 +139,12 @@ test("a merged PR pauses moves until the export shows the new horizon, then offe
   assert.ok(behind.some((line) => line.startsWith("Merged. Refresh Planning")));
   assert.ok(!behind.includes("MOVE CONTROLS"));
   const applied = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "now" })).settle());
+  assert.ok(applied.includes("Merged."));
+  assert.ok(applied.includes("MOVE CONTROLS"));
+});
+
+test("a merged edit that did not change the horizon never pauses the milestone", async () => {
+  const applied = texts(await panel(linked("merged", { milestone: "project/m1", outcome: "A clearer outcome" })).settle());
   assert.ok(applied.includes("Merged."));
   assert.ok(applied.includes("MOVE CONTROLS"));
 });

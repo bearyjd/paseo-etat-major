@@ -30,6 +30,9 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       checklist: details.kind === "one" ? details.row.acceptance.map(prose) : null,
       blockers: details.kind === "one" ? details.row.blockers.map(({ id: blockerId, status }) => ({ id: ref(blockerId), status })) : null,
       explicitlyBlocked: details.kind === "one" && details.row.explicitly_blocked,
+      // Raw values for an edit proposal. Only offered when the exporter sent a revision and the task has one detail row.
+      edit: details.kind === "one" && details.row.revision && details.row.depends_on
+        ? { id, acceptance: [...details.row.acceptance], dependsOn: [...details.row.depends_on] } : null,
     };
   };
   const milestones = roadmap.milestones.map((milestone) => {
@@ -44,6 +47,7 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
         id: ref(id),
         title: found.kind === "one" ? found.row.title : null,
         checklist: details.kind === "one" ? details.row.acceptance.map((item) => prose(item.text)) : null,
+        edit: details.kind === "one" && details.row.revision ? { id, acceptance: details.row.acceptance.map(({ id: itemId, text }) => ({ id: itemId, text })) } : null,
       };
     });
     return {
@@ -53,6 +57,9 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       outcome: prose(milestone.outcome),
       targetDate: milestone.target_date,
       features,
+      // Edits go through État-major, which needs the milestone revision to refuse a stale base.
+      canEdit: milestone.revision !== undefined,
+      checkpointRows: milestone.checkpoints.map(({ id, title, proof }) => ({ id, title, proof })),
       checkpoints: milestone.checkpoints.map((c) => `Checkpoint, unverified: ${title(c.title)}. Needs ${PROOF_TEXT[c.proof]}.`),
       tasks: [...taskIds].slice(0, MAX_MILESTONE_TASKS).map(taskRow),
       truncated: taskIds.size > MAX_MILESTONE_TASKS,

@@ -69,6 +69,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.milestone.status",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
     "etat-major.review.create-draft",
     "etat-major.review.details",

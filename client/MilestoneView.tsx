@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import { MilestoneChange } from "./MilestoneChange.tsx";
+import { RecordEdit } from "./RecordEdit.tsx";
 import { RoadmapLanes } from "./RoadmapLanes.tsx";
 import { RoadmapTimeline } from "./RoadmapTimeline.tsx";
 import { buildLanes, buildTimeline } from "./roadmap-chart-model.ts";
@@ -14,7 +15,7 @@ const VIEWS = ["Lanes", "Timeline", "List"] as const;
 type Milestone = RoadmapVm["milestones"][number];
 type Task = Milestone["tasks"][number];
 
-function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; onOpenTask: (id: string) => void }) {
+function TaskCard({ styles, task, exportedAt, onOpenTask }: { styles: Styles; task: Task; exportedAt: string; onOpenTask: (id: string) => void }) {
   return (
     <View style={styles.card}>
       <Text style={styles.text.strong}>{task.title}</Text>
@@ -29,6 +30,7 @@ function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; on
       {task.checklist === null ? <Text style={styles.text.warning}>Task details unavailable.</Text> : null}
       {task.checklist?.map((item, index) => <Text key={index} style={styles.text.body}>{`Acceptance item: ${item}`}</Text>)}
       {task.linkId === null ? null : <Button styles={styles} label={`Open task ${task.id}`} onPress={() => onOpenTask(task.linkId!)} />}
+      {task.edit ? <RecordEdit key={`${task.id}:${exportedAt}`} styles={styles} data={{ kind: "task", ...task.edit }} /> : null}
     </View>
   );
 }
@@ -40,16 +42,17 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
       <Text style={styles.text.detailTitle}>{row.title}</Text>
       {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
       <Text style={styles.text.body}>{row.outcome}</Text>
-      <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} />
+      <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} checkpoints={row.checkpointRows} canEdit={row.canEdit} />
       {row.checkpoints.map((line, index) => <Text key={index} style={styles.text.body}>{line}</Text>)}
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>
           <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
           {feature.title === null || feature.checklist === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
           {feature.checklist?.map((item, itemIndex) => <Text key={itemIndex} style={styles.text.body}>{`Unverified acceptance item: ${item}`}</Text>)}
+          {feature.edit ? <RecordEdit key={`${feature.id}:${exportedAt}`} styles={styles} data={{ kind: "feature", ...feature.edit }} /> : null}
         </View>
       ))}
-      {row.tasks.map((task, index) => <TaskCard key={index} styles={styles} task={task} onOpenTask={onOpenTask} />)}
+      {row.tasks.map((task, index) => <TaskCard key={index} styles={styles} task={task} exportedAt={exportedAt} onOpenTask={onOpenTask} />)}
     </View>
   );
 }

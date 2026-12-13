@@ -21,6 +21,7 @@ function screen(data: unknown) {
     "../shared/roadmap-schema.ts": { HORIZONS },
     "./controls.tsx": load("controls.tsx"),
     "./MilestoneChange.tsx": { MilestoneChange: () => null },
+    "./RecordEdit.tsx": { RecordEdit: () => null },
     "./roadmap-chart-model.ts": { buildLanes, buildTimeline },
     "./RoadmapLanes.tsx": load("RoadmapLanes.tsx", { "./roadmap-chart-model.ts": { SEGMENTS } }),
     "./RoadmapTimeline.tsx": load("RoadmapTimeline.tsx"),
