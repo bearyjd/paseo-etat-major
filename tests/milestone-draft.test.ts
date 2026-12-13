@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGitHubDraft, createGitHubMilestoneDraft } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
+import { createMilestoneLinkStore } from "../server/review-links.ts";
 import type { ReviewPatch } from "../server/review-patch.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { fakeServer } from "./fake-server.ts";
@@ -89,6 +90,7 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { throw new Error("Task publisher must not run."); },
     createMilestoneDraft: async () => { published++; return { ok: true, number: 21, head: newCommit }; },
+    milestoneLinks: createMilestoneLinkStore(join(directory, "milestone-links")),
   });
   t.after(stop);
 
@@ -106,7 +108,7 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
   assert.deepEqual(await submit({ ...input, horizon: "later" }), { ok: false, code: "milestone-changed" });
   assert.deepEqual(await submit(input, "f".repeat(64)), { ok: false, code: "milestone-changed" });
   assert.equal(published, 0);
-  assert.deepEqual(await submit(), { ok: true, number: 21 });
+  assert.deepEqual(await submit(), { ok: true, number: 21, remembered: true });
   assert.equal(published, 1);
 
   const file = join(directory, "milestones", source.project, "m1-first-release.md");

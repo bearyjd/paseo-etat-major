@@ -24,7 +24,9 @@ const draftErrors = {
 } satisfies Record<Extract<MilestoneDraftResult, { ok: false }>["code"], string>;
 
 // Proposes a horizon change as a Git patch. It never writes to the workspace.
-export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number] }) {
+export function MilestoneMove({ styles, milestone, horizon, onPublished }: {
+  styles: Styles; milestone: string; horizon: (typeof HORIZONS)[number]; onPublished?: (repository: string, number: number) => void;
+}) {
   const prepare = useRpc(milestonePrepareMove);
   const create = useRpc(milestoneCreateDraft);
   const [patch, setPatch] = useState<{
@@ -57,7 +59,11 @@ export function MilestoneMove({ styles, milestone, horizon }: { styles: Styles; 
     setNotice(null);
     try {
       const reply = await create({ move: { milestone, horizon: current.horizon }, digest: current.draft.digest });
-      if (reply.ok) setPull({ repository: current.draft.repository, number: reply.number });
+      if (reply.ok && reply.remembered && onPublished) onPublished(current.draft.repository, reply.number);
+      else if (reply.ok) {
+        setPull({ repository: current.draft.repository, number: reply.number });
+        if (!reply.remembered) setNotice({ text: "The PR exists, but its link could not be saved, so its status will not show here.", error: true });
+      }
       else setNotice({ text: draftErrors[reply.code], error: true });
     } catch {
       setNotice({ text: draftErrors["github-failed"], error: true });
