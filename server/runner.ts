@@ -217,7 +217,20 @@ function parseVersion(stdout: string): string | undefined {
   return major === 0 && minor >= 1 && minor <= 5 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
 }
 
+export interface MilestoneProposal {
+  // Milestone ID inside the configured project, such as `m3`.
+  readonly milestone: string;
+  // The `revision` the export showed for it.
+  readonly base: string;
+  readonly set: Readonly<Record<string, unknown>>;
+}
+export type ProposalResult =
+  | { readonly ok: true; readonly patch: string }
+  | { readonly ok: false; readonly code: "stale" | "unsupported" | "invalid" | "failed" };
+
 export interface Runner {
+  // `milestone propose`: asks État-major for a patch. It writes nothing; the plugin never edits records.
+  proposeMilestone(settings: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult>;
   // Runs (or joins) one export. Concurrent identical calls share one child; a call for another
   // view or different (exe, workspace, project, prs, releases) while one is running returns BUSY.
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
@@ -311,7 +324,40 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  async function proposeMilestone(s: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult> {
+    const failed = { ok: false, code: "failed" } as const;
+    try {
+      if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return failed;
+      const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
+      if (!exe.ok) return failed;
+      const ws = await validateWorkspace(s.workspace, { fs: d.fs });
+      if (!ws.ok || isInside(exe.realpath, ws.realpath)) return failed;
+      const home = await d.fs.mkdtemp(join(d.tmpdir, "etat-major-home-"));
+      try {
+        const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
+        if (!("version" in version)) return failed;
+        const file = join(home, "proposal.json");
+        const body = JSON.stringify({ schema: "etat-major/milestone-proposal@1", milestone: proposal.milestone, base: proposal.base, set: proposal.set });
+        await d.fs.writeFile(file, body, { mode: 0o600 });
+        const args = ["milestone", "propose", file, `--project=${s.project}`, `--workspace=${ws.realpath}`];
+        const o = await runChild(d, exe.realpath, args, ws.realpath, home);
+        if (o.kind === "ok") return o.stdout ? { ok: true, patch: o.stdout } : failed;
+        if (o.kind !== "exit") return failed;
+        // Exit 1 is only ever the stale refusal. Exit 2 is bad input, or an exporter without the command.
+        if (o.status === 1 && /^error: stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
+        if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: 'milestone'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+        if (o.status === 2) return { ok: false, code: "invalid" };
+        return failed;
+      } finally {
+        await d.fs.rm(home, { recursive: true, force: true }).catch(() => d.log({ code: "EXPORT_FAILED", detail: "temp cleanup failed" }));
+      }
+    } catch {
+      return failed;
+    }
+  }
+
   return {
+    proposeMilestone,
     exportPlanning: (s) => run(PLANNING, s),
     exportDiscover: (s) => run(DISCOVER, s),
     generateProjectBrief: (s) => run(PROJECT_BRIEF, s),

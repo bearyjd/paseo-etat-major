@@ -13,6 +13,7 @@ const errors = {
   "milestone-changed": "The milestone could not be matched to its source file. Refresh Planning and check the workspace.",
   "not-prepared": "A patch could not be prepared from this file. Check that its horizon is now, next or later and that the file is not very large.",
   "no-change": "The milestone is already in that horizon.",
+  stale: "État-major has newer records than this export. Refresh Planning, check the current milestone, then preview again.",
 } satisfies Record<Extract<MilestoneMoveResult, { ok: false }>["code"], string>;
 
 const draftErrors = {

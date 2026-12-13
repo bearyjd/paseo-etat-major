@@ -14,6 +14,7 @@ Existing exports can omit the object. An empty milestone list represents an empt
 | `milestones[].task_ids` and `feature_ids` | Project-scoped IDs taken from task milestone assignments and feature milestone references. Use the same IDs as the existing Planning rows. A task can appear directly and through a feature. Show it once per milestone. |
 | `task_details` | A bounded list keyed by task ID. Include authored acceptance items and the unresolved dependency IDs that explain the derived lane. Preserve whether each referenced dependency is open, missing, or unavailable in the snapshot. Use the same project-scoped dependency resolution as upstream board derivation. |
 | `feature_details` | A bounded list keyed by feature ID. Include authored acceptance item IDs and text, with item state `unverified` in the current schema. Task acceptance and feature-level acceptance remain separate from an individual checklist item. |
+| `milestones[].revision` | Optional 16-character digest of the milestone record. The plugin sends it back as `base` to `milestone propose`; a changed record is refused as stale. Older exporters omit it. |
 | `complete` and `omitted` | An explicit coverage indicator and omission counts for capped lists. Signal unknown coverage when loading or validation leaves the milestone graph incomplete. |
 
 Keep the existing task `state` and `evidence` authoritative for the plugin's task display. Preserve an authored blocked state when there is no dependency to name. The RPC `exportedAt` shows when the export ran.

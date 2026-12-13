@@ -16,5 +16,6 @@ export interface FsLike {
   realpath(path: string): Promise<string>;
   access(path: string, mode: number): Promise<void>;
   mkdtemp(prefix: string): Promise<string>;
+  writeFile(path: string, data: string, options: { mode: number }): Promise<void>;
   rm(path: string, options: { recursive: true; force: true }): Promise<void>;
 }

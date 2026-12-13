@@ -13,7 +13,7 @@ const MilestoneMoveResult = z.discriminatedUnion("ok", [
     patch: z.string().max(PATCH_LIMIT),
     draft: z.object({ repository: GitHubRepository, digest: Digest }).optional(),
   }),
-  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change"]) }),
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change", "stale"]) }),
 ]);
 export type MilestoneMoveResult = z.infer<typeof MilestoneMoveResult>;
 

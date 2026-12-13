@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- A milestone move asks État-major's `milestone propose` for its patch when the export carries a milestone `revision`, and refuses a record that changed since the export as stale. Needs an exporter with the command; older exporters keep the horizon-only patch.
+
 ## 0.9.5 (2026-12-12)
 
 - Propose a milestone's horizon change from its detail. **Move to** prepares a bounded Git patch that changes only the `horizon` line, shows it, and copies it on request. The plugin writes nothing, refuses a move when the source file no longer matches the export, and keeps the patch from outliving a refresh. [#58](https://github.com/bearyjd/paseo-etat-major/pull/58)

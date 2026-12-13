@@ -4,7 +4,7 @@ import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareMove, type MilestoneDraftResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
-import { prepareMilestoneMovePatch } from "./milestone-patch.ts";
+import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createReviewLinkStore } from "./review-links.ts";
@@ -143,11 +143,17 @@ export function createPlugin(
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { ok: false, code: "unavailable" } as const;
     const listed = snapshot.data.roadmap?.milestones.filter((row) => row.id === input.milestone) ?? [];
     if (listed.length !== 1) return { ok: false, code: "milestone-changed" } as const;
-    const change = await prepareMilestoneMovePatch(state.values.workspace, state.values.project, input, listed[0]!.horizon);
+    const row = listed[0]!;
+    const values = state.values;
+    const local = input.milestone.slice(values.project!.length + 1);
+    // An exporter that sent a revision also has the proposal command; ask it, so a changed record is refused as stale.
+    const change = row.revision
+      ? await prepareMilestoneProposalPatch(values.workspace!, values.project!, input, row.horizon, (set) => runner.proposeMilestone(values, { milestone: local, base: row.revision!, set }))
+      : await prepareMilestoneMovePatch(values.workspace!, values.project!, input, row.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
     if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, revision: state.revision } as const;
-    return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
+    return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "stale" ? "stale" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
   server.handle(milestonePrepareMove, async (input): Promise<MilestoneMoveResult> => {

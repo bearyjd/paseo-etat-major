@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
+import { prepareMilestoneProposalPatch } from "../server/milestone-patch.ts";
+import { createPlugin } from "../server/plugin.ts";
+import { createRunner } from "../server/runner.ts";
+import { PlanningPayload } from "../shared/planning-schema.ts";
+import { RoadmapPayload } from "../shared/roadmap-schema.ts";
+import { fakeServer } from "./fake-server.ts";
+import { SETTINGS, harness, type Script } from "./runner-harness.ts";
+
+const project = "paseo-etat-major";
+const id = `${project}/m1`;
+const path = `milestones/${project}/m1-first-release.md`;
+const source = await readFile(new URL(`../pilot/${path}`, import.meta.url), "utf8");
+const proposed = source.replace("horizon: now", "horizon: next");
+const gitPatch = `diff --git a/${path} b/${path}\n` + createTwoFilesPatch(`a/${path}`, `b/${path}`, source, proposed, "", "", { headerOptions: FILE_HEADERS_ONLY, context: 2 });
+const REVISION = "28792dccb53a3d68";
+
+async function workspace(t: { after: (callback: () => Promise<void>) => void }) {
+  const root = await mkdtemp(join(tmpdir(), "paseo-propose-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "milestones", project), { recursive: true });
+  await writeFile(join(root, path), source);
+  return root;
+}
+
+const script = (reply: { stdout?: string; stderr?: string; code?: number }): Script => (c) => (c.args[0] === "--version" ? { stdout: "etat-major 0.5.2\n" } : reply);
+const propose = { milestone: "m1", base: REVISION, set: { horizon: "next" } };
+
+test("the runner passes a private proposal file to `milestone propose` and returns the patch", async () => {
+  const h = harness(script({ stdout: "PATCH" }));
+  assert.deepEqual(await createRunner(h.deps).proposeMilestone(SETTINGS, propose), { ok: true, patch: "PATCH" });
+  const call = h.calls.find((c) => c.args[0] === "milestone")!;
+  assert.deepEqual(call.args.slice(0, 2), ["milestone", "propose"]);
+  assert.ok(call.args.includes("--project=harbor") && call.args.includes("--workspace=/srv/ws"));
+  const [file] = Object.keys(h.fs.written);
+  assert.ok(call.args[2] === file && !file!.startsWith("/srv/ws"));
+  assert.deepEqual(JSON.parse(h.fs.written[file!]!), { schema: "etat-major/milestone-proposal@1", milestone: "m1", base: REVISION, set: { horizon: "next" } });
+  assert.equal(h.fs.removed.length, 1);
+});
+
+test("exit codes map to stale, unsupported, invalid and failed", async () => {
+  const run = async (reply: Parameters<typeof script>[0]) => (await createRunner(harness(script(reply)).deps).proposeMilestone(SETTINGS, propose));
+  assert.deepEqual(await run({ code: 1, stderr: "error: stale: the milestone changed\n" }), { ok: false, code: "stale" });
+  assert.deepEqual(await run({ code: 1, stderr: "something else\n" }), { ok: false, code: "failed" });
+  assert.deepEqual(await run({ code: 2, stderr: "etat-major: error: argument command: invalid choice: 'milestone' (choose from trace)\n" }), { ok: false, code: "unsupported" });
+  assert.deepEqual(await run({ code: 2, stderr: "error: set.horizon: invalid value\n" }), { ok: false, code: "invalid" });
+  assert.deepEqual(await run({ stdout: "" }), { ok: false, code: "failed" });
+});
+
+test("the runner refuses an unconfigured project or an executable inside the workspace", async () => {
+  const h = harness(script({ stdout: "PATCH" }));
+  assert.deepEqual(await createRunner(h.deps).proposeMilestone({ ...SETTINGS, project: "-a" }, propose), { ok: false, code: "failed" });
+  assert.equal(h.calls.length, 0);
+});
+
+test("the proposal patch is rebuilt into the proposed text and matches the exported file", async (t) => {
+  const root = await workspace(t);
+  const result = await prepareMilestoneProposalPatch(root, project, { milestone: id, horizon: "next" }, "now", async () => ({ ok: true, patch: gitPatch }));
+  assert.equal(result.kind, "patch");
+  if (result.kind !== "patch") return;
+  assert.equal(result.proposed, proposed);
+  assert.equal(result.path, path);
+  assert.equal(await readFile(join(root, path), "utf8"), source);
+});
+
+test("stale, unsupported, a patch for another file and a no-op are all refused", async (t) => {
+  const root = await workspace(t);
+  const move = { milestone: id, horizon: "next" } as const;
+  const asks = (r: Awaited<ReturnType<Parameters<typeof prepareMilestoneProposalPatch>[4]>>) => prepareMilestoneProposalPatch(root, project, move, "now", async () => r);
+  assert.deepEqual(await asks({ ok: false, code: "stale" }), { kind: "stale" });
+  assert.deepEqual(await asks({ ok: false, code: "unsupported" }), { kind: "unavailable" });
+  assert.deepEqual(await asks({ ok: true, patch: gitPatch.replaceAll("m1-first-release", "m2-other") }), { kind: "unavailable" });
+  assert.deepEqual(await asks({ ok: true, patch: `${gitPatch}${gitPatch}` }), { kind: "unavailable" });
+  assert.deepEqual(await prepareMilestoneProposalPatch(root, project, { milestone: id, horizon: "now" }, "now", async () => { throw new Error("must not ask"); }), { kind: "no-change" });
+});
+
+test("a revision in the export sends the preview through État-major, and a stale answer says so", async (t) => {
+  const root = await workspace(t);
+  const exported = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
+  const withRevision = { ...exported, roadmap: { ...exported.roadmap!, milestones: exported.roadmap!.milestones.map((m) => ({ ...m, revision: REVISION })) } };
+  const host = fakeServer({ executable: "/test/etat-major", workspace: root, project: exported.project });
+  const asked: unknown[] = [];
+  let reply: Awaited<ReturnType<Parameters<typeof createPlugin>[1]["proposeMilestone"]>> = { ok: true, patch: gitPatch };
+  const stop = createPlugin(host.ctx as never, {
+    exportPlanning: async () => ({ ok: true, data: withRevision, exportedAt: "2026-12-06T12:00:00Z", version: "0.5.2" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async (_s, p) => (asked.push(p), reply),
+  }, () => Date.UTC(2026, 11, 6, 12), { readConfig: async () => undefined, createDraft: async () => { throw new Error("no"); } });
+  t.after(stop);
+  const input = { milestone: `${exported.project}/m1`, horizon: "next" } as const;
+  const ok = await host.call("etat-major.milestone.prepare-move", input);
+  assert.ok(ok.ok && ok.patch === gitPatch);
+  assert.deepEqual(asked, [{ milestone: "m1", base: REVISION, set: { horizon: "next" } }]);
+  reply = { ok: false, code: "stale" };
+  assert.deepEqual(await host.call("etat-major.milestone.prepare-move", input), { ok: false, code: "stale" });
+});
+
+test("the roadmap schema accepts a 16-character revision, tolerates its absence and rejects a malformed one", async () => {
+  const exported = JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8"));
+  const parse = (revision?: unknown) => RoadmapPayload.safeParse({ ...exported.roadmap, milestones: exported.roadmap.milestones.map((m: object) => ({ ...m, ...(revision === undefined ? {} : { revision }) })) }).success;
+  assert.equal(parse(), true);
+  assert.equal(parse(REVISION), true);
+  assert.equal(parse("ABCDEF0123456789"), false);
+  assert.equal(parse("short"), false);
+});

@@ -14,6 +14,8 @@ export const RoadmapPayload = z.object({
     target_date: z.iso.date().nullable(),
     task_ids: z.array(ScopedId).max(20),
     feature_ids: z.array(ScopedId).max(20),
+    // Digest of the milestone record; sent back as `base` so a changed record is refused as stale. Absent from older exporters.
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
     // Absent from exporters before checkpoints. A checkpoint names the proof that would close it.
     checkpoints: z.array(z.object({
       id: z.string(), title: z.string(), proof: z.enum(PROOFS), state: z.literal("unverified"),
