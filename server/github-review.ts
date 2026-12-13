@@ -236,10 +236,12 @@ async function publishDraft(
         if (!pull) throw error;
       }
     }
+    if (subject.rejectClosed && pull.state === "closed" && pull.head.repo.full_name.toLowerCase() === config.repository) {
+      return { ok: false, code: "pr-closed" };
+    }
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
       throw new BaseChanged();
     }
-    if (subject.rejectClosed && pull.state === "closed") return { ok: false, code: "pr-closed" };
     return { ok: true, number: pull.number, head };
   } catch (error) {
     return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };

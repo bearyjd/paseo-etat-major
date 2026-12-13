@@ -46,6 +46,10 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
 
   const link = status?.kind === "linked" ? status : null;
   const pending = link !== null && (link.state === "draft" || link.state === "open");
+  const unreadable = status?.kind === "unavailable" || link?.state === "unavailable";
+  // Merged, but this export still shows the old horizon: the workspace has not caught up.
+  const behind = link?.state === "merged" && link.proposal !== undefined && link.proposal.horizon !== horizon;
+  const paused = pending || unreadable || behind;
   const url = link && `https://github.com/${link.repository}/pull/${link.number}`;
 
   async function open(target: string) {
@@ -65,8 +69,10 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
           {link.proposal ? <Text style={styles.text.strong}>{`Proposed move to ${LABELS[link.proposal.horizon]}`}</Text>
             : !refreshing && link.state !== "unavailable" ? <Text style={styles.text.muted}>Open GitHub to see the current proposal.</Text> : null}
           {pending ? <Text style={styles.text.body}>This proposal is waiting for review. Moves are paused until it is merged or closed.</Text> : null}
-          {link.state === "merged" ? <Text style={styles.text.body}>Merged. Refresh Planning to see the milestone in its new horizon.</Text> : null}
-          {link.state === "closed" ? <Text style={styles.text.body}>Closed without merging. Delete its branch on GitHub before proposing the same move again.</Text> : null}
+          {behind ? <Text style={styles.text.body}>Merged. Refresh Planning to see the milestone in its new horizon. Moves are paused until then.</Text> : null}
+          {link.state === "merged" && !behind ? <Text style={styles.text.body}>Merged.</Text> : null}
+          {link.state === "closed" ? <Text style={styles.text.body}>Closed without merging. Reopen it on GitHub, or change the milestone file and preview the move again.</Text> : null}
+          {link.state === "unavailable" ? <Text style={styles.text.body}>Moves are paused until the status can be read.</Text> : null}
           <Text selectable style={styles.text.muted}>{url}</Text>
           <View style={styles.row}>
             <Button styles={styles} label="View milestone PR" onPress={() => void open(url)} />
@@ -76,11 +82,12 @@ export function MilestoneChange({ styles, milestone, horizon }: { styles: Styles
         </View>
       ) : status?.kind === "unavailable" ? (
         <View style={styles.tight}>
-          <Text style={styles.text.warning}>Milestone PR status is unavailable.</Text>
+          <Text style={styles.text.warning}>Milestone PR status is unavailable. Moves are paused until it can be read.</Text>
           <Button styles={styles} label="Refresh PR status" disabled={refreshing} onPress={() => void refresh()} />
         </View>
       ) : null}
-      {status !== null && !pending ? (
+      {status === null ? <Text style={styles.text.muted}>Checking milestone PR status.</Text> : null}
+      {status !== null && !paused ? (
         <MilestoneMove styles={styles} milestone={milestone} horizon={horizon}
           onPublished={(repository, number) => { setStatus({ kind: "linked", repository, number, state: "draft" }); void refresh(); }} />
       ) : null}

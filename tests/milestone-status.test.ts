@@ -131,20 +131,45 @@ test("a pending PR shows its status and pauses new moves", async () => {
   assert.deepEqual(p.opened, ["https://github.com/example/project/pull/21"]);
 });
 
-test("a merged or closed PR explains itself and offers moves again", async () => {
-  const merged = texts(await panel(linked("merged")).settle());
-  assert.ok(merged.includes("Milestone PR #21 · Merged"));
-  assert.ok(merged.some((line) => line.startsWith("Merged. Refresh Planning")));
-  assert.ok(merged.includes("MOVE CONTROLS"));
+test("a merged PR pauses moves until the export shows the new horizon, then offers them again", async () => {
+  const behind = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "next" })).settle());
+  assert.ok(behind.includes("Milestone PR #21 · Merged"));
+  assert.ok(behind.some((line) => line.startsWith("Merged. Refresh Planning")));
+  assert.ok(!behind.includes("MOVE CONTROLS"));
+  const applied = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "now" })).settle());
+  assert.ok(applied.includes("Merged."));
+  assert.ok(applied.includes("MOVE CONTROLS"));
+});
+
+test("a closed PR explains how to continue and offers moves again", async () => {
   const closed = texts(await panel(linked("closed")).settle());
-  assert.ok(closed.some((line) => line.startsWith("Closed without merging.")));
+  assert.ok(closed.some((line) => line.startsWith("Closed without merging. Reopen it")));
   assert.ok(closed.includes("MOVE CONTROLS"));
 });
 
-test("no link offers moves, and an unavailable status is shown without hiding them", async () => {
+test("no link offers moves, and an unreadable status keeps them paused", async () => {
   const none = texts(await panel({ kind: "none" }).settle());
   assert.ok(none.includes("MOVE CONTROLS") && !none.some((line) => line.startsWith("Milestone PR")));
   const down = texts(await panel({ kind: "unavailable" }).settle());
-  assert.ok(down.includes("Milestone PR status is unavailable."));
-  assert.ok(down.includes("MOVE CONTROLS"));
+  assert.ok(down.includes("Milestone PR status is unavailable. Moves are paused until it can be read."));
+  assert.ok(!down.includes("MOVE CONTROLS"));
+  const unreadable = texts(await panel(linked("unavailable")).settle());
+  assert.ok(unreadable.includes("Moves are paused until the status can be read."));
+  assert.ok(!unreadable.includes("MOVE CONTROLS"));
+});
+
+test("moves are not offered before the first status arrives", async () => {
+  const rt = hookRuntime();
+  const { MilestoneChange } = load("MilestoneChange.tsx", {
+    react: rt.react,
+    "react-native": { Text: "Text", View: "View" },
+    "@getpaseo/plugin/client": { useRpc: () => () => new Promise(() => {}), openExternalUrl: async () => {} },
+    "../shared/milestone-contract.ts": milestone,
+    "../shared/roadmap-schema.ts": { HORIZONS },
+    "./controls.tsx": load("controls.tsx"),
+    "./MilestoneMove.tsx": { MilestoneMove: () => ({ type: "Text", props: { children: "MOVE CONTROLS" } }) },
+  });
+  const shown = texts(rt.render(MilestoneChange, { styles: makeStyles(sentinelTheme, { compact: true }), milestone: "project/m1", horizon: "now" } as Props));
+  assert.ok(shown.includes("Checking milestone PR status."));
+  assert.ok(!shown.includes("MOVE CONTROLS"));
 });

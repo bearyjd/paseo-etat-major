@@ -123,3 +123,18 @@ test("a retry that finds a closed milestone PR reports it instead of presenting 
   const open = mockGitHub("etat-major/milestone", undefined, "open");
   assert.equal((await createGitHubMilestoneDraft(config, move, change, open.send)).ok, true);
 });
+
+test("a closed milestone PR whose head differs is reported as closed, not as a changed base", async () => {
+  const gh = mockGitHub("etat-major/milestone");
+  const old = { number: 20, state: "closed", head: { sha: "e".repeat(40), repo: { full_name: config.repository } }, base: { ref: "main" } };
+  const send: typeof fetch = async (url, input) => {
+    const target = new URL(String(url));
+    if (input?.method !== "POST" && target.pathname.endsWith("/pulls")) return Response.json([old]);
+    return gh.send(url, input);
+  };
+  assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, send), { ok: false, code: "pr-closed" });
+  const fresh = mockGitHub("etat-major/milestone");
+  const stale: typeof fetch = async (url, input) => new URL(String(url)).pathname.endsWith("/pulls") && input?.method !== "POST"
+    ? Response.json([{ ...old, state: "open" }]) : fresh.send(url, input);
+  assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, stale), { ok: false, code: "base-changed" });
+});

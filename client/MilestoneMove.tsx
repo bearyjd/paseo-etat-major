@@ -19,7 +19,7 @@ const draftErrors = {
   unavailable: "Draft PR publishing is unavailable on this daemon.",
   "milestone-changed": "The milestone or destination changed. Preview the patch again.",
   "base-changed": "The milestone on GitHub differs from this workspace. Sync the workspace and preview the patch again.",
-  "pr-closed": "A pull request for this move was already closed. Delete its branch on GitHub, then preview again.",
+  "pr-closed": "A pull request for this move was already closed. Reopen it on GitHub, or change the milestone file and preview again.",
   "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
 } satisfies Record<Extract<MilestoneDraftResult, { ok: false }>["code"], string>;
 
