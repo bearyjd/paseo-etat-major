@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Remember the pull request when a milestone move is published as a draft. Reopening the milestone shows **Milestone PR #N** with its Draft, Open, Merged or Closed status. Moves are paused while the proposal is waiting for review, while its status cannot be read, and after it merges until Planning shows the new horizon. The daemon stores each link in a private `milestones` directory beside the review links. [#67](https://github.com/bearyjd/paseo-etat-major/pull/67)
+
 ## 0.9.6 (2026-12-12)
 
 - Publish a milestone horizon move as a draft pull request. When draft PR publishing is configured, the move preview offers **Create draft PR**. The server re-reads the milestone file and checks the preview digest first, so an edit after the preview is refused. The branch uses its own `etat-major/milestone/` prefix, a closed pull request is reported instead of presented as new, and task review drafts are unchanged. [#60](https://github.com/bearyjd/paseo-etat-major/pull/60)

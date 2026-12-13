@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createGitHubDraft, createGitHubMilestoneDraft } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
+import { createMilestoneLinkStore } from "../server/review-links.ts";
 import type { ReviewPatch } from "../server/review-patch.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { fakeServer } from "./fake-server.ts";
@@ -89,6 +90,7 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { throw new Error("Task publisher must not run."); },
     createMilestoneDraft: async () => { published++; return { ok: true, number: 21, head: newCommit }; },
+    milestoneLinks: createMilestoneLinkStore(join(directory, "milestone-links")),
   });
   t.after(stop);
 
@@ -106,7 +108,7 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
   assert.deepEqual(await submit({ ...input, horizon: "later" }), { ok: false, code: "milestone-changed" });
   assert.deepEqual(await submit(input, "f".repeat(64)), { ok: false, code: "milestone-changed" });
   assert.equal(published, 0);
-  assert.deepEqual(await submit(), { ok: true, number: 21 });
+  assert.deepEqual(await submit(), { ok: true, number: 21, remembered: true });
   assert.equal(published, 1);
 
   const file = join(directory, "milestones", source.project, "m1-first-release.md");
@@ -120,4 +122,19 @@ test("a retry that finds a closed milestone PR reports it instead of presenting 
   assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, gh.send), { ok: false, code: "pr-closed" });
   const open = mockGitHub("etat-major/milestone", undefined, "open");
   assert.equal((await createGitHubMilestoneDraft(config, move, change, open.send)).ok, true);
+});
+
+test("a closed milestone PR whose head differs is reported as closed, not as a changed base", async () => {
+  const gh = mockGitHub("etat-major/milestone");
+  const old = { number: 20, state: "closed", head: { sha: "e".repeat(40), repo: { full_name: config.repository } }, base: { ref: "main" } };
+  const send: typeof fetch = async (url, input) => {
+    const target = new URL(String(url));
+    if (input?.method !== "POST" && target.pathname.endsWith("/pulls")) return Response.json([old]);
+    return gh.send(url, input);
+  };
+  assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, send), { ok: false, code: "pr-closed" });
+  const fresh = mockGitHub("etat-major/milestone");
+  const stale: typeof fetch = async (url, input) => new URL(String(url)).pathname.endsWith("/pulls") && input?.method !== "POST"
+    ? Response.json([{ ...old, state: "open" }]) : fresh.send(url, input);
+  assert.deepEqual(await createGitHubMilestoneDraft(config, move, change, stale), { ok: false, code: "base-changed" });
 });

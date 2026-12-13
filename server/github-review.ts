@@ -236,10 +236,12 @@ async function publishDraft(
         if (!pull) throw error;
       }
     }
+    if (subject.rejectClosed && pull.state === "closed" && pull.head.repo.full_name.toLowerCase() === config.repository) {
+      return { ok: false, code: "pr-closed" };
+    }
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) {
       throw new BaseChanged();
     }
-    if (subject.rejectClosed && pull.state === "closed") return { ok: false, code: "pr-closed" };
     return { ok: true, number: pull.number, head };
   } catch (error) {
     return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };
@@ -248,15 +250,26 @@ async function publishDraft(
   }
 }
 
-export async function getGitHubReviewStatus(
+export function getGitHubReviewStatus(
   config: GitHubConfig, number: number, task: string, head: string, send: Network = globalThis.fetch,
+): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
+  return pullStatus(config, number, `etat-major/review/${task}-`, head, send);
+}
+
+export function getGitHubMilestoneStatus(
+  config: GitHubConfig, number: number, milestone: string, head: string, send: Network = globalThis.fetch,
+): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
+  return pullStatus(config, number, `etat-major/milestone/${milestone}-`, head, send);
+}
+
+async function pullStatus(
+  config: GitHubConfig, number: number, prefix: string, head: string, send: Network,
 ): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
     const request = githubRequest(config, send, controller.signal);
     const pull = await request(`pulls/${number}`, PullState);
-    const prefix = `etat-major/review/${task}-`;
     if (pull.number !== number || pull.head.repo.full_name.toLowerCase() !== config.repository ||
         !pull.head.ref.startsWith(prefix) || !/^[a-f0-9]{24}$/.test(pull.head.ref.slice(prefix.length))) {
       return { state: "unavailable", sameProposal: false };

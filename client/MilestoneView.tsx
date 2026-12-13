@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
-import { MilestoneMove } from "./MilestoneMove.tsx";
+import { MilestoneChange } from "./MilestoneChange.tsx";
 import type { RoadmapVm } from "./roadmap-view-model.ts";
 import type { Styles } from "./styles.ts";
 
@@ -36,7 +36,7 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
       <Text style={styles.text.detailTitle}>{row.title}</Text>
       {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
       <Text style={styles.text.body}>{row.outcome}</Text>
-      <MilestoneMove key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} />
+      <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} />
       {row.checkpoints.map((line, index) => <Text key={index} style={styles.text.body}>{line}</Text>)}
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>

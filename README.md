@@ -180,7 +180,7 @@ gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
 ### Propose a horizon change
 
-The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The plugin does not yet remember or track a milestone PR after you leave the screen. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
+The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The daemon remembers the PR, so the milestone shows **Milestone PR #N** with its status (Draft, Open, Merged or Closed) whenever you reopen it. **Refresh PR status** checks again and **View milestone PR** opens it. While a proposal is Draft or Open, **Move to** is paused. When it is Merged, moves stay paused until you refresh Planning and the milestone shows its new horizon. When it is Closed, reopen it on GitHub, or change the milestone file and preview the move again. If the status cannot be read, moves stay paused until it can. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
 
 ## Recorded inputs
 The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
@@ -302,7 +302,8 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.refresh`: the only call that re-runs the exporter over an existing cache entry.
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
-- `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file.
+- `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.
+- `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code

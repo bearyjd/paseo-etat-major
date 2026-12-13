@@ -81,7 +81,7 @@ test("the contract accepts only scoped ids and the three horizons", () => {
   }
 });
 
-function panel(reply: unknown, draft: unknown = { ok: true, number: 21 }) {
+function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remembered: true }) {
   const rt = hookRuntime();
   const calls: unknown[] = [];
   const opened: string[] = [];
