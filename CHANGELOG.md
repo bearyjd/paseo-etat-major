@@ -4,6 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## 0.9.6 (2026-12-12)
 
+- Publish a milestone horizon move as a draft pull request. When draft PR publishing is configured, the move preview offers **Create draft PR**. The server re-reads the milestone file and checks the preview digest first, so an edit after the preview is refused. The branch uses its own `etat-major/milestone/` prefix, a closed pull request is reported instead of presented as new, and task review drafts are unchanged. [#60](https://github.com/bearyjd/paseo-etat-major/pull/60)
 - Show each milestone checkpoint in the milestone detail as unverified, with the proof that would close it. Label research findings of kind `ux` as UI and UX. Both need an exporter newer than v0.5.1 (État-major #77 and #79). Older exporters still load and show neither. [#61](https://github.com/bearyjd/paseo-etat-major/pull/61)
 
 ## 0.9.5 (2026-12-12)
