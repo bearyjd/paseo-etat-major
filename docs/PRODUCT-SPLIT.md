@@ -9,6 +9,10 @@ This note is a proposal. It sets the intended split between the État-major appl
 
 The plugin should not grow its own authoring logic. When a behaviour decides what a roadmap or milestone should say, it belongs in État-major. When it helps a person find, read, compare or change a record, it belongs in the plugin.
 
+## How it is used
+
+Records are modified from a phone or a computer, not only reviewed there. The work is a loop. You explore the roadmap and its milestones, propose a change, review the previewed patch, then explore again to see the result. Each plugin screen should work at phone and desktop widths, and each change should return you to where you were exploring.
+
 ## What the plugin does today
 
 | Job | Plugin surface | Status |
@@ -50,9 +54,8 @@ Steps 1 to 3 need an upstream contract that accepts a bounded, versioned proposa
 
 ## Open questions
 
-1. Should milestone edits live in the plugin at all, or should the plugin only link out to État-major for them?
-2. Does a reviewer need to modify records from a phone, or only to review and explore there?
-3. Which upstream command would accept a milestone proposal, and is it planned?
-4. How should the plugin show that État-major has newer records than the last export, so a modification is never based on stale data?
+1. Which upstream command would accept a milestone proposal, and is it planned?
+2. How should the plugin show that État-major has newer records than the last export, so a modification is never based on stale data?
+3. After a change merges, how does the plugin bring you back to the same place in the roadmap with the refreshed data?
 
 Until these are answered, new plugin work is limited to navigation, exploration and Git-reviewed proposals.
