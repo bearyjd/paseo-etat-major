@@ -2,7 +2,7 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.9.8 (2026-12-13)
 
 - Open a milestone horizon move in GitHub's editor. When **Settings → GitHub editor** is set, the move preview offers **Prepare GitHub edit**. The daemon checks the file on the public repository, then the milestone view can copy the proposed file and open the editor under your own GitHub sign-in. The plugin writes nothing, and the check is refused if the milestone changed since the preview. [#70](https://github.com/bearyjd/paseo-etat-major/pull/70)
 
