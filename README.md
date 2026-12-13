@@ -11,7 +11,7 @@ The sidebar shows the configured project name and keeps task counts and session 
 | Start here | What you can do |
 | --- | --- |
 | **Planning** | Pick a task, see its delivery evidence and human acceptance, and follow **Why this task** to the decision and cited finding. [Trace](#trace) |
-| **Milestones** | Browse Now, Next, and Later, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
+| **Milestones** | See Now, Next, and Later as lanes with task progress, or on a timeline by target date, browse them as a list, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
 | **Code targets** | Inspect declared code paths and any recorded architecture revision, coverage, and gaps. [Code targets](#code-targets) |
 | **Discover** | Read decisions and research, follow **Delivery** back to the work, and generate a project research brief. [Discover](#discover-view) |
 | **Review** | Check acceptance criteria, then approve, reject, or request rework. Preview a Git patch, prepare a public GitHub edit, or open a draft PR if publishing is configured. [Review a task](#review-a-task) |
@@ -170,7 +170,7 @@ shown ahead of the review controls on apps that support session navigation.
 
 ## Milestones
 
-Open **Milestones** from Planning to browse Now, Next, and Later. Select a milestone to see its outcome, target date,
+Open **Milestones** from Planning. **Lanes** (the default) shows Now, Next and Later with a task progress bar per milestone, **Timeline** shows bars from the export date to each target date, and **List** browses one horizon at a time. Select a milestone to see its outcome, target date,
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
 and the authored acceptance checklist. Checkpoints appear as unverified steps that name the proof that would close them. **Open task** returns to its Planning detail.
 

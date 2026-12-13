@@ -3,10 +3,14 @@ import { Pressable, Text, View } from "react-native";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import { MilestoneChange } from "./MilestoneChange.tsx";
+import { RoadmapLanes } from "./RoadmapLanes.tsx";
+import { RoadmapTimeline } from "./RoadmapTimeline.tsx";
+import { buildLanes, buildTimeline } from "./roadmap-chart-model.ts";
 import type { RoadmapVm } from "./roadmap-view-model.ts";
 import type { Styles } from "./styles.ts";
 
 const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
+const VIEWS = ["Lanes", "Timeline", "List"] as const;
 type Milestone = RoadmapVm["milestones"][number];
 type Task = Milestone["tasks"][number];
 
@@ -53,9 +57,11 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
 export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; exportedAt?: string; onOpenTask: (id: string) => void }) {
   const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>("now");
   const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<(typeof VIEWS)[number]>("Lanes");
   if (!roadmap) {
     return <Text style={styles.text.muted}>{roadmap === null ? "The milestone export has an unexpected shape." : "Milestone data unavailable. Use an État-major exporter with milestone support."}</Text>;
   }
+  const open = (target: (typeof HORIZONS)[number], id: string) => { setHorizon(target); setSelected(id); };
   const rows = roadmap.milestones.filter((row) => row.horizon === horizon);
   // Resolve selection against the current export so a refresh cannot display old evidence.
   const matches = selected === null ? [] : rows.filter((row) => row.id === selected);
@@ -66,6 +72,16 @@ export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: 
       {!roadmap.complete ? <View accessibilityRole="alert" style={styles.cardWarning}><Text style={styles.text.warning}>Milestone data is incomplete.</Text></View> : null}
       {detail ? <MilestoneDetail styles={styles} row={detail} exportedAt={exportedAt} onBack={() => setSelected(null)} onOpenTask={onOpenTask} /> : (
         <>
+          <View accessibilityRole="tablist" style={styles.row}>
+            {VIEWS.map((item) => (
+              <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === view }} onPress={() => setView(item)} style={item === view ? styles.tabSelected : styles.tab}>
+                <Text style={item === view ? styles.text.tabSelected : styles.text.tab}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {view === "Lanes" ? <RoadmapLanes styles={styles} lanes={buildLanes(roadmap)} onOpen={open} /> : null}
+          {view === "Timeline" ? <RoadmapTimeline styles={styles} timeline={buildTimeline(roadmap, exportedAt)} onOpen={open} /> : null}
+          {view === "List" ? <>
           <View accessibilityRole="tablist" style={styles.row}>
             {HORIZONS.map((item) => (
               <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === horizon }} onPress={() => { setHorizon(item); setSelected(null); }} style={item === horizon ? styles.tabSelected : styles.tab}>
@@ -80,6 +96,7 @@ export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: 
               {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
             </Pressable>
           ))}
+          </> : null}
         </>
       )}
     </View>

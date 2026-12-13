@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Add a roadmap overview to Milestones. **Lanes** shows Now, Next and Later as lanes (stacked on a phone, columns on a wide screen). Each milestone card has a progress bar built from its linked tasks (done, in review, in progress, blocked, to do), the same counts as text, unverified checkpoints and the target date. **Timeline** draws a bar from the export date to each target date, marks overdue milestones, and lists milestones without a target date below. The existing **List** view remains. Selecting a card opens the milestone detail. The views use plain React Native elements, so no chart dependency is added. [#73](https://github.com/bearyjd/paseo-etat-major/pull/73)
+
 ## 0.9.8 (2026-12-13)
 
 - Open a milestone horizon move in GitHub's editor. When **Settings → GitHub editor** is set, the move preview offers **Prepare GitHub edit**. The daemon checks the file on the public repository, then the milestone view can copy the proposed file and open the editor under your own GitHub sign-in. The plugin writes nothing, and the check is refused if the milestone changed since the preview. [#70](https://github.com/bearyjd/paseo-etat-major/pull/70)

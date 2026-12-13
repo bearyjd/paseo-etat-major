@@ -2,6 +2,7 @@ import type { RoadmapPayload } from "../shared/roadmap-schema.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { findOne, localId } from "./links.ts";
 import { acceptance, recordedText } from "./trace-view-model.ts";
+import type { TaskState } from "../shared/planning-schema.ts";
 import type { PlanningVm } from "./view-model.ts";
 
 const ref = (value: string) => sanitizeText(value, CAPS.ref);
@@ -11,7 +12,7 @@ const PROOF_TEXT = { commit: "a commit", pr: "a merged pull request", check: "a 
 const MAX_MILESTONE_TASKS = 100;
 
 export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningVm, "lanes" | "features">) {
-  const tasks = planning.lanes.flatMap((lane) => lane.tasks.map((task) => ({ task, lane: lane.label })));
+  const tasks = planning.lanes.flatMap((lane) => lane.tasks.map((task) => ({ task, lane: lane.label, state: lane.state })));
   const taskDetails = (id: string) => findOne(roadmap.task_details, (row) => row.id, id);
   const featureDetails = (id: string) => findOne(roadmap.feature_details, (row) => row.id, id);
   const taskRow = (id: string) => {
@@ -23,6 +24,7 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       linkId: row ? localId(id) : null,
       title: row?.task.title ?? ref(id),
       lane: row?.lane ?? "Task not uniquely available",
+      state: (row?.state ?? null) as TaskState | null,
       evidence: row ? recordedText(row.task) : null,
       acceptance: row ? acceptance(row.task) : null,
       checklist: details.kind === "one" ? details.row.acceptance.map(prose) : null,
