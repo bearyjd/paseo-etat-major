@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
+import { SEGMENTS, buildLanes, buildTimeline } from "../client/roadmap-chart-model.ts";
 import { makeStyles } from "../client/styles.ts";
 import { buildPlanningVm } from "../client/view-model.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
@@ -20,6 +21,9 @@ function screen(data: unknown) {
     "../shared/roadmap-schema.ts": { HORIZONS },
     "./controls.tsx": load("controls.tsx"),
     "./MilestoneChange.tsx": { MilestoneChange: () => null },
+    "./roadmap-chart-model.ts": { buildLanes, buildTimeline },
+    "./RoadmapLanes.tsx": load("RoadmapLanes.tsx", { "./roadmap-chart-model.ts": { SEGMENTS } }),
+    "./RoadmapTimeline.tsx": load("RoadmapTimeline.tsx"),
   });
   const props = { styles, roadmap: model(data).roadmap, onOpenTask: (id: string) => opened.push(id) };
   return { render: () => rt.render(MilestoneView, props), opened };
@@ -27,6 +31,7 @@ function screen(data: unknown) {
 
 test("the real pilot export groups milestones and follows a task with merge evidence but unverified acceptance", () => {
   const view = screen(read("pilot-roadmap.json"));
+  press(view.render(), "List");
   let tree = view.render();
   press(tree, "Next");
   assert.ok(texts(view.render()).includes("No milestones in this horizon."));
@@ -56,6 +61,7 @@ test("partial data shows missing blockers and never claims an empty horizon is c
   detail.explicitly_blocked = true;
   detail.blockers = [{ id: "paseo-etat-major/0015", status: "missing" }];
   const view = screen(payload);
+  press(view.render(), "List");
   press(view.render(), "Later");
   assert.ok(texts(view.render()).includes("No milestones are available in this horizon."));
   press(view.render(), "Now");
