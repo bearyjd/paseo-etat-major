@@ -1,6 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import { GitHubRepository, PATCH_LIMIT, ReviewPullState } from "./review-contract.ts";
+import { EditorFile, GitHubRepository, PATCH_LIMIT, ReviewPullState } from "./review-contract.ts";
 import { HORIZONS, ScopedId } from "./roadmap-schema.ts";
 
 export const MilestoneMoveInput = z.object({ milestone: ScopedId, horizon: z.enum(HORIZONS) });
@@ -12,6 +12,7 @@ const MilestoneMoveResult = z.discriminatedUnion("ok", [
     ok: z.literal(true),
     patch: z.string().max(PATCH_LIMIT),
     draft: z.object({ repository: GitHubRepository, digest: Digest }).optional(),
+    editor: z.object({ repository: GitHubRepository, digest: Digest }).optional(),
   }),
   z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "not-prepared", "no-change"]) }),
 ]);
@@ -35,6 +36,19 @@ export const milestoneCreateDraft = defineRpc({
   name: "etat-major.milestone.create-draft",
   input: z.object({ move: MilestoneMoveInput, digest: Digest }),
   output: MilestoneDraftResult,
+});
+
+const MilestoneEditorResult = z.discriminatedUnion("ok", [
+  EditorFile,
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "milestone-changed", "base-changed", "github-failed", "too-large"]) }),
+]);
+export type MilestoneEditorResult = z.infer<typeof MilestoneEditorResult>;
+
+/** Checks the milestone file on public GitHub and returns its edit URL plus the proposed file, for browser review. */
+export const milestonePrepareEditor = defineRpc({
+  name: "etat-major.milestone.prepare-editor",
+  input: z.object({ move: MilestoneMoveInput, digest: Digest }),
+  output: MilestoneEditorResult,
 });
 
 const MilestoneStatus = z.discriminatedUnion("kind", [

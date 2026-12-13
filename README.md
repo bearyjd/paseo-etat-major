@@ -309,6 +309,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
+- `etat-major.milestone.prepare-editor`: verifies a milestone move preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.prepare-editor`: verifies the preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task.

@@ -53,12 +53,13 @@ export const reviewCreateDraft = defineRpc({
   output: DraftResult,
 });
 
+export const EditorFile = z.object({
+  ok: z.literal(true),
+  url: z.string().max(4096).regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/edit\/[^\s?#]+$/),
+  proposed: z.string().max(EDITOR_FILE_LIMIT),
+});
 const EditorResult = z.discriminatedUnion("ok", [
-  z.object({
-    ok: z.literal(true),
-    url: z.string().max(4096).regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/edit\/[^\s?#]+$/),
-    proposed: z.string().max(EDITOR_FILE_LIMIT),
-  }),
+  EditorFile,
   z.object({ ok: z.literal(false), code: z.enum(["unavailable", "task-changed", "base-changed", "github-failed", "too-large"]) }),
 ]);
 export type EditorResult = z.infer<typeof EditorResult>;
