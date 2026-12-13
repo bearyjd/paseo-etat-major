@@ -148,12 +148,12 @@ export function createPlugin(
     const local = input.milestone.slice(values.project!.length + 1);
     // An exporter that sent a revision also has the proposal command; ask it, so a changed record is refused as stale.
     const change = row.revision
-      ? await prepareMilestoneProposalPatch(values.workspace!, values.project!, input, row.horizon, (set) => runner.proposeMilestone(values, { milestone: local, base: row.revision!, set }))
+      ? await prepareMilestoneProposalPatch(values.workspace!, values.project!, input, row, (set) => runner.proposeMilestone(values, { milestone: local, base: row.revision!, set }))
       : await prepareMilestoneMovePatch(values.workspace!, values.project!, input, row.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
     if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, revision: state.revision } as const;
-    return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "stale" ? "stale" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
+    return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "stale" ? "stale" : change.kind === "rejected" ? "rejected" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
   server.handle(milestonePrepareMove, async (input): Promise<MilestoneMoveResult> => {

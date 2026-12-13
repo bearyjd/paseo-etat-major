@@ -178,9 +178,11 @@ The view reuses the Planning export and refresh action. It needs an exporter tha
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
 gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
-### Propose a horizon change
+### Propose a milestone change
 
 The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The plugin does not yet remember or track a milestone PR after you leave the screen. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
+
+With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer), État-major builds the patch with its `milestone propose` command, and a record that changed since the export is refused as stale. **Edit details** then lets you propose a new outcome, a new target date (or its removal) and a replaced checkpoint list. A blank field is left alone, and only fields you fill in are proposed. Checkpoints stay unverified until their proof exists. État-major checks every value, and its patch rewrites the milestone's frontmatter, so YAML comments in that file are not kept. Older exporters offer only the horizon move.
 
 ## Recorded inputs
 The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from

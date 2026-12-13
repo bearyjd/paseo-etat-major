@@ -51,6 +51,7 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       outcome: prose(milestone.outcome),
       targetDate: milestone.target_date,
       features,
+      checkpointRows: milestone.checkpoints.map(({ id, title, proof }) => ({ id, title, proof })),
       checkpoints: milestone.checkpoints.map((c) => `Checkpoint, unverified: ${title(c.title)}. Needs ${PROOF_TEXT[c.proof]}.`),
       tasks: [...taskIds].slice(0, MAX_MILESTONE_TASKS).map(taskRow),
       truncated: taskIds.size > MAX_MILESTONE_TASKS,

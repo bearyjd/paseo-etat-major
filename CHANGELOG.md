@@ -5,6 +5,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 ## Unreleased
 
 - A milestone move asks État-major's `milestone propose` for its patch when the export carries a milestone `revision`, and refuses a record that changed since the export as stale. Needs an exporter with the command; older exporters keep the horizon-only patch.
+- **Edit details** on a milestone proposes a new outcome, target date (or its removal) and checkpoint list as a Git patch built by État-major, with the same preview, copy and draft PR flow. Needs an exporter with `milestone propose`.
 - Accept État-major 0.6.x exporters. The plugin accepts exporters `>=0.1.0 <0.7.0`, and the project research brief requires `>=0.5.1 <0.7.0`.
 
 ## 0.9.5 (2026-12-12)

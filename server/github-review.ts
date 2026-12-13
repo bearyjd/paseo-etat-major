@@ -149,12 +149,18 @@ export function createGitHubDraft(
   }, change, send);
 }
 
+function milestoneTitle(move: MilestoneMoveInput): string {
+  const others = [move.outcome !== undefined && "outcome", move.target_date !== undefined && "target date", move.checkpoints !== undefined && "checkpoints"].filter(Boolean);
+  if (others.length === 0 && move.horizon) return `Move ${move.milestone} to ${move.horizon}`;
+  return `Update ${move.milestone}: ${[move.horizon && "horizon", ...others].filter(Boolean).join(", ")}`;
+}
+
 export function createGitHubMilestoneDraft(
   config: GitHubConfig, move: MilestoneMoveInput, change: ReviewPatch, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishDraft(config, {
-    prefix: "etat-major/milestone", id: move.milestone, title: `Move ${move.milestone} to ${move.horizon}`,
-    body: `Horizon proposal for \`${move.milestone}\`. See the milestone diff for the proposed change.`,
+    prefix: "etat-major/milestone", id: move.milestone, title: milestoneTitle(move),
+    body: `Milestone proposal for \`${move.milestone}\`. See the milestone diff for the proposed change.`,
     rejectClosed: true,
   }, change, send);
 }
