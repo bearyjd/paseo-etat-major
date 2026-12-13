@@ -224,6 +224,13 @@ export interface MilestoneProposal {
   readonly base: string;
   readonly set: Readonly<Record<string, unknown>>;
 }
+export interface RecordProposal {
+  readonly kind: "task" | "feature";
+  // Record ID inside the configured project, such as `0042`.
+  readonly record: string;
+  readonly base: string;
+  readonly set: Readonly<Record<string, unknown>>;
+}
 export type ProposalResult =
   | { readonly ok: true; readonly patch: string }
   | { readonly ok: false; readonly code: "stale" | "unsupported" | "invalid" | "failed" };
@@ -231,6 +238,8 @@ export type ProposalResult =
 export interface Runner {
   // `milestone propose`: asks État-major for a patch. It writes nothing; the plugin never edits records.
   proposeMilestone(settings: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult>;
+  // `record propose` for one task or feature, with the same stale and rejection answers.
+  proposeRecord(settings: RunnerSettings, proposal: RecordProposal): Promise<ProposalResult>;
   // Runs (or joins) one export. Concurrent identical calls share one child; a call for another
   // view or different (exe, workspace, project, prs, releases) while one is running returns BUSY.
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
@@ -324,7 +333,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
-  async function proposeMilestone(s: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult> {
+  async function propose(s: RunnerSettings, command: "milestone" | "record", body: Readonly<Record<string, unknown>>): Promise<ProposalResult> {
     const failed = { ok: false, code: "failed" } as const;
     try {
       if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return failed;
@@ -337,15 +346,14 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
         const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
         if (!("version" in version)) return failed;
         const file = join(home, "proposal.json");
-        const body = JSON.stringify({ schema: "etat-major/milestone-proposal@1", milestone: proposal.milestone, base: proposal.base, set: proposal.set });
-        await d.fs.writeFile(file, body, { mode: 0o600 });
-        const args = ["milestone", "propose", file, `--project=${s.project}`, `--workspace=${ws.realpath}`];
+        await d.fs.writeFile(file, JSON.stringify(body), { mode: 0o600 });
+        const args = [command, "propose", file, `--project=${s.project}`, `--workspace=${ws.realpath}`];
         const o = await runChild(d, exe.realpath, args, ws.realpath, home);
         if (o.kind === "ok") return o.stdout ? { ok: true, patch: o.stdout } : failed;
         if (o.kind !== "exit") return failed;
         // Exit 1 is only ever the stale refusal. Exit 2 is bad input, or an exporter without the command.
         if (o.status === 1 && /^error: stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
-        if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: 'milestone'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+        if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: '(?:milestone|record)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
         if (o.status === 2) return { ok: false, code: "invalid" };
         return failed;
       } finally {
@@ -356,8 +364,14 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  const proposeMilestone = (s: RunnerSettings, p: MilestoneProposal) =>
+    propose(s, "milestone", { schema: "etat-major/milestone-proposal@1", milestone: p.milestone, base: p.base, set: p.set });
+  const proposeRecord = (s: RunnerSettings, p: RecordProposal) =>
+    propose(s, "record", { schema: "etat-major/record-proposal@1", kind: p.kind, record: p.record, base: p.base, set: p.set });
+
   return {
     proposeMilestone,
+    proposeRecord,
     exportPlanning: (s) => run(PLANNING, s),
     exportDiscover: (s) => run(DISCOVER, s),
     generateProjectBrief: (s) => run(PROJECT_BRIEF, s),

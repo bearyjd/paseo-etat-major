@@ -36,6 +36,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
     "etat-major.milestone.prepare-move",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
     "etat-major.review.create-draft",
     "etat-major.review.details",
@@ -109,7 +110,7 @@ test("runner error codes map to UI-safe states, are cached, and refresh retries"
 
 test("refresh is rate limited: 20 rapid refreshes start at most one export, then it re-exports after the interval", async () => {
   let exports = 0;
-  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: async () => (exports++, { ok: false, code: "BAD_JSON" }) };
+  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: async () => (exports++, { ok: false, code: "BAD_JSON" }) };
   let t = 1_000_000;
   const s = fakeServer(GOOD);
   createPlugin(s.ctx as never, runner, () => t);
@@ -123,7 +124,7 @@ test("refresh is rate limited: 20 rapid refreshes start at most one export, then
 });
 
 test("a thrown runner failure becomes EXPORT_FAILED", async () => {
-  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => Promise.reject(new Error(`boom ${EXE}`)) };
+  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => Promise.reject(new Error(`boom ${EXE}`)) };
   const s = fakeServer(GOOD);
   createPlugin(s.ctx as never, runner);
   assert.deepEqual(await s.call("etat-major.planning.get"), { ok: false, code: "EXPORT_FAILED" });
@@ -139,7 +140,7 @@ test("cleanup clears the cache and drops results of exports still in flight", as
 
   let release: (r: ExportResult) => void = () => {};
   let runs = 0;
-  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => (runs++, new Promise<ExportResult>((res) => (release = res))) };
+  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => (runs++, new Promise<ExportResult>((res) => (release = res))) };
   const t = fakeServer(GOOD);
   const cleanup = createPlugin(t.ctx as never, runner);
   const pending = t.call("etat-major.planning.get");
@@ -153,7 +154,7 @@ test("cleanup clears the cache and drops results of exports still in flight", as
 
 test("the cache holds a single entry: A, B, A exports three times", async () => {
   let exports = 0;
-  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: async () => (exports++, { ok: false, code: "BAD_JSON" }) };
+  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: async () => (exports++, { ok: false, code: "BAD_JSON" }) };
   const s = fakeServer(GOOD);
   createPlugin(s.ctx as never, runner);
   await s.call("etat-major.planning.get");
@@ -168,7 +169,7 @@ test("the cache holds a single entry: A, B, A exports three times", async () => 
 
 test("a late result for old settings does not overwrite lastError", async () => {
   const releases: Array<(r: ExportResult) => void> = [];
-  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => new Promise<ExportResult>((res) => releases.push(res)) };
+  const runner: Runner = { generateProjectBrief: unused, proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: unused, exportPlanning: () => new Promise<ExportResult>((res) => releases.push(res)) };
   const s = fakeServer(GOOD);
   createPlugin(s.ctx as never, runner);
   const slowA = s.call("etat-major.planning.get");

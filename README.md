@@ -184,6 +184,8 @@ The milestone detail offers **Move to** buttons for the other two horizons. A bu
 
 With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer), État-major builds the patch with its `milestone propose` command, and a record that changed since the export is refused as stale. **Edit details** then lets you propose a new outcome, a new target date (or its removal) and a replaced checkpoint list. A blank field is left alone, and only fields you fill in are proposed. Checkpoints stay unverified until their proof exists. État-major checks every value, and its patch rewrites the milestone's frontmatter, so YAML comments in that file are not kept. Older exporters offer only the horizon move.
 
+Inside a milestone, a task offers **Edit task acceptance and dependencies** and a feature offers **Edit feature acceptance**. You can add or remove acceptance items, and for a task add or remove dependency task numbers (the blockers Planning derives). **Preview changes** asks État-major's `record propose` for a Git patch, which you can copy. There is no draft PR for these. The form cannot mark work done or record acceptance: État-major refuses a done task and an accepted feature, and only a person records acceptance. It needs an exporter that sends task and feature `revision` (État-major `v0.6.0` or newer), and a changed record is refused as stale.
+
 ## Recorded inputs
 The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
 the etat-major ProgressEvidence documentation (write `[]` for an empty recording):

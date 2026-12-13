@@ -5,6 +5,8 @@ import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareMove, type MilestoneDraftResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
+import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
+import { changedRecordFields, patchTouchesOnly } from "./record-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createReviewLinkStore } from "./review-links.ts";
@@ -164,6 +166,29 @@ export function createPlugin(
       ok: true, patch: result.change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
     };
+  });
+
+  // A task or feature change is previewed and copied only. The plugin never writes it and offers no draft PR for it.
+  server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
+    const state = await settings.read();
+    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" };
+    const values = state.values;
+    const snapshot = await planning.load(false);
+    if (!snapshot.ok || snapshot.data.project !== values.project) return { ok: false, code: "unavailable" };
+    const roadmap = snapshot.data.roadmap;
+    const rows = (input.kind === "task" ? roadmap?.task_details : roadmap?.feature_details)?.filter((row) => row.id === input.record) ?? [];
+    const row = rows.length === 1 ? rows[0] : undefined;
+    // Without a revision the exporter cannot refuse a stale base, so no change is offered.
+    if (!row?.revision || (input.kind === "task" && !(row as { depends_on?: unknown }).depends_on)) return { ok: false, code: "unsupported" };
+    const set = changedRecordFields(input, row as never, values.project!);
+    if (!set) return { ok: false, code: "rejected" };
+    if (Object.keys(set).length === 0) return { ok: false, code: "no-change" };
+    const local = input.record.slice(values.project!.length + 1);
+    const result = await runner.proposeRecord(values, { kind: input.kind, record: local, base: row.revision, set });
+    const current = await settings.read();
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
+    if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" };
+    return patchTouchesOnly(result.patch, input.kind, values.project!, local) ? { ok: true, patch: result.patch } : { ok: false, code: "unavailable" };
   });
 
   server.handle(milestoneCreateDraft, async ({ move, digest }): Promise<MilestoneDraftResult> => {

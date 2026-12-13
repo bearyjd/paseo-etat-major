@@ -26,10 +26,14 @@ export const RoadmapPayload = z.object({
     explicitly_blocked: z.boolean(),
     blockers: z.array(z.object({ id: ScopedId, status: z.enum(["open", "missing", "unavailable"]) })).max(20),
     acceptance: z.array(z.string()).max(20),
+    // Declared dependencies and a digest of the task record. Absent from exporters before 0.6.0.
+    depends_on: z.array(ScopedId).max(20).optional(),
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   })).max(100),
   feature_details: z.array(z.object({
     id: ScopedId,
     acceptance: z.array(z.object({ id: z.string(), text: z.string(), state: z.literal("unverified") })).max(20),
+    revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
   })).max(100),
   complete: z.boolean(),
   omitted: z.object({

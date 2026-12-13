@@ -27,3 +27,5 @@
 | Process behavior or filesystem validation | [`runner-real.test.ts`](../../tests/runner-real.test.ts), [`validate-exe.test.ts`](../../tests/validate-exe.test.ts), and [`validate-input.test.ts`](../../tests/validate-input.test.ts). |
 | Project brief generation and preview | [`project-research-brief.test.ts`](../../tests/project-research-brief.test.ts) and [`project-research-brief-ui.test.ts`](../../tests/project-research-brief-ui.test.ts). |
 | Import and execution boundaries | [`guard.test.ts`](../../tests/guard.test.ts) and [`screen-imports.test.ts`](../../tests/screen-imports.test.ts). |
+
+Task and feature changes: [`shared/record-contract.ts`](../../shared/record-contract.ts) defines `etat-major.record.prepare-change`. The handler finds the exported task or feature row, needs its `revision`, keeps only the fields that differ ([`server/record-patch.ts`](../../server/record-patch.ts)) and asks `record propose` through the runner. A patch that touches any file other than that record is refused. The result is shown and copied only: there is no draft PR path for tasks or features, and `done` and acceptance fields cannot be proposed.

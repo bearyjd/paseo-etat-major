@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import { MilestoneMove } from "./MilestoneMove.tsx";
+import { RecordEdit } from "./RecordEdit.tsx";
 import type { RoadmapVm } from "./roadmap-view-model.ts";
 import type { Styles } from "./styles.ts";
 
@@ -10,7 +11,7 @@ const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
 type Milestone = RoadmapVm["milestones"][number];
 type Task = Milestone["tasks"][number];
 
-function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; onOpenTask: (id: string) => void }) {
+function TaskCard({ styles, task, exportedAt, onOpenTask }: { styles: Styles; task: Task; exportedAt: string; onOpenTask: (id: string) => void }) {
   return (
     <View style={styles.card}>
       <Text style={styles.text.strong}>{task.title}</Text>
@@ -25,6 +26,7 @@ function TaskCard({ styles, task, onOpenTask }: { styles: Styles; task: Task; on
       {task.checklist === null ? <Text style={styles.text.warning}>Task details unavailable.</Text> : null}
       {task.checklist?.map((item, index) => <Text key={index} style={styles.text.body}>{`Acceptance item: ${item}`}</Text>)}
       {task.linkId === null ? null : <Button styles={styles} label={`Open task ${task.id}`} onPress={() => onOpenTask(task.linkId!)} />}
+      {task.edit ? <RecordEdit key={`${task.id}:${exportedAt}`} styles={styles} data={{ kind: "task", ...task.edit }} /> : null}
     </View>
   );
 }
@@ -43,9 +45,10 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
           <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
           {feature.title === null || feature.checklist === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
           {feature.checklist?.map((item, itemIndex) => <Text key={itemIndex} style={styles.text.body}>{`Unverified acceptance item: ${item}`}</Text>)}
+          {feature.edit ? <RecordEdit key={`${feature.id}:${exportedAt}`} styles={styles} data={{ kind: "feature", ...feature.edit }} /> : null}
         </View>
       ))}
-      {row.tasks.map((task, index) => <TaskCard key={index} styles={styles} task={task} onOpenTask={onOpenTask} />)}
+      {row.tasks.map((task, index) => <TaskCard key={index} styles={styles} task={task} exportedAt={exportedAt} onOpenTask={onOpenTask} />)}
     </View>
   );
 }

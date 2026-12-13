@@ -84,7 +84,7 @@ test("only an unchanged, explicitly confirmed milestone preview reaches the publ
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
-    proposeMilestone: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async () => ({ ok: false, code: "failed" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { throw new Error("Task publisher must not run."); },
