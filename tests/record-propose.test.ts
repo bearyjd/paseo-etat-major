@@ -29,6 +29,9 @@ test("the runner sends a record proposal to `record propose` and tells stale fro
   assert.deepEqual((await run({ code: 1, stderr: "error: stale: the task changed\n" })).result, { ok: false, code: "stale" });
   assert.deepEqual((await run({ code: 2, stderr: "etat-major: error: argument command: invalid choice: 'record' (choose)\n" })).result, { ok: false, code: "unsupported" });
   assert.deepEqual((await run({ code: 2, stderr: "error: set.status: invalid\n" })).result, { ok: false, code: "invalid" });
+  // Recorded from État-major 0.6.1: the refusal names the proposal file and field before the word stale.
+  assert.deepEqual((await run({ code: 1, stderr: "error: /tmp/etat-major-home-x/proposal.json: field 'base': stale: the task changed after the export this proposal was based on; export again and review the current record\n" })).result, { ok: false, code: "stale" });
+  assert.deepEqual((await run({ code: 2, stderr: "error: /tmp/etat-major-home-x/proposal.json: field 'set.depends_on': duplicate entry\n" })).result, { ok: false, code: "invalid" });
 });
 
 test("only fields that differ are proposed, dependencies are project-local and another project is refused", () => {
