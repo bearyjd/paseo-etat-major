@@ -352,7 +352,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
         if (o.kind === "ok") return o.stdout ? { ok: true, patch: o.stdout } : failed;
         if (o.kind !== "exit") return failed;
         // Exit 1 is only ever the stale refusal. Exit 2 is bad input, or an exporter without the command.
-        if (o.status === 1 && /^error: stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
+        if (o.status === 1 && /^error: (?:[^\n]*: field 'base': )?stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
         if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: '(?:milestone|record)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
         if (o.status === 2) return { ok: false, code: "invalid" };
         return failed;

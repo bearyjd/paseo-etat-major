@@ -48,6 +48,8 @@ test("exit codes map to stale, unsupported, invalid and failed", async () => {
   const run = async (reply: Parameters<typeof script>[0]) => (await createRunner(harness(script(reply)).deps).proposeMilestone(SETTINGS, propose));
   assert.deepEqual(await run({ code: 1, stderr: "error: stale: the milestone changed\n" }), { ok: false, code: "stale" });
   assert.deepEqual(await run({ code: 1, stderr: "something else\n" }), { ok: false, code: "failed" });
+  // Recorded from État-major 0.6.1: the refusal names the proposal file and field before the word stale.
+  assert.deepEqual(await run({ code: 1, stderr: "error: /tmp/etat-major-home-x/proposal.json: field 'base': stale: the milestone changed after the export this proposal was based on; export again and review the current record\n" }), { ok: false, code: "stale" });
   assert.deepEqual(await run({ code: 2, stderr: "etat-major: error: argument command: invalid choice: 'milestone' (choose from trace)\n" }), { ok: false, code: "unsupported" });
   assert.deepEqual(await run({ code: 2, stderr: "error: set.horizon: invalid value\n" }), { ok: false, code: "invalid" });
   assert.deepEqual(await run({ stdout: "" }), { ok: false, code: "failed" });

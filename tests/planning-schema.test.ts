@@ -200,3 +200,21 @@ test("hostile fixture: sanitize neutralises every string, judged by an independe
   // Markup is not rewritten here; rendering as plain text is the defence (plan section 4).
   assert.ok(seen.some((s) => s.includes("javascript:alert(1)")));
 });
+
+test("recorded 0.6 export carries revisions, depends_on and unverified checkpoints on every row", () => {
+  const rm = PlanningPayload.parse(obj("harbor-0.6.json")).roadmap!;
+  const hex = /^[0-9a-f]{16}$/;
+  assert.ok(rm.milestones.length > 0 && rm.task_details.length > 0 && rm.feature_details.length > 0);
+  for (const row of [...rm.milestones, ...rm.task_details, ...rm.feature_details]) assert.match(row.revision ?? "", hex, row.id);
+  for (const t of rm.task_details) assert.ok(Array.isArray(t.depends_on), t.id);
+  assert.ok(rm.task_details.some((t) => (t.depends_on ?? []).length > 0));
+  const checkpoints = rm.milestones.flatMap((m) => m.checkpoints);
+  assert.ok(checkpoints.length > 0);
+  for (const c of checkpoints) assert.equal(c.state, "unverified");
+  assert.deepEqual(new Set(checkpoints.map((c) => c.proof)).size > 1, true);
+  assert.equal(rm.complete, true);
+});
+
+test("recorded 0.6 export holds no absolute path", () => {
+  assert.doesNotMatch(load("harbor-0.6.json"), /(?:^|[^\w])\/(?:home|tmp|Users|srv|opt)\//);
+});
