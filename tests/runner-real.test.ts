@@ -53,12 +53,13 @@ test("real child: scrubbed env, cwd, fresh HOME removed afterwards, payload pars
 });
 
 test("real child: timeout kills the whole process group", { skip: !existsSync("/proc") }, async () => {
+  // The budget must outlast the shell starting under a loaded full suite, or sleep.pid may not exist when the group is killed.
   const t = setup(`sleep 30 &\necho $! > sleep.pid\nwait`);
   try {
     const started = Date.now();
-    const r = await createRunner({ timeoutMs: 400 }).exportPlanning(t.settings);
+    const r = await createRunner({ timeoutMs: 1500 }).exportPlanning(t.settings);
     assert.deepEqual(r, { ok: false, code: "TIMEOUT" });
-    assert.ok(Date.now() - started < 5000);
+    assert.ok(Date.now() - started < 10_000);
     const pid = Number(readFileSync(join(t.ws, "sleep.pid"), "utf8"));
     assert.ok(pid > 1);
     for (let i = 0; i < 40 && alive(pid); i++) await new Promise((r) => setTimeout(r, 50));
