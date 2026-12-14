@@ -67,13 +67,14 @@ export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: 
   const open = (target: (typeof HORIZONS)[number], id: string) => { setHorizon(target); setSelected(id); };
   const rows = roadmap.milestones.filter((row) => row.horizon === horizon);
   // Resolve selection against the current export so a refresh cannot display old evidence.
-  const matches = selected === null ? [] : rows.filter((row) => row.id === selected);
+  // Look in every horizon: a merged move changes the milestone's horizon, and the reviewer should stay on it.
+  const matches = selected === null ? [] : roadmap.milestones.filter((row) => row.id === selected);
   const detail = matches.length === 1 ? matches[0]! : null;
   return (
     <View style={styles.loose}>
       <Text style={styles.text.heading}>Milestones</Text>
       {!roadmap.complete ? <View accessibilityRole="alert" style={styles.cardWarning}><Text style={styles.text.warning}>Milestone data is incomplete.</Text></View> : null}
-      {detail ? <MilestoneDetail styles={styles} row={detail} exportedAt={exportedAt} onBack={() => setSelected(null)} onOpenTask={onOpenTask} /> : (
+      {detail ? <MilestoneDetail styles={styles} row={detail} exportedAt={exportedAt} onBack={() => { setHorizon(detail.horizon); setSelected(null); }} onOpenTask={onOpenTask} /> : (
         <>
           <View accessibilityRole="tablist" style={styles.row}>
             {VIEWS.map((item) => (

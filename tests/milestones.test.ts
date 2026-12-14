@@ -27,7 +27,7 @@ function screen(data: unknown) {
     "./RoadmapTimeline.tsx": load("RoadmapTimeline.tsx"),
   });
   const props = { styles, roadmap: model(data).roadmap, onOpenTask: (id: string) => opened.push(id) };
-  return { render: () => rt.render(MilestoneView, props), opened };
+  return { render: (roadmap = props.roadmap) => rt.render(MilestoneView, { ...props, roadmap }), opened };
 }
 
 test("the real pilot export groups milestones and follows a task with merge evidence but unverified acceptance", () => {
@@ -93,4 +93,19 @@ test("an exporter without checkpoints still loads and shows none", () => {
   const bad = read("pilot-roadmap.json");
   bad.roadmap.milestones[0].checkpoints = [{ id: "x", title: "t", proof: "vibes", state: "unverified" }];
   assert.ok(texts(screen(bad).render()).includes("The milestone export has an unexpected shape."));
+});
+
+test("a refresh after a merged move keeps the reviewer on the milestone in its new horizon", () => {
+  const before = read("pilot-roadmap.json");
+  const after = structuredClone(before);
+  after.roadmap.milestones[0].horizon = "next";
+  const view = screen(before);
+  press(view.render(), "First public release and trace pilot");
+  assert.ok(texts(view.render()).includes("Back to milestones"));
+  const tree = view.render(model(after).roadmap);
+  assert.ok(texts(tree).includes("Back to milestones"), "still on the milestone detail");
+  assert.ok(texts(tree).includes("First public release and trace pilot"));
+  press(tree, "Back to milestones");
+  press(view.render(model(after).roadmap), "List");
+  assert.ok(texts(view.render(model(after).roadmap)).includes("First public release and trace pilot"), "the list opens on the new horizon");
 });

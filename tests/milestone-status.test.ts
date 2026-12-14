@@ -136,7 +136,7 @@ test("a pending PR shows its status and pauses new moves", async () => {
 test("a merged PR pauses moves until the export shows the new horizon, then offers them again", async () => {
   const behind = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "next" })).settle());
   assert.ok(behind.includes("Milestone PR #21 · Merged"));
-  assert.ok(behind.some((line) => line.startsWith("Merged. Refresh Planning")));
+  assert.ok(behind.some((line) => line.startsWith("Merged on GitHub, but this export still shows the old horizon. Pull the merged change")));
   assert.ok(!behind.includes("MOVE CONTROLS"));
   const applied = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "now" })).settle());
   assert.ok(applied.includes("Merged."));
