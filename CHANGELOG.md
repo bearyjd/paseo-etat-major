@@ -2,8 +2,9 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.10.3 (2026-12-14)
 
+- A proposal for a record that changed since the export is now reported as stale with the real État-major 0.6.x exporter, whose refusal names the file and field. [Compatibility pin](https://github.com/bearyjd/paseo-etat-major/pull/83)
 - After a merged milestone move, the milestone stays open in its new horizon when Planning refreshes instead of dropping back to the list. The merged note now says to pull the workspace on the host and tap **Try again**. The README shows how to keep the workspace current with a fast-forward-only pull.
 
 ## 0.10.2 (2026-12-14)
