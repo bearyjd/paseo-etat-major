@@ -1,0 +1,299 @@
+{
+  "components": [],
+  "features": [
+    {
+      "architecture": [
+        {
+          "provenance": "human",
+          "ref": "fp:n:ui.sensorlist",
+          "relation": "modifies",
+          "state": "unverified",
+          "target": null
+        },
+        {
+          "provenance": "human",
+          "ref": "fp:f:src/sensors/last_seen.py",
+          "relation": "new",
+          "state": "unverified",
+          "target": null
+        }
+      ],
+      "id": "harbor/0001",
+      "outcome": "Sensors with no reading for a day are marked as silent in the list.",
+      "state": "planned",
+      "status": "planned",
+      "tasks": [
+        "harbor/0001",
+        "harbor/0002",
+        "harbor/0003",
+        "harbor/0004",
+        "harbor/0005",
+        "harbor/0006",
+        "harbor/0007"
+      ],
+      "title": "Flag silent sensors"
+    }
+  ],
+  "issues": [],
+  "project": "harbor",
+  "roadmap": {
+    "complete": true,
+    "feature_details": [
+      {
+        "acceptance": [
+          {
+            "id": "a1",
+            "state": "unverified",
+            "text": "A sensor without a reading for 24 hours shows as silent."
+          }
+        ],
+        "id": "harbor/0001",
+        "revision": "0e121d3178c02443"
+      }
+    ],
+    "milestones": [
+      {
+        "checkpoints": [
+          {
+            "id": "c1",
+            "proof": "pr",
+            "state": "unverified",
+            "title": "Sensor list renders with latest readings"
+          },
+          {
+            "id": "c2",
+            "proof": "check",
+            "state": "unverified",
+            "title": "Reading storage tests pass"
+          },
+          {
+            "id": "c3",
+            "proof": "acceptance",
+            "state": "unverified",
+            "title": "Operator accepts the first readings view"
+          }
+        ],
+        "feature_ids": [
+          "harbor/0001"
+        ],
+        "horizon": "now",
+        "id": "harbor/m1",
+        "outcome": "Operators can list sensors with their latest reading",
+        "revision": "cdd0321840112800",
+        "target_date": "2027-02-01",
+        "task_ids": [
+          "harbor/0001",
+          "harbor/0002",
+          "harbor/0003",
+          "harbor/0004",
+          "harbor/0005",
+          "harbor/0006",
+          "harbor/0007"
+        ],
+        "title": "First readings"
+      }
+    ],
+    "omitted": {},
+    "task_details": [
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [],
+        "explicitly_blocked": false,
+        "id": "harbor/0001",
+        "revision": "1600342c2cbe7cc7"
+      },
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [
+          "harbor/0001"
+        ],
+        "explicitly_blocked": false,
+        "id": "harbor/0002",
+        "revision": "b278c816ebf3dfb0"
+      },
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [],
+        "explicitly_blocked": false,
+        "id": "harbor/0003",
+        "revision": "7fe3e240b3ebf0c9"
+      },
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [],
+        "explicitly_blocked": true,
+        "id": "harbor/0004",
+        "revision": "b487d243eb86a450"
+      },
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [
+          "harbor/0001"
+        ],
+        "explicitly_blocked": false,
+        "id": "harbor/0005",
+        "revision": "231c4322dac31324"
+      },
+      {
+        "acceptance": [],
+        "blockers": [],
+        "depends_on": [
+          "harbor/0001"
+        ],
+        "explicitly_blocked": false,
+        "id": "harbor/0006",
+        "revision": "a5d71e2395525df6"
+      },
+      {
+        "acceptance": [],
+        "blockers": [
+          {
+            "id": "harbor/0004",
+            "status": "open"
+          }
+        ],
+        "depends_on": [
+          "harbor/0004"
+        ],
+        "explicitly_blocked": false,
+        "id": "harbor/0007",
+        "revision": "53dba2694be1607b"
+      }
+    ]
+  },
+  "schema": "etat-major/planning@1",
+  "sources": [
+    {
+      "label": "Component declarations",
+      "status": "missing"
+    },
+    {
+      "label": "Floorplan graph",
+      "status": "missing"
+    },
+    {
+      "label": "Trail wiring",
+      "status": "missing"
+    },
+    {
+      "label": "Pull requests",
+      "status": "missing"
+    },
+    {
+      "label": "Releases",
+      "status": "missing"
+    },
+    {
+      "label": "Local Git",
+      "status": "missing"
+    }
+  ],
+  "tasks": [
+    {
+      "evidence": {
+        "accepted": [
+          "task:harbor/0001"
+        ],
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0001",
+      "state": "done",
+      "title": "Store each reading with its sensor id"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0002",
+      "state": "ready",
+      "title": "List sensors with the latest reading"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0003",
+      "state": "draft",
+      "title": "Sketch the silent sensor rule"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0004",
+      "state": "blocked",
+      "title": "Choose the silence threshold"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0005",
+      "state": "ready",
+      "title": "Compute the last seen time per sensor"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0006",
+      "state": "ready",
+      "title": "Mark silent sensors in the list"
+    },
+    {
+      "evidence": {
+        "accepted": "unverified",
+        "committed": "unverified",
+        "generated": "unverified",
+        "merged": "unverified",
+        "reviewed": "unverified",
+        "shipped": "unverified",
+        "tested": "unverified"
+      },
+      "id": "harbor/0007",
+      "state": "blocked",
+      "title": "Write the alert wording"
+    }
+  ],
+  "version": 1
+}

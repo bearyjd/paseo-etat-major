@@ -23,6 +23,15 @@ Real output of the exporter, not edited by hand. Recorded with etat-major 0.1.0 
 - The exporter output contains no absolute paths (checked). Neither recording has the optional `meute`,
   `manual_review` or `execution_links` keys; tests add those inline.
 
+## exports/harbor-0.6.json (recorded)
+Real `export planning` output of the harbor workspace from État-major 0.6.1 (commit 7863803), not edited by hand.
+It is the only recording with milestone `checkpoints`, `depends_on` and the 16-hex `revision` on milestones, task details
+and feature details. The workspace milestone `m1` now declares three checkpoints (`pr`, `check`, `acceptance`) so the
+recording has some; the older recordings below predate that and are kept because the plugin still accepts 0.1.0 exporters.
+
+    PYTHONPATH=<etat-major>/src python3 -m etat_major.cli export planning --json \
+      --workspace=<repo>/fixtures/workspace --project=harbor > fixtures/exports/harbor-0.6.json
+
 ## exports/harbor-discover.json (recorded)
 Real `export discover` output, not edited by hand. Recorded with etat-major 0.1.0 (commit 570b31d).
 
