@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { discoverGet, discoverRefresh, planningGet, planningRefresh, projectBriefGenerate, status } from "../shared/contracts.ts";
+import { discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, status } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
@@ -10,6 +10,7 @@ import { changedRecordFields, patchTouchesOnly } from "./record-patch.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
+import { countChangedRecords } from "./planning-changes.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import { readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
@@ -80,7 +81,18 @@ export function createPlugin(
       return result;
     }
 
-    return { load, clear: () => void (cache = null) };
+    // Runs the exporter without touching the cache, so the board on screen stays the export the reviewer is reading.
+    async function peek(): Promise<{ readonly before: Extract<R, { ok: true }>; readonly after: Extract<R, { ok: true }> } | null> {
+      const state = await settings.read();
+      const v = state.status === "ready" ? state.values : undefined;
+      const key = keyOf(v);
+      if (closed || key === null || !cache || cache.key !== cacheKey(v as Configured) || !cache.result.ok) return null;
+      const before = cache.result as Extract<R, { ok: true }>;
+      const after = await run(v as Configured).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }));
+      return after.ok ? { before, after: after as Extract<R, { ok: true }> } : null;
+    }
+
+    return { load, peek, clear: () => void (cache = null) };
   }
 
   const planning = cachedView(
@@ -103,6 +115,11 @@ export function createPlugin(
     return { version: VERSION, configured: Boolean(v?.executable && v.workspace && v.project), lastError };
   });
   server.handle(planningGet, () => planning.load(false));
+  server.handle(planningChanges, async () => {
+    const pair = await planning.peek();
+    const changed = pair && countChangedRecords(pair.before.data.roadmap, pair.after.data.roadmap);
+    return typeof changed === "number" ? { ok: true, changed } as const : { ok: false } as const;
+  });
   server.handle(planningRefresh, () => planning.load(true));
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
