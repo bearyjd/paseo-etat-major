@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## 0.10.3 (2026-12-14)
+
+- A stale refusal from `milestone propose` or `record propose` is reported as stale again. État-major 0.6.x words it `error: <file>: field 'base': stale: ...`, which the plugin read as a plain failure.
+
 ## 0.10.2 (2026-12-14)
 
 - Planning and Milestones warn when État-major has changed records since the last export, so a stale board is visible before you propose a change from it. Needs an exporter that sends record revisions (0.6.0).
