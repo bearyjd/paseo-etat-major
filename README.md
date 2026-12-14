@@ -244,16 +244,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.1
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.2
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.1 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.10.2 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.10.1`.
+On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.10.2`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
 On versions without a pinned update, save the selected installation's settings first. Remove that installation
 by its runtime ID. Use `paseo plugin remove etat-major` only for the default ID. Reinstall the new published tag

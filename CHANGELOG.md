@@ -2,7 +2,7 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.10.2 (2026-12-14)
 
 - Planning and Milestones warn when État-major has changed records since the last export, so a stale board is visible before you propose a change from it. Needs an exporter that sends record revisions (0.6.0).
 
