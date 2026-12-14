@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { planningGet, planningRefresh } from "../shared/contracts.ts";
+import { planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
@@ -169,8 +169,9 @@ function Issues({ styles, issues }: { styles: Styles; issues: NonNullable<Planni
 export function PlanningScreen({ params, theme, layout, host, navigation }: PluginScreenProps) {
   const getRpc = useRpc(planningGet);
   const refreshRpc = useRpc(planningRefresh);
-  const rpcs = useRef({ getRpc, refreshRpc });
-  rpcs.current = { getRpc, refreshRpc };
+  const changesRpc = useRpc(planningChanges);
+  const rpcs = useRef({ getRpc, refreshRpc, changesRpc });
+  rpcs.current = { getRpc, refreshRpc, changesRpc };
   const alive = useRef(true);
   const returnTask = localId(params.task ?? "");
   const [page, setPage] = useState<"planning" | "discover" | "milestones" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
@@ -225,6 +226,17 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     };
   }, [page, run]);
 
+  // Records changed in the workspace since this export. Checked after each load and with the minute tick; a failed check says nothing.
+  const [newer, setNewer] = useState(0);
+  const shownExport = loaded.kind === "vm" ? loaded.vm.exportedAt : null;
+  useEffect(() => { setNewer(0); }, [shownExport]);
+  useEffect(() => {
+    if (shownExport === null || page === "settings" || page === "discover") return;
+    let live = true;
+    void rpcs.current.changesRpc({}).then((r) => { if (live) setNewer(r.ok ? r.changed : 0); }, () => undefined);
+    return () => { live = false; };
+  }, [shownExport, page, nowMs]);
+
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
@@ -268,6 +280,12 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               <View accessibilityRole="alert" style={styles.cardDanger}>
                 <Text style={styles.text.dangerStrong}>{loaded.refreshError.sentence}</Text>
                 <Text style={styles.text.body}>{`${loaded.refreshError.hint} The board below is the last export that loaded.`}</Text>
+              </View>
+            ) : null}
+            {newer > 0 ? (
+              <View accessibilityRole="alert" style={styles.cardWarning}>
+                <Text style={styles.text.warningStrong}>{`État-major has ${newer} changed ${newer === 1 ? "record" : "records"} since this export.`}</Text>
+                <Text style={styles.text.body}>Tap Try again to load them.</Text>
               </View>
             ) : null}
             {fresh!.stale ? (

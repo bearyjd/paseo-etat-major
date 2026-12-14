@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as contracts from "../shared/contracts.ts";
+import { PlanningPayload } from "../shared/planning-schema.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
 import * as links from "../client/links.ts";
@@ -145,4 +146,39 @@ test("the Planning screen switches to the Discover view and back, and from there
   await h.rt.settle(PlanningScreen, props);
   (discoverProps.onOpenSettings as () => void)();
   assert.ok(shows(await h.rt.settle(PlanningScreen, props), "SettingsPageStub"));
+});
+
+test("Planning warns when État-major has changed records since the export, and stays quiet otherwise", async () => {
+  const planningPayload = PlanningPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-prs.json", import.meta.url), "utf8")));
+  let changed: unknown = { ok: true, changed: 2 };
+  const h = host((name) => (name === "etat-major.planning.changes" ? changed : { ok: true, data: planningPayload, exportedAt: new Date().toISOString(), version: "0.6.0" }));
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./DiscoverView.tsx": { DiscoverView: () => null },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  await h.rt.settle(PlanningScreen, props);
+  let tree = await h.rt.settle(PlanningScreen, props);
+  assert.ok(h.calls.includes("etat-major.planning.changes"));
+  assert.ok(texts(tree).includes("État-major has 2 changed records since this export."));
+  assert.ok(texts(tree).includes("Tap Try again to load them."));
+  changed = { ok: false };
+  press(tree, "Try again");
+  await h.rt.settle(PlanningScreen, props);
+  tree = await h.rt.settle(PlanningScreen, props);
+  assert.equal(texts(tree).some((t) => t.includes("changed record")), false);
 });

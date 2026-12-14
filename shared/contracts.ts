@@ -36,6 +36,13 @@ export const planningGet = defineRpc({ name: "etat-major.planning.get", input: z
 // The only call that re-runs the exporter over an existing cache entry.
 export const planningRefresh = defineRpc({ name: "etat-major.planning.refresh", input: z.object({}), output: PlanningResult });
 
+// Re-reads the records without replacing the cached export and counts how many differ from it. Not ok when it cannot tell.
+export const planningChanges = defineRpc({
+  name: "etat-major.planning.changes",
+  input: z.object({}),
+  output: z.discriminatedUnion("ok", [z.object({ ok: z.literal(true), changed: z.number().int().min(0) }), z.object({ ok: z.literal(false) })]),
+});
+
 // The Discover view (research and decisions): same cache and refresh rules as planning.
 export const discoverGet = defineRpc({ name: "etat-major.discover.get", input: z.object({}), output: DiscoverResult });
 

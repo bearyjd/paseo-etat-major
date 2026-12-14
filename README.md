@@ -303,7 +303,8 @@ Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.get`: returns the cached export with `exportedAt`; runs the exporter only when nothing is cached
   for the current settings. Failures are cached too, so a broken setup is not re-spawned on every screen open.
-- `etat-major.planning.refresh`: the only call that re-runs the exporter over an existing cache entry.
+- `etat-major.planning.refresh`: the only call that replaces an existing cache entry with a new export.
+- `etat-major.planning.changes`: runs the exporter read-only without touching the cache and counts the milestone, task and feature records whose revision differs from the cached export. Planning calls it after each load and once a minute, and shows a warning when the count is above zero. Needs an exporter that sends revisions (État-major 0.6.0).
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
 - `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.
