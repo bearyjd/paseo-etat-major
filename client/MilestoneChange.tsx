@@ -71,7 +71,7 @@ export function MilestoneChange({ styles, milestone, horizon, checkpoints, canEd
           {link.proposal ? <Text style={styles.text.strong}>{link.proposal.horizon ? `Proposed move to ${LABELS[link.proposal.horizon]}` : "Proposed change to this milestone"}</Text>
             : !refreshing && link.state !== "unavailable" ? <Text style={styles.text.muted}>Open GitHub to see the current proposal.</Text> : null}
           {pending ? <Text style={styles.text.body}>This proposal is waiting for review. Moves are paused until it is merged or closed.</Text> : null}
-          {behind ? <Text style={styles.text.body}>Merged. Refresh Planning to see the milestone in its new horizon. Moves are paused until then.</Text> : null}
+          {behind ? <Text style={styles.text.body}>Merged on GitHub, but this export still shows the old horizon. Pull the merged change into the workspace on the host, then tap Try again. Moves are paused until then.</Text> : null}
           {link.state === "merged" && !behind ? <Text style={styles.text.body}>Merged.</Text> : null}
           {link.state === "closed" ? <Text style={styles.text.body}>Closed without merging. Reopen it on GitHub, or change the milestone file and preview the move again.</Text> : null}
           {link.state === "unavailable" ? <Text style={styles.text.body}>Moves are paused until the status can be read.</Text> : null}

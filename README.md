@@ -180,7 +180,7 @@ gets a visible notice. [Export contract](docs/MILESTONE-EXPORT.md)
 
 ### Propose a milestone change
 
-The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The daemon remembers the PR, so the milestone shows **Milestone PR #N** with its status (Draft, Open, Merged or Closed) whenever you reopen it. **Refresh PR status** checks again and **View milestone PR** opens it. While a proposal is Draft or Open, **Move to** is paused. When it is Merged, moves stay paused until you refresh Planning and the milestone shows its new horizon. When it is Closed, reopen it on GitHub, or change the milestone file and preview the move again. If the status cannot be read, moves stay paused until it can. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
+The milestone detail offers **Move to** buttons for the other two horizons. A button prepares a bounded Git patch that changes only the `horizon` line of the milestone's source file and shows it as selectable text. **Copy Git patch** copies it on request. Apply the patch on a branch and open a pull request for review. The plugin does not write to the workspace. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** sends the previewed milestone file to the configured repository as a draft pull request, on its own `etat-major/milestone/` branch, after checking that the file on GitHub still matches the workspace. A retry resolves to the existing branch and PR. The daemon remembers the PR, so the milestone shows **Milestone PR #N** with its status (Draft, Open, Merged or Closed) whenever you reopen it. **Refresh PR status** checks again and **View milestone PR** opens it. While a proposal is Draft or Open, **Move to** is paused. When it is Merged, moves stay paused until the workspace on the host has the merged change and you tap **Try again**. The milestone then stays open in its new horizon. See [Keep the workspace current after a merge](#keep-the-workspace-current-after-a-merge). When it is Closed, reopen it on GitHub, or change the milestone file and preview the move again. If the status cannot be read, moves stay paused until it can. The move is refused when the file does not match the export, so refresh Planning and check the workspace first.
 
 With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer), État-major builds the patch with its `milestone propose` command, and a record that changed since the export is refused as stale. **Edit details** then lets you propose a new outcome, a new target date (or its removal) and a replaced checkpoint list. A blank field is left alone, and only fields you fill in are proposed. Checkpoints stay unverified until their proof exists. État-major checks every value, and its patch rewrites the milestone's frontmatter, so YAML comments in that file are not kept. Older exporters offer only the horizon move.
 
@@ -204,6 +204,14 @@ issues banner and that source shows `invalid`.
 - `releases`: limited. A release proves `shipped` only through local Git tags, which need `--repo`, and the plugin never
   passes it. So this setting only sets the Releases source status (and reports a bad file);
   `shipped` stays `unverified`.
+
+## Keep the workspace current after a merge
+
+The plugin never writes to the workspace, so a merged pull request reaches Planning only after the workspace on the host pulls it. Planning then warns that records changed, and **Try again** loads them. To skip the manual pull, run a fast-forward-only pull outside the plugin, for example a cron entry on the host:
+
+    */5 * * * * git -C /path/to/workspace pull --ff-only --quiet
+
+`--ff-only` refuses to merge or rewrite local work, so a dirty or diverged workspace stays untouched and the next pull simply fails. Use a read-only deploy key or a credential helper for private repositories.
 
 ## Manual acceptance
 Maintainer, on phone and web; record client and versions. Tick each item only after seeing it.
