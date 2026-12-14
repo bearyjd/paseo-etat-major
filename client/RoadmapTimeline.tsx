@@ -9,8 +9,11 @@ export function RoadmapTimeline({ styles, timeline, onOpen }: { styles: Styles; 
   if (timeline === null) return <Text style={styles.text.muted}>The export time is unavailable, so the timeline cannot be drawn.</Text>;
   return (
     <View style={styles.loose}>
-      <Text style={styles.text.muted}>{`Bars run from the export date to each target date (${timeline.start} to ${timeline.end}).`}</Text>
-      {timeline.rows.length === 0 ? <Text style={styles.text.muted}>No milestone has a target date.</Text> : null}
+      {timeline.rows.length === 0 ? (
+        <Text style={styles.text.muted}>No milestone has a target date.</Text>
+      ) : (
+        <Text style={styles.text.muted}>{`Bars run from the export date to each target date (${timeline.start} to ${timeline.end}).`}</Text>
+      )}
       {timeline.rows.map((row, index) => (
         <Pressable key={index} accessibilityRole="button" onPress={() => onOpen(row.horizon, row.id)} style={styles.taskRow}>
           <Text style={styles.text.strong}>{row.title}</Text>

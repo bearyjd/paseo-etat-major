@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- The roadmap Timeline no longer says bars run between dates when no milestone has a target date.
+
 ## 0.10.0 (2026-12-13)
 
 - A milestone move asks État-major's `milestone propose` for its patch when the export carries a milestone `revision`, and refuses a record that changed since the export as stale. Needs an exporter with the command; older exporters keep the horizon-only patch.
