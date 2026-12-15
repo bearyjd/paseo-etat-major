@@ -119,6 +119,7 @@ test("the Planning screen switches to the Discover view and back, and from there
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
       "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -162,6 +163,7 @@ test("Planning warns when État-major has changed records since the export, and 
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
       "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
@@ -181,4 +183,44 @@ test("Planning warns when État-major has changed records since the export, and 
   await h.rt.settle(PlanningScreen, props);
   tree = await h.rt.settle(PlanningScreen, props);
   assert.equal(texts(tree).some((t) => t.includes("changed record")), false);
+});
+
+test("Brainstorm opens from Planning or Discover, hides the other navigation and closes back to where it was", async () => {
+  const h = host(() => failed("NOT_CONFIGURED"));
+  let close = () => {};
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./BrainstormWalk.tsx": { BrainstormView: (p: Props) => ((close = p.onClose as () => void), { type: "BrainstormStub", props: {} }) },
+      "./DiscoverView.tsx": { DiscoverView: () => ({ type: "DiscoverViewStub", props: {} }) },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  for (const from of ["planning", "discover"]) {
+    let tree = await h.rt.settle(PlanningScreen, props);
+    if (from === "discover") {
+      press(tree, "Discover");
+      tree = await h.rt.settle(PlanningScreen, props);
+    }
+    press(tree, "Brainstorm");
+    tree = await h.rt.settle(PlanningScreen, props);
+    assert.ok(tree.some((n) => n.type === "BrainstormStub"));
+    assert.equal(tree.some((n) => n.type === "Pressable"), false);
+    close();
+    tree = await h.rt.settle(PlanningScreen, props);
+    assert.equal(tree.some((n) => n.type === "BrainstormStub"), false);
+    assert.equal(tree.some((n) => n.type === "DiscoverViewStub"), from === "discover");
+  }
 });

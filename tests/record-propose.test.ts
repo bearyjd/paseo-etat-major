@@ -77,7 +77,7 @@ test("the RPC asks État-major with the exported revision and reports stale, uns
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.6.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
-    proposeRecord: async (_s, p) => (asked.push(p), reply),
+    previewRoadmap: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async (_s, p) => (asked.push(p), reply),
   }, () => Date.UTC(2026, 11, 6, 12), { readConfig: async () => undefined, createDraft: async () => { throw new Error("no"); } });
   t.after(stop);
   const call = (input: object) => host.call("etat-major.record.prepare-change", input);
@@ -98,7 +98,7 @@ test("the RPC asks État-major with the exported revision and reports stale, uns
     exportPlanning: async () => ({ ok: true, data: exported, exportedAt: "2026-12-06T12:00:00Z", version: "0.5.1" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
-    proposeRecord: async () => { throw new Error("must not ask"); },
+    previewRoadmap: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => { throw new Error("must not ask"); },
   }, () => Date.UTC(2026, 11, 6, 12), { readConfig: async () => undefined, createDraft: async () => { throw new Error("no"); } });
   t.after(stopPlain);
   assert.deepEqual(await plain.call("etat-major.record.prepare-change", { kind: "task", record: taskId, acceptance: ["z"] }), { ok: false, code: "unsupported" });

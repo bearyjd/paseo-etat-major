@@ -14,6 +14,7 @@ The sidebar shows the configured project name and keeps task counts and session 
 | **Milestones** | See Now, Next, and Later as lanes with task progress, or on a timeline by target date, browse them as a list, inspect blockers and acceptance criteria, and open a linked task. [Milestones](#milestones) |
 | **Code targets** | Inspect declared code paths and any recorded architecture revision, coverage, and gaps. [Code targets](#code-targets) |
 | **Discover** | Read decisions and research, follow **Delivery** back to the work, and generate a project research brief. [Discover](#discover-view) |
+| **Brainstorm** | Walk from what exists to a Git patch of new milestones and proposed features. [Brainstorm](#brainstorm) |
 | **Review** | Check acceptance criteria, then approve, reject, or request rework. Preview a Git patch, prepare a public GitHub edit, or open a draft PR if publishing is configured. [Review a task](#review-a-task) |
 | **Open linked session** | Open the existing Paseo session for a task and return through its project's sidebar entry. [Session handoff](#open-a-linked-session) |
 
@@ -67,6 +68,20 @@ The project research brief is available starting with plugin v0.9.0. It requires
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
 3. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+
+## Brainstorm
+
+Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWalk.tsx`). One step shows per screen, with a step counter, **Back** and **Next**.
+
+1. **What exists.** The configured project's features, milestones and decisions, including rejected and postponed ones, from the Planning and Discover exports. The project vision is not exported; it is part of the research brief.
+2. **Research brief.** The [project research brief](#project-research-brief), to generate, review and copy. You run the research elsewhere. Nothing is sent from the plugin.
+3. **Approaches.** Two or three, each with a name, summary and trade-offs. Pick one and say why not the others.
+4. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
+5. **Why this order.** Your prioritization rationale as free text.
+6. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
+7. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. You get a Git patch with **Copy Git patch**, or the field État-major refused. The notes from steps 3 to 5 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
+
+The plugin makes no model or network call for the walk, writes nothing to the workspace and offers no draft PR for this patch. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints.
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
@@ -248,6 +263,7 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 
 18. Switch between configured projects and verify the sidebar shows the active project's name, counts, and session return action.
 19. With exporter v0.5.1, generate and copy a project brief at desktop and compact widths. Compare it with the CLI output. Check the upgrade hint with an older exporter that still supports Discover.
+20. Walk **Brainstorm** on a phone. Check every step fits without horizontal scroll, paste a proposal, apply the copied patch with `git apply`, run `etat-major workspace validate`, and check a refused proposal names its field.
 
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
@@ -319,6 +335,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
+- `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
@@ -363,6 +380,7 @@ exercised invalid settings and the older-exporter hint.
 ## Unproven
 
 - The full native acceptance checklist beyond the tested Android pilot flow.
+- The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 

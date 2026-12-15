@@ -95,3 +95,19 @@ export function makeStyles(theme: PluginHostProps["theme"], layout: Pick<PluginH
 }
 
 export type Styles = ReturnType<typeof makeStyles>;
+export type WalkStyles = ReturnType<typeof walkStyles>;
+
+export const WALK_TAP = 48;
+
+/** The brainstorm walk is used on a phone first: every control is at least 48 high, and long text gets a taller box. */
+export function walkStyles(styles: Styles) {
+  const tall = <T extends ViewStyle>(style: T) => ({ ...style, minHeight: WALK_TAP, minWidth: WALK_TAP });
+  return {
+    ...styles,
+    button: tall(styles.button),
+    buttonDisabled: tall(styles.buttonDisabled),
+    reviewInput: tall(styles.reviewInput),
+    hidden: { display: "none" as const },
+    area: { ...styles.reviewInput, minHeight: WALK_TAP * 3, textAlignVertical: "top" as const },
+  };
+}

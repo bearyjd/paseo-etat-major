@@ -139,6 +139,7 @@ function planningScreen(params: Record<string, string> = {}, answer = reply) {
       "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: ({ canReview }: Props) => canReview ? { type: "ReviewStub", props: {} } : null },
       "./TaskAcceptance.tsx": { TaskAcceptance: () => ({ type: "AcceptanceStub", props: {} }) },
+      "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },

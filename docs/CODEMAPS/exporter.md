@@ -18,6 +18,8 @@
 
 13. [`shared/milestone-contract.ts`](../../shared/milestone-contract.ts) defines `etat-major.milestone.prepare-move` and `etat-major.milestone.create-draft`. [`server/milestone-patch.ts`](../../server/milestone-patch.ts) reads one milestone through the same bounded reader as tasks, requires its `horizon` to match the export, and builds a patch that changes only that value. Publishing rebuilds the preview and checks its digest, then `createGitHubMilestoneDraft` in [`server/github-review.ts`](../../server/github-review.ts) uses the same publisher as task review drafts under an `etat-major/milestone/` branch prefix. A matched pull request that was closed is reported as `pr-closed`. A published pull request is saved by [`server/review-links.ts`](../../server/review-links.ts) through the same private link store as task reviews, in a separate `milestones` directory. `etat-major.milestone.status` reads the newest link, confirms the milestone is listed exactly once in the export, and asks `getGitHubMilestoneStatus` for the live state. [`client/MilestoneChange.tsx`](../../client/MilestoneChange.tsx) shows it and pauses new moves while the pull request is a draft or open, while its status is unreadable, and while a merged proposal is not yet visible in the export.
 
+14. [`shared/roadmap-preview-contract.ts`](../../shared/roadmap-preview-contract.ts) defines `etat-major.roadmap.preview`. The handler checks the settings revision before and after, and the runner passes the pasted text unchanged, in a private temporary file, to `research roadmap-preview`. It returns the patch, or the refusal's field and reason. [`server/record-patch.ts`](../../server/record-patch.ts) drops a patch that does more than add the project's milestone and feature files.
+
 ## Where to verify changes
 
 | Change | Checks |
@@ -26,6 +28,7 @@
 | Cache, refresh, or settings behavior | [`plugin.test.ts`](../../tests/plugin.test.ts) and [`plugin-discover.test.ts`](../../tests/plugin-discover.test.ts). |
 | Process behavior or filesystem validation | [`runner-real.test.ts`](../../tests/runner-real.test.ts), [`validate-exe.test.ts`](../../tests/validate-exe.test.ts), and [`validate-input.test.ts`](../../tests/validate-input.test.ts). |
 | Project brief generation and preview | [`project-research-brief.test.ts`](../../tests/project-research-brief.test.ts) and [`project-research-brief-ui.test.ts`](../../tests/project-research-brief-ui.test.ts). |
+| Brainstorm walk and roadmap preview | [`brainstorm-ui.test.ts`](../../tests/brainstorm-ui.test.ts) and [`roadmap-preview.test.ts`](../../tests/roadmap-preview.test.ts). |
 | Import and execution boundaries | [`guard.test.ts`](../../tests/guard.test.ts) and [`screen-imports.test.ts`](../../tests/screen-imports.test.ts). |
 
 Task and feature changes: [`shared/record-contract.ts`](../../shared/record-contract.ts) defines `etat-major.record.prepare-change`. The handler finds the exported task or feature row, needs its `revision`, keeps only the fields that differ ([`server/record-patch.ts`](../../server/record-patch.ts)) and asks `record propose` through the runner. A patch that touches any file other than that record is refused. The result is shown and copied only: there is no draft PR path for tasks or features, and `done` and acceptance fields cannot be proposed.

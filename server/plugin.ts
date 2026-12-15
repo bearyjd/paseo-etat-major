@@ -6,7 +6,8 @@ import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, r
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
 import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
-import { changedRecordFields, patchTouchesOnly } from "./record-patch.ts";
+import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./record-patch.ts";
+import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
 import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
@@ -137,6 +138,18 @@ export function createPlugin(
     }
     return result;
   });
+  // A patch of new records from a pasted proposal. Shown and copied only: nothing is written or published.
+  server.handle(roadmapPreview, async ({ proposal, revision }): Promise<RoadmapPreviewResult> => {
+    const before = await settings.read();
+    const v = before.status === "ready" ? before.values : undefined;
+    if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
+    if (before.revision !== revision) return { ok: false, code: "settings-changed" };
+    const result = await runner.previewRoadmap(v, proposal);
+    const after = await settings.read();
+    if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
+    return !result.ok || patchCreatesOnly(result.patch, v.project!) ? result : { ok: false, code: "unavailable" };
+  });
+
   async function reviewChange(input: ReviewInput) {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) {

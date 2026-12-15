@@ -1,5 +1,5 @@
 // The only module allowed to import node:child_process (enforced by tests/guard.test.ts).
-// Validates and runs the pinned executable for exports or the project research brief.
+// Validates and runs the pinned executable for exports, the project research brief and patch proposals.
 // Never throws to the caller.
 import { spawn } from "node:child_process";
 import * as nodeFs from "node:fs/promises";
@@ -9,6 +9,8 @@ import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-sche
 import type { ErrorCode } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
+import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
+import { sanitizeText } from "../shared/sanitize.ts";
 import type { FsLike } from "./fs-like.ts";
 import { readProjectBrief } from "./project-brief-file.ts";
 import { redactStderrLine } from "./redact.ts";
@@ -20,6 +22,9 @@ export const MAX_BUFFER = 4 * 1024 * 1024;
 const VERSION_RE = /^etat-major (\d+)\.(\d+)\.(\d+)\n?$/;
 const STDERR_KEEP = 64 * 1024;
 const MAXBUFFER_CODE = "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+// The builder's refusal: `error: <file>: field '<name>': <reason>`. The file is our temporary one and is dropped.
+// A field name may hold an apostrophe, so it runs to the last `': ` on the line.
+const REFUSAL_RE = /^error: [^\n]*?: field '([^\n]{1,100})': ([^\n]+)$/m;
 
 export interface ExecOptions {
   readonly shell: false;
@@ -240,6 +245,8 @@ export interface Runner {
   proposeMilestone(settings: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult>;
   // `record propose` for one task or feature, with the same stale and rejection answers.
   proposeRecord(settings: RunnerSettings, proposal: RecordProposal): Promise<ProposalResult>;
+  // `research roadmap-preview` on the pasted text, unchanged: État-major does every check and builds the patch.
+  previewRoadmap(settings: RunnerSettings, proposal: string): Promise<RoadmapPreviewResult>;
   // Runs (or joins) one export. Concurrent identical calls share one child; a call for another
   // view or different (exe, workspace, project, prs, releases) while one is running returns BUSY.
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
@@ -333,32 +340,55 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  // Writes one proposal to a private temporary file, runs one command on it and removes the file.
+  // Null when the settings or the exporter cannot be used.
+  async function runOnProposal(s: RunnerSettings, text: string, argsFor: (file: string, scope: readonly string[]) => readonly string[]): Promise<Outcome | null> {
+    if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return null;
+    const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
+    if (!exe.ok) return null;
+    const ws = await validateWorkspace(s.workspace, { fs: d.fs });
+    if (!ws.ok || isInside(exe.realpath, ws.realpath)) return null;
+    const home = await d.fs.mkdtemp(join(d.tmpdir, "etat-major-home-"));
+    try {
+      const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
+      if (!("version" in version)) return null;
+      const file = join(home, "proposal.json");
+      await d.fs.writeFile(file, text, { mode: 0o600 });
+      return await runChild(d, exe.realpath, argsFor(file, [`--project=${s.project}`, `--workspace=${ws.realpath}`]), ws.realpath, home);
+    } finally {
+      await d.fs.rm(home, { recursive: true, force: true }).catch(() => d.log({ code: "EXPORT_FAILED", detail: "temp cleanup failed" }));
+    }
+  }
+
   async function propose(s: RunnerSettings, command: "milestone" | "record", body: Readonly<Record<string, unknown>>): Promise<ProposalResult> {
     const failed = { ok: false, code: "failed" } as const;
     try {
-      if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return failed;
-      const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
-      if (!exe.ok) return failed;
-      const ws = await validateWorkspace(s.workspace, { fs: d.fs });
-      if (!ws.ok || isInside(exe.realpath, ws.realpath)) return failed;
-      const home = await d.fs.mkdtemp(join(d.tmpdir, "etat-major-home-"));
-      try {
-        const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
-        if (!("version" in version)) return failed;
-        const file = join(home, "proposal.json");
-        await d.fs.writeFile(file, JSON.stringify(body), { mode: 0o600 });
-        const args = [command, "propose", file, `--project=${s.project}`, `--workspace=${ws.realpath}`];
-        const o = await runChild(d, exe.realpath, args, ws.realpath, home);
-        if (o.kind === "ok") return o.stdout ? { ok: true, patch: o.stdout } : failed;
-        if (o.kind !== "exit") return failed;
-        // Exit 1 is only ever the stale refusal. Exit 2 is bad input, or an exporter without the command.
-        if (o.status === 1 && /^error: (?:[^\n]*: field 'base': )?stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
-        if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: '(?:milestone|record)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
-        if (o.status === 2) return { ok: false, code: "invalid" };
-        return failed;
-      } finally {
-        await d.fs.rm(home, { recursive: true, force: true }).catch(() => d.log({ code: "EXPORT_FAILED", detail: "temp cleanup failed" }));
-      }
+      const o = await runOnProposal(s, JSON.stringify(body), (file, scope) => [command, "propose", file, ...scope]);
+      if (!o) return failed;
+      if (o.kind === "ok") return o.stdout ? { ok: true, patch: o.stdout } : failed;
+      if (o.kind !== "exit") return failed;
+      // Exit 1 is only ever the stale refusal. Exit 2 is bad input, or an exporter without the command.
+      if (o.status === 1 && /^error: (?:[^\n]*: field 'base': )?stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
+      if (o.status === 2 && /^etat-major(?: [a-z]+)?: error: argument \w+: invalid choice: '(?:milestone|record)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+      if (o.status === 2) return { ok: false, code: "invalid" };
+      return failed;
+    } catch {
+      return failed;
+    }
+  }
+
+  async function previewRoadmap(s: RunnerSettings, proposal: string): Promise<RoadmapPreviewResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      if (Buffer.byteLength(proposal) > PROPOSAL_LIMIT) return { ok: false, code: "too-large" };
+      const o = await runOnProposal(s, proposal, (file, scope) => ["research", "roadmap-preview", file, ...scope]);
+      if (!o) return failed;
+      if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= ROADMAP_PATCH_LIMIT ? { ok: true, patch: o.stdout } : failed;
+      if (o.kind !== "exit" || o.status !== 2) return failed;
+      if (/^etat-major(?: research)?: error: argument \w+: invalid choice: '(?:research|roadmap-preview)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+      const refusal = REFUSAL_RE.exec(o.stderr);
+      if (!refusal) return failed;
+      return { ok: false, code: "refused", message: sanitizeText(redactStderrLine(`Field '${refusal[1]}': ${refusal[2]}`), FIELD_ERROR_LIMIT) };
     } catch {
       return failed;
     }
@@ -372,6 +402,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
   return {
     proposeMilestone,
     proposeRecord,
+    previewRoadmap,
     exportPlanning: (s) => run(PLANNING, s),
     exportDiscover: (s) => run(DISCOVER, s),
     generateProjectBrief: (s) => run(PROJECT_BRIEF, s),

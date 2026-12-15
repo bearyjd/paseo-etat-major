@@ -4,6 +4,7 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { BrainstormView } from "./BrainstormWalk.tsx";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
@@ -174,7 +175,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   rpcs.current = { getRpc, refreshRpc, changesRpc };
   const alive = useRef(true);
   const returnTask = localId(params.task ?? "");
-  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
+  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "brainstorm" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
+  // The page the brainstorm was opened from, to return to on close.
+  const [before, setBefore] = useState<"planning" | "discover" | "milestones">("planning");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
@@ -231,7 +234,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const shownExport = loaded.kind === "vm" ? loaded.vm.exportedAt : null;
   useEffect(() => { setNewer(0); }, [shownExport]);
   useEffect(() => {
-    if (shownExport === null || page === "settings" || page === "discover") return;
+    // The brainstorm loads its own exports, and one exporter runs at a time.
+    if (shownExport === null || page === "settings" || page === "discover" || page === "brainstorm") return;
     let live = true;
     void rpcs.current.changesRpc({}).then((r) => { if (live) setNewer(r.ok ? r.changed : 0); }, () => undefined);
     return () => { live = false; };
@@ -246,17 +250,21 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
       <View style={styles.column}>
         <View style={styles.tight}>
           <Text style={styles.text.title}>{vm ? `État-major · ${vm.project}` : "État-major"}</Text>
-          {vm && page !== "discover" ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
-          <View style={styles.row}>
+          {vm && page !== "discover" && page !== "brainstorm" ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
+          {/* The brainstorm has its own Close, so that one tap here cannot discard its draft. */}
+          {page === "brainstorm" ? null : <View style={styles.row}>
             {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : traceRunning ? "Waiting for Discover" : "Try again"}
               disabled={running || traceRunning || page === "settings"} onPress={() => void run(true)} />}
             <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
             {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => setPage("milestones")} /> : null}
+            {page === "settings" ? null : <Button styles={styles} label="Brainstorm" onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
-          </View>
+          </View>}
         </View>
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
+        ) : page === "brainstorm" ? (
+          <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
         ) : page === "discover" ? (
           <DiscoverView
             styles={styles}
