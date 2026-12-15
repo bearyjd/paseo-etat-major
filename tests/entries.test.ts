@@ -43,7 +43,7 @@ function fakeClient() {
     components[kind] = c.Component;
     return () => void removed.push(`${kind}:${c.id}`);
   };
-  const target = { addScreen: reg("screen"), addSidebarFooterItem: reg("footer") };
+  const target = { addScreen: reg("screen"), addSidebarFooterItem: reg("footer"), addCommandCenterItem: reg("command") };
   const ctx = new Proxy(target, {
     get(t, k) {
       if (k in t) return (t as never)[k];
@@ -70,6 +70,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.planning.changes",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.projects.list",
     "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
     "etat-major.review.create-draft",
@@ -126,7 +127,7 @@ test("client entry default-exports contribute() returning cleanup, registers scr
   const { ctx, added, removed, components } = fakeClient();
   const cleanup = mod.default(ctx as never);
   assert.equal(typeof cleanup, "function");
-  assert.deepEqual([...added].sort(), ["footer:planning-entry", "screen:planning"]);
+  assert.deepEqual([...added].sort(), ["command:planning-for-workspace", "footer:planning-entry", "screen:planning"]);
   cleanup();
   assert.deepEqual([...removed].sort(), [...added].sort());
   // The row must open the screen that was registered, via one shared constant.
@@ -222,4 +223,18 @@ test("sidebar does not consume a pending return while settings are loading", (t)
   row.props.onPress();
   assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID }]));
   assert.equal(sessionHandoff.getSessionReturn(hostProps.host.id), "netlens/0042");
+});
+
+test("the workspace command opens the screen with that workspace's project folder", () => {
+  const { ctx, components } = fakeClient();
+  let command!: { context: string; onSelect: (c: unknown) => void };
+  const contribute = loadClientEntry().default;
+  contribute({ ...(ctx as object), addSidebarFooterItem: () => () => {}, addScreen: () => () => {}, addCommandCenterItem: (c: typeof command) => ((command = c), () => {}) } as never);
+  const opened: Array<{ screenId: string; params: { root: string; at: string } }> = [];
+  command.onSelect({ workspace: { projectRootPath: "/work/harbor" }, openScreen: (o: never) => opened.push(o) });
+  assert.equal(command.context, "workspace");
+  assert.equal(opened[0]!.screenId, ids.PLANNING_SCREEN_ID);
+  assert.equal(opened[0]!.params.root, "/work/harbor");
+  assert.ok(opened[0]!.params.at);
+  assert.equal(Object.keys(components).length, 0);
 });

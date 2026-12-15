@@ -31,10 +31,10 @@ export function fakeServer(initial: unknown) {
       throw new Error(`unexpected server context use: ${String(k)}`);
     },
   });
-  const call = (name: string, input: unknown = {}) => {
+  const call = (name: string, input: unknown = {}, context: unknown = {}) => {
     const h = handlers.get(name);
     assert.ok(h, `no handler ${name}`);
-    return h(input, {});
+    return h(input, context);
   };
   return { ctx, handlers, state, call, definition: () => definition };
 }

@@ -17,5 +17,14 @@ export const clientSettings = defineSettings({
     understand: z.string().optional(),
     editorRepository: z.string().optional(),
     editorWorkspacePath: z.string().optional(),
+    remembered: z.array(z.object({
+      workspace: z.string(),
+      project: z.string(),
+      prs: z.string().optional(),
+      releases: z.string().optional(),
+      understand: z.string().optional(),
+      editorRepository: z.string().optional(),
+      editorWorkspacePath: z.string().optional(),
+    })).optional(),
   }),
 });

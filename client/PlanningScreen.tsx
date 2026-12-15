@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
@@ -9,6 +9,9 @@ import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
+import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
+import { selectionKey } from "./project-switch.ts";
+import { clientSettings } from "./settings-def.ts";
 import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
@@ -201,7 +204,13 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     return () => clearInterval(id);
   }, []);
 
+  // Which project's records are configured. Results asked for before a switch are dropped.
+  const settings = useSettings(clientSettings);
+  const selection = settings.status === "ready" ? selectionKey(settings.values) : null;
+  const generation = useRef(0);
+
   const run = useCallback(async (force: boolean) => {
+    const asked = generation.current;
     setRunning(true);
     let next: Loaded;
     try {
@@ -212,7 +221,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     } catch {
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
     }
-    if (!alive.current) return;
+    if (!alive.current || asked !== generation.current) return;
     const settled = settleLoad(loadedRef.current, next, force);
     loadedRef.current = settled;
     const vm = settled.kind === "vm" ? settled.vm : null;
@@ -228,6 +237,24 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
       alive.current = false;
     };
   }, [page, run]);
+
+  // Another project: forget the board on screen, and everything picked on it, before loading.
+  const shownSelection = useRef(selection);
+  useEffect(() => {
+    const previous = shownSelection.current;
+    if (selection === null || selection === previous) return;
+    shownSelection.current = selection;
+    if (previous === null) return;
+    generation.current += 1;
+    loadedRef.current = { kind: "loading" };
+    setLoaded(loadedRef.current);
+    setRunning(false);
+    setPicked(null);
+    setOpen(null);
+    setFocusDecision(null);
+    publishSummary(host.id, null, null);
+    if (page === "planning" || page === "milestones") void run(false);
+  }, [selection]);
 
   // Records changed in the workspace since this export. Checked after each load and with the minute tick; a failed check says nothing.
   const [newer, setNewer] = useState(0);
@@ -260,6 +287,10 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
             {page === "settings" ? null : <Button styles={styles} label="Brainstorm" onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
           </View>}
+          {page === "settings" || page === "brainstorm" ? null : (
+            <ProjectSwitcher styles={styles} disabled={running || traceRunning}
+              request={params.root && params.at ? { root: params.root, at: params.at } : null} />
+          )}
         </View>
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
@@ -267,6 +298,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
           <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
         ) : page === "discover" ? (
           <DiscoverView
+            key={selection ?? ""}
             styles={styles}
             nowMs={nowMs}
             onOpenSettings={() => setPage("settings")}

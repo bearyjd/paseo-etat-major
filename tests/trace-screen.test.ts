@@ -5,6 +5,7 @@ import * as contracts from "../shared/contracts.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
+import * as projectSwitch from "../client/project-switch.ts";
 import * as links from "../client/links.ts";
 import * as styles from "../client/styles.ts";
 import * as summaryStore from "../client/summary-store.ts";
@@ -141,6 +142,8 @@ function planningScreen(params: Record<string, string> = {}, answer = reply) {
       "./TaskAcceptance.tsx": { TaskAcceptance: () => ({ type: "AcceptanceStub", props: {} }) },
       "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
       "./styles.ts": styles,

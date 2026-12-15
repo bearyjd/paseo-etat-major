@@ -42,7 +42,18 @@ export default function contribute(client: PluginClientContext) {
     title: "État-major",
     Component: PlanningEntry,
   });
+  // In a workspace, the Command Center can open the records of that workspace's project.
+  const removeCommand = client.addCommandCenterItem?.({
+    id: "planning-for-workspace",
+    title: "État-major for this workspace",
+    icon: "Compass",
+    context: "workspace",
+    onSelect({ workspace, openScreen }) {
+      openScreen({ screenId: PLANNING_SCREEN_ID, params: { root: workspace.projectRootPath, at: String(Date.now()) } });
+    },
+  });
   return () => {
+    removeCommand?.();
     removeEntry();
     removeScreen();
   };

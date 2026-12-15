@@ -17,6 +17,8 @@ import { readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
+import { listProjects } from "./projects.ts";
+import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
 
 // Wires settings and RPCs. Registers no hooks, providers or tools.
 // The caches live in this closure and are cleared by the returned cleanup function.
@@ -114,6 +116,16 @@ export function createPlugin(
     const state = await settings.read();
     const v = state.status === "ready" ? state.values : undefined;
     return { version: VERSION, configured: Boolean(v?.executable && v.workspace && v.project), lastError };
+  });
+  // Paseo's project folders are read here, so the app never names a folder for the daemon to open.
+  server.handle(projectsList, async (_input, { paseo }): Promise<ProjectList> => {
+    const state = await settings.read();
+    if (closed || state.status !== "ready") return { ok: false };
+    const folders = await paseo.projects.list().then(
+      (r) => r.projects.map((p) => ({ rootPath: p.projectRootPath, name: p.projectCustomName || p.projectDisplayName })),
+      () => null,
+    );
+    return { ok: true, choices: await listProjects(folders ?? [], state.values), paseoUnavailable: folders === null };
   });
   server.handle(planningGet, () => planning.load(false));
   server.handle(planningChanges, async () => {

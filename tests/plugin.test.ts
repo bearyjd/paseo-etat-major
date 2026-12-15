@@ -39,6 +39,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
     "etat-major.planning.changes",
     "etat-major.planning.get",
     "etat-major.planning.refresh",
+    "etat-major.projects.list",
     "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
     "etat-major.review.create-draft",
@@ -322,4 +323,14 @@ test("milestone moves are unavailable until settings are complete and never spaw
 test("a milestone move for an id the export does not list is refused as changed", async () => {
   const s = setup();
   assert.deepEqual(await s.call("etat-major.milestone.prepare-move", { milestone: "harbor/m9", horizon: "next" }), { ok: false, code: "milestone-changed" });
+});
+
+test("the project list reads Paseo's projects on the daemon and survives Paseo not answering", async () => {
+  const s = fakeServer({ workspace: "/srv/records", project: "harbor" });
+  createPlugin(s.ctx as never, {} as never);
+  const paseo = { projects: { list: async () => ({ projects: [{ projectRootPath: "/does/not/exist", projectDisplayName: "Gone" }] }) } };
+  const listed = await s.call("etat-major.projects.list", {}, { paseo });
+  assert.deepEqual(listed, { ok: true, paseoUnavailable: false, choices: [{ project: "harbor", workspace: "/srv/records", name: "harbor", root: null }] });
+  const down = await s.call("etat-major.projects.list", {}, { paseo: { projects: { list: async () => { throw new Error("no"); } } } });
+  assert.equal(down.paseoUnavailable, true);
 });

@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- **Switch project** on the État-major screen lists the Paseo projects that hold records and changes to one in a tap. The Command Center has **État-major for this workspace**, which opens the records of the workspace's project. Settings you leave are remembered, so switching back keeps their recorded inputs and GitHub editor.
+
 ## 0.10.4 (2026-12-15)
 
 - Add **Brainstorm**, a guided walk from what exists to a Git patch of new milestones and proposed features: context, research brief, two or three approaches, up to five clarifying questions, prioritization rationale, a paste box for the proposals JSON and the patch with its notes. État-major's `research roadmap-preview` checks the proposals and builds the patch; a refusal names the field. The patch is shown and copied only, and the draft is not stored.

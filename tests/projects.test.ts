@@ -1,0 +1,88 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MAX_CHOICES, listProjects } from "../server/projects.ts";
+import { ProjectList } from "../shared/projects-contract.ts";
+import { choiceForRoot, nextSettings, selectionKey } from "../client/project-switch.ts";
+
+const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "em-projects-")));
+function records(dir: string, ...projects: string[]) {
+  mkdirSync(join(dir, "visions"), { recursive: true });
+  for (const p of projects) writeFileSync(join(dir, "visions", `${p}.md`), "x");
+}
+const paseo = (rootPath: string, name = "Name") => ({ rootPath, name });
+
+test("finds records in the known folders and reports the recorded input files", async () => {
+  const a = tmp();
+  records(join(a, "docs", "etat-major"), "harbor");
+  writeFileSync(join(a, "docs", "etat-major", "prs.json"), "[]");
+  const b = tmp();
+  records(join(b, "pilot"), "quay", "pier");
+  const none = tmp();
+  mkdirSync(join(none, "visions"));
+  const found = await listProjects([paseo(a, "Harbor app"), paseo(b), paseo(none), paseo("/does/not/exist")], {});
+  assert.deepEqual(found.map((c) => [c.project, c.workspace, c.root]), [
+    ["harbor", join(a, "docs", "etat-major"), a],
+    ["pier", join(b, "pilot"), b],
+    ["quay", join(b, "pilot"), b],
+  ]);
+  assert.equal(found[0]!.name, "Harbor app");
+  assert.equal(found[0]!.prs, join(a, "docs", "etat-major", "prs.json"));
+  assert.equal(found[1]!.prs, undefined);
+});
+
+test("ignores invalid project ids and record folders that lead outside the project", async () => {
+  const a = tmp();
+  records(join(a, "etat-major"), "Not Valid");
+  const outside = tmp();
+  records(outside, "secret");
+  const b = tmp();
+  mkdirSync(join(b, "docs"));
+  symlinkSync(outside, join(b, "docs", "etat-major"));
+  assert.deepEqual(await listProjects([paseo(a), paseo(b)], {}), []);
+});
+
+test("keeps the current and remembered selections, with their own extras, ahead of what was found", async () => {
+  const a = tmp();
+  records(join(a, "pilot"), "harbor");
+  const found = await listProjects([paseo(a, "Harbor app")], {
+    workspace: "/elsewhere/records", project: "quay",
+    remembered: [{ workspace: join(a, "pilot"), project: "harbor", editorRepository: "o/r" }],
+  });
+  assert.deepEqual(found.map((c) => [c.project, c.name, c.root, c.editorRepository]), [
+    ["quay", "quay", null, undefined],
+    ["harbor", "Harbor app", a, "o/r"],
+  ]);
+  assert.ok(ProjectList.safeParse({ ok: true, choices: found, paseoUnavailable: false }).success);
+});
+
+test("the list is capped", async () => {
+  const a = tmp();
+  records(a + "/pilot", ...Array.from({ length: MAX_CHOICES + 5 }, (_, i) => `p${i}`));
+  assert.equal((await listProjects([paseo(a)], {})).length, MAX_CHOICES);
+});
+
+const harbor = { project: "harbor", name: "Harbor", workspace: "/a/pilot", root: "/a", prs: "/a/pilot/prs.json" };
+
+test("switching keeps the executable and remembers the project being left", () => {
+  const before = { executable: "/bin/em", workspace: "/q", project: "quay", editorRepository: "o/q", understand: "/q/u.json" };
+  const after = nextSettings(before, harbor);
+  assert.deepEqual(after, {
+    executable: "/bin/em", workspace: "/a/pilot", project: "harbor", prs: "/a/pilot/prs.json",
+    remembered: [{ workspace: "/q", project: "quay", editorRepository: "o/q", understand: "/q/u.json" }],
+  });
+  const back = nextSettings(after, { project: "quay", name: "quay", workspace: "/q", root: null, editorRepository: "o/q", understand: "/q/u.json" });
+  assert.equal(back.editorRepository, "o/q");
+  assert.equal(back.understand, "/q/u.json");
+  assert.equal(back.prs, undefined);
+  assert.deepEqual(back.remembered, [{ workspace: "/a/pilot", project: "harbor", prs: "/a/pilot/prs.json" }]);
+});
+
+test("the choice for a workspace stays on the current one when it already belongs there", () => {
+  const other = { ...harbor, project: "pier", prs: undefined };
+  assert.equal(choiceForRoot([harbor, other], "/a", selectionKey({ workspace: "/a/pilot", project: "pier" }))?.project, "pier");
+  assert.equal(choiceForRoot([harbor, other], "/a", null)?.project, "harbor");
+  assert.equal(choiceForRoot([harbor], "/b", null), undefined);
+});
