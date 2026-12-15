@@ -135,7 +135,7 @@ test("GitHub credentials require a daemon-owned private regular file", async (t)
 test("only an unchanged, explicitly confirmed preview reaches the publisher", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "etat-major-gh-confirm-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  await cp(new URL("../pilot/", import.meta.url), directory, { recursive: true });
+  await cp(new URL("../fixtures/task-workspace/", import.meta.url), directory, { recursive: true });
   const source = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
   const host = fakeServer({ executable: "/test/etat-major", workspace: directory, project: source.project });
   const input = { ...review, task: "paseo-etat-major/0012" };
@@ -253,7 +253,7 @@ test("browser handoff reads public GitHub without a token and copies only after 
 test("the configured browser destination is bound to the exact preview", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "etat-major-web-editor-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  await cp(new URL("../pilot/", import.meta.url), directory, { recursive: true });
+  await cp(new URL("../fixtures/task-workspace/", import.meta.url), directory, { recursive: true });
   const source = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
   const values = { executable: "/test/etat-major", workspace: directory, project: source.project,
     editorRepository: "Example/Project", editorWorkspacePath: "pilot" };
