@@ -21,7 +21,7 @@ const Component = load("ProjectSwitcher.tsx", {
   "./controls.tsx": load("controls.tsx"),
   "./project-switch.ts": projectSwitch,
   "./settings-def.ts": { clientSettings: {} },
-}).ProjectSwitcher;
+}, { Date: { now: () => Date.now() } }).ProjectSwitcher;
 
 function switcher(opts: { values?: object; list?: unknown; save?: boolean; request?: { root: string; at: string } | null; disabled?: boolean } = {}) {
   rt = hookRuntime();
@@ -79,6 +79,21 @@ test("an old workspace request, restored with the screen, does not switch", asyn
   await s.settle();
   await s.settle();
   assert.equal(s.saved.length, 0);
+});
+
+test("a request seen while a load is still running is kept however long the load takes", async () => {
+  const at = String(Date.now() - 29_000);
+  await switcher({ request: { root: "/a", at }, disabled: true }).settle();
+  const real = Date.now;
+  Date.now = () => real() + 40_000;
+  try {
+    const later = switcher({ request: { root: "/a", at } });
+    await later.settle();
+    await later.settle();
+    assert.equal(later.saved.length, 1);
+  } finally {
+    Date.now = real;
+  }
 });
 
 test("an empty or failed list is said plainly", async () => {

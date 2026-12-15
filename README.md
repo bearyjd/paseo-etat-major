@@ -329,6 +329,7 @@ Run the installation and settings steps by hand.
 
 ## Settings and RPCs
 Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), all optional until set:
+- `remembered` (optional): up to 32 project selections switched away from, each with its own workspace, project, recorded files and GitHub editor fields.
 - `executable`: clean absolute path to the pinned `etat-major` executable.
 - `workspace`: clean absolute path to the workspace directory.
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
@@ -349,6 +350,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
+- `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.

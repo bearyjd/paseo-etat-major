@@ -11,6 +11,8 @@ import type { Styles } from "./styles.ts";
 // screen's address must not switch back.
 export const REQUEST_MS = 30_000;
 const handled = new Set<string>();
+// Requests that were fresh when first seen. A slow first load must not expire them.
+const fresh = new Set<string>();
 
 export interface SwitchRequest {
   readonly root: string;
@@ -52,9 +54,10 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   // Acts on the latest settings once they have loaded.
   const ready = state.status === "ready";
   useEffect(() => {
-    if (!request || !ready || disabled || handled.has(request.at)) return;
+    if (!request || handled.has(request.at)) return;
+    if (Date.now() - Number(request.at) < REQUEST_MS) fresh.add(request.at);
+    if (!ready || disabled || !fresh.has(request.at)) return;
     handled.add(request.at);
-    if (!(Date.now() - Number(request.at) < REQUEST_MS)) return;
     void load().then((next) => {
       if (!next.ok) return setNotice("Could not list projects.");
       const now = latest.current;
