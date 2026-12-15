@@ -10,7 +10,7 @@ import { fakeServer } from "./fake-server.ts";
 test("the milestone browser handoff is bound to the exact move preview", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "etat-major-ms-editor-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  await cp(new URL("../pilot/", import.meta.url), directory, { recursive: true });
+  await cp(new URL("../fixtures/milestone-workspace/", import.meta.url), directory, { recursive: true });
   const source = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
   const values = { executable: "/test/etat-major", workspace: directory, project: source.project };
   const host = fakeServer(values);

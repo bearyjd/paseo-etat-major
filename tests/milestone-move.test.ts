@@ -13,7 +13,7 @@ import { hookRuntime, hosts, load, press, textOf, texts, type Props } from "./ui
 
 const project = "paseo-etat-major";
 const id = `${project}/m1`;
-const source = await readFile(new URL("../pilot/milestones/paseo-etat-major/m1-first-release.md", import.meta.url), "utf8");
+const source = await readFile(new URL("../fixtures/milestone-workspace/milestones/paseo-etat-major/m1-first-release.md", import.meta.url), "utf8");
 
 async function workspace(t: { after: (callback: () => Promise<void>) => void }, body = source) {
   const root = await mkdtemp(join(tmpdir(), "paseo-milestone-"));
