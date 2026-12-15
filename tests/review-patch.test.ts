@@ -12,7 +12,7 @@ const task = "paseo-etat-major/0012";
 const reviewer = 'Alex "R"';
 const day = "2026-12-06";
 const approve = { task, reviewer, outcome: "approve" } as const;
-const original = await readFile(new URL("../pilot/tasks/paseo-etat-major/0012-review-trace.md", import.meta.url), "utf8");
+const original = await readFile(new URL("../fixtures/task-workspace/tasks/paseo-etat-major/0012-review-trace.md", import.meta.url), "utf8");
 
 async function workspace(t: { after: (callback: () => Promise<void>) => void }, source = original) {
   const root = await mkdtemp(join(tmpdir(), "paseo-review-patch-"));
