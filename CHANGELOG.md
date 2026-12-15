@@ -2,7 +2,7 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.10.4 (2026-12-15)
 
 - Add **Brainstorm**, a guided walk from what exists to a Git patch of new milestones and proposed features: context, research brief, two or three approaches, up to five clarifying questions, prioritization rationale, a paste box for the proposals JSON and the patch with its notes. État-major's `research roadmap-preview` checks the proposals and builds the patch; a refusal names the field. The patch is shown and copied only, and the draft is not stored.
 
