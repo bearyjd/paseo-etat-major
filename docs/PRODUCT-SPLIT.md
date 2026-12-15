@@ -22,6 +22,7 @@ Records are modified from a phone or a computer, not only reviewed there. The wo
 | Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
 | Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Shipped (patch preview, copy, public GitHub editor handoff, draft PR and PR status) |
 | Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
+| Brainstorm | **Brainstorm** walk: notes stay on screen, and a pasted proposals object becomes a patch built by État-major, preview and copy only | In development |
 
 Modification today means a bounded change to one task file that goes through Git review. The plugin never writes to the workspace, and the workspace stays a read-only clone.
 

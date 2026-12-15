@@ -31,3 +31,11 @@ export function patchTouchesOnly(patch: string, kind: "task" | "feature", projec
   const prefix = `${kind}s/${project}/${local}-`;
   return files.length === 1 && files[0]![1] === files[0]![2] && files[0]![1]!.startsWith(prefix) && files[0]![1]!.endsWith(".md") && !files[0]![1]!.slice(prefix.length).includes("/");
 }
+
+/** A roadmap preview may only add milestone and feature files of the configured project. */
+export function patchCreatesOnly(patch: string, project: string): boolean {
+  const headers = [...patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)\n(new file mode 100644\n)?/gm)];
+  const allowed = [`milestones/${project}/`, `features/${project}/`];
+  return headers.length > 0 && headers.every(([, from, to, mode]) => from === to && mode !== undefined &&
+    allowed.some((prefix) => from!.startsWith(prefix) && from!.endsWith(".md") && !from!.slice(prefix.length).includes("/")));
+}
