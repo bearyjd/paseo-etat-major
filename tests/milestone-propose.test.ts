@@ -15,7 +15,7 @@ import { SETTINGS, harness, type Script } from "./runner-harness.ts";
 const project = "paseo-etat-major";
 const id = `${project}/m1`;
 const path = `milestones/${project}/m1-first-release.md`;
-const source = await readFile(new URL(`../pilot/${path}`, import.meta.url), "utf8");
+const source = await readFile(new URL(`../fixtures/milestone-workspace/${path}`, import.meta.url), "utf8");
 const proposed = source.replace("horizon: now", "horizon: next");
 const gitPatch = `diff --git a/${path} b/${path}\n` + createTwoFilesPatch(`a/${path}`, `b/${path}`, source, proposed, "", "", { headerOptions: FILE_HEADERS_ONLY, context: 2 });
 const REVISION = "28792dccb53a3d68";

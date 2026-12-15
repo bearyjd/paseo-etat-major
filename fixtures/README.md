@@ -7,6 +7,11 @@ A small invented project, `harbor`, in the exporter's workspace layout (Markdown
 `visions/`, `milestones/`, `features/`, `tasks/`, `research/`, `decisions/`). All text here is original to this repo.
 `inputs/prs.json` is a hand-written recorded-pull-request input that gives two tasks open pull requests.
 
+## milestone-workspace/ (frozen copy)
+A copy of the pilot milestone record `m1` at `horizon: now`, the state that `exports/pilot-roadmap.json` recorded.
+The milestone move, draft, editor, status and propose tests use it, so that edits to the live record under
+`pilot/milestones/` do not change their results. Keep it consistent with that recording.
+
 ## exports/ (recorded)
 Real output of the exporter, not edited by hand. Recorded with etat-major 0.1.0 (commit 1f8125f, which includes the
 `etat-major/planning@1` schema marker). Replace the placeholders with absolute paths on your machine.
