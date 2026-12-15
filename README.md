@@ -22,13 +22,14 @@ The sidebar shows the configured project name and keeps task counts and session 
 
 Tap **Switch project** on the État-major screen, then **Show** next to the project you want. The list holds the
 projects you have shown before and every Paseo project on the host whose main folder has records in `docs/etat-major`,
-`etat-major`, `pilot` or the folder itself: a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder.
+`etat-major`, `pilot` or the folder itself: a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder (in the main folder itself, only a
+vision counts).
 From a workspace, open the Command Center and run **État-major for this workspace**.
 
 - The records of a project's main folder are read, also from one of its worktrees. To read another copy, such as a
   clone kept for this purpose, enter it once in Settings; it then stays in the list.
-- A newly found project takes `prs.json`, `releases.json` and `understand.json` from its records folder when they are
-  there. The GitHub editor fields are empty until you set them in Settings.
+- A newly found project starts without recorded pull request, release and Understand files and without GitHub editor
+  fields. Name them in Settings; they are never read from a repository just because they are there.
 - The executable is the same for every project. The selection is shared by every device that uses the host.
 
 ## Planning screen

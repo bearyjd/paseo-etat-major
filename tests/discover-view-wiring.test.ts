@@ -273,3 +273,35 @@ test("switching project reloads the planning export and drops an answer for the 
   tree = await h.rt.settle(PlanningScreen, props);
   assert.equal(texts(tree).includes("Loading the planning export."), false);
 });
+
+test("a first pick, with no project configured before, reloads the board", async () => {
+  let values: Record<string, string> = { executable: "/bin/em" };
+  const h = host(() => failed("NOT_CONFIGURED"));
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", values }), useRpc: (h.modules["@getpaseo/plugin/client"] as { useRpc: unknown }).useRpc },
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./DiscoverView.tsx": { DiscoverView: () => null },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./BrainstormWalk.tsx": { BrainstormView: () => null },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
+      "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  await h.rt.settle(PlanningScreen, props);
+  values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  await h.rt.settle(PlanningScreen, props);
+  assert.equal(h.calls.filter((c) => c === "etat-major.planning.get").length, 2);
+});

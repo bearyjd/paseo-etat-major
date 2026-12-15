@@ -4,7 +4,7 @@ import { z } from "zod";
 // One set of records the screen can switch to. Paths are the same values the settings page holds.
 export const ProjectChoice = z.object({
   project: z.string().max(64),
-  name: z.string().max(200),
+  name: z.string().max(500),
   workspace: z.string().max(4096),
   // Main folder of the Paseo project the records were found in; null for a selection known only from settings.
   root: z.string().max(4096).nullable(),

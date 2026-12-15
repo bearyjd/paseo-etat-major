@@ -14,7 +14,7 @@ function records(dir: string, ...projects: string[]) {
 }
 const paseo = (rootPath: string, name = "Name") => ({ rootPath, name });
 
-test("finds records in the known folders and reports the recorded input files", async () => {
+test("finds records in the known folders and leaves recorded evidence files to the person", async () => {
   const a = tmp();
   records(join(a, "docs", "etat-major"), "harbor");
   writeFileSync(join(a, "docs", "etat-major", "prs.json"), "[]");
@@ -29,8 +29,7 @@ test("finds records in the known folders and reports the recorded input files", 
     ["quay", join(b, "pilot"), b],
   ]);
   assert.equal(found[0]!.name, "Harbor app");
-  assert.equal(found[0]!.prs, join(a, "docs", "etat-major", "prs.json"));
-  assert.equal(found[1]!.prs, undefined);
+  assert.equal(found[0]!.prs, undefined);
 });
 
 test("ignores invalid project ids and record folders that lead outside the project", async () => {
@@ -55,6 +54,16 @@ test("keeps the current and remembered selections, with their own extras, ahead 
     ["quay", "quay", null, undefined],
     ["harbor", "Harbor app", a, "o/r"],
   ]);
+  assert.ok(ProjectList.safeParse({ ok: true, choices: found, paseoUnavailable: false }).success);
+});
+
+test("in a main folder only a vision makes a project, and a long name still passes the contract", async () => {
+  const plain = tmp();
+  mkdirSync(join(plain, "tasks", "build"), { recursive: true });
+  const a = tmp();
+  records(a, "harbor");
+  const found = await listProjects([paseo(plain), paseo(a, "\u{1F600}".repeat(200))], {});
+  assert.deepEqual(found.map((c) => c.project), ["harbor"]);
   assert.ok(ProjectList.safeParse({ ok: true, choices: found, paseoUnavailable: false }).success);
 });
 

@@ -6,6 +6,7 @@ import * as styles from "../client/styles.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
 
+const NOW = String(Date.now());
 const themed = styles.makeStyles(sentinelTheme, { compact: true });
 const harbor = { project: "harbor", name: "Harbor app", workspace: "/a/pilot", root: "/a" };
 const quay = { project: "quay", name: "quay", workspace: "/q", root: "/q" };
@@ -60,17 +61,24 @@ test("a save that is refused is said, and nothing is offered before an executabl
 });
 
 test("a workspace request switches once to that project's records, or says there are none", async () => {
-  const s = switcher({ request: { root: "/a", at: "1" } });
+  const s = switcher({ request: { root: "/a", at: NOW } });
   await s.settle();
   await s.settle();
   assert.equal(s.saved.length, 1);
-  const again = switcher({ request: { root: "/a", at: "1" } });
+  const again = switcher({ request: { root: "/a", at: NOW } });
   await again.settle();
   assert.equal(again.saved.length, 0);
-  const none = switcher({ request: { root: "/nowhere", at: "2" } });
+  const none = switcher({ request: { root: "/nowhere", at: String(Number(NOW) + 1) } });
   await none.settle();
   assert.ok(texts(await none.settle()).includes("No État-major records were found in this workspace's project."));
   assert.equal(none.saved.length, 0);
+});
+
+test("an old workspace request, restored with the screen, does not switch", async () => {
+  const s = switcher({ request: { root: "/a", at: String(Date.now() - 60_000) } });
+  await s.settle();
+  await s.settle();
+  assert.equal(s.saved.length, 0);
 });
 
 test("an empty or failed list is said plainly", async () => {

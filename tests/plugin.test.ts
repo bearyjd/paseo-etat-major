@@ -334,3 +334,31 @@ test("the project list reads Paseo's projects on the daemon and survives Paseo n
   const down = await s.call("etat-major.projects.list", {}, { paseo: { projects: { list: async () => { throw new Error("no"); } } } });
   assert.equal(down.paseoUnavailable, true);
 });
+
+test("after a switch the new project's export waits for the old one instead of being refused as busy", async () => {
+  const s = fakeServer({ executable: "/bin/em", workspace: "/a", project: "harbor" });
+  const started: string[] = [];
+  let finish!: () => void;
+  let held = false;
+  const runner = {
+    // One export at a time, like the real runner.
+    exportPlanning: ({ project }: { project: string }) => {
+      if (held) return Promise.resolve({ ok: false, code: "BUSY" });
+      started.push(project);
+      if (project !== "harbor") return Promise.resolve({ ok: false, code: "TIMEOUT" });
+      held = true;
+      return new Promise((resolve) => { finish = () => { held = false; resolve({ ok: false, code: "BAD_JSON" }); }; });
+    },
+  };
+  createPlugin(s.ctx as never, runner as never);
+  const old = s.call("etat-major.planning.get");
+  await new Promise((r) => setImmediate(r));
+  s.state.values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  const next = s.call("etat-major.planning.get");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(started, ["harbor"]);
+  finish();
+  assert.equal((await next).code, "TIMEOUT");
+  await old;
+  assert.deepEqual(started, ["harbor", "quay"]);
+});

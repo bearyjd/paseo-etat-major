@@ -239,12 +239,14 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   }, [page, run]);
 
   // Another project: forget the board on screen, and everything picked on it, before loading.
-  const shownSelection = useRef(selection);
+  // Undefined until settings have loaded; null when they name no project.
+  const loadedSelection = settings.status === "ready" ? selection : undefined;
+  const shownSelection = useRef(loadedSelection);
   useEffect(() => {
     const previous = shownSelection.current;
-    if (selection === null || selection === previous) return;
-    shownSelection.current = selection;
-    if (previous === null) return;
+    if (loadedSelection === undefined || loadedSelection === previous) return;
+    shownSelection.current = loadedSelection;
+    if (previous === undefined) return;
     generation.current += 1;
     loadedRef.current = { kind: "loading" };
     setLoaded(loadedRef.current);
@@ -254,7 +256,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusDecision(null);
     publishSummary(host.id, null, null);
     if (page === "planning" || page === "milestones") void run(false);
-  }, [selection]);
+  }, [loadedSelection]);
 
   // Records changed in the workspace since this export. Checked after each load and with the minute tick; a failed check says nothing.
   const [newer, setNewer] = useState(0);

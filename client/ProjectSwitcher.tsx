@@ -7,7 +7,9 @@ import { choiceForRoot, nextSettings, selectionKey } from "./project-switch.ts";
 import { clientSettings } from "./settings-def.ts";
 import type { Styles } from "./styles.ts";
 
-// A "this workspace" request is acted on once; reopening the screen later must not switch back.
+// A "this workspace" request is acted on once, and only while fresh: a reload that restores the
+// screen's address must not switch back.
+export const REQUEST_MS = 30_000;
 const handled = new Set<string>();
 
 export interface SwitchRequest {
@@ -23,6 +25,10 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   const [notice, setNotice] = useState<string | null>(null);
   const busy = useRef(false);
 
+  // Read after waiting for the list, when the settings may have moved on.
+  const latest = useRef(state);
+  latest.current = state;
+
   const values = state.status === "ready" ? state.values : null;
   const current = values ? selectionKey(values) : null;
 
@@ -33,10 +39,11 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   };
 
   const choose = async (choice: ProjectChoice) => {
-    if (state.status !== "ready" || busy.current) return;
-    if (selectionKey(choice) === selectionKey(state.values)) return setOpen(false);
+    const now = latest.current;
+    if (now.status !== "ready" || busy.current) return;
+    if (selectionKey(choice) === selectionKey(now.values)) return setOpen(false);
     busy.current = true;
-    const saved = await state.save(nextSettings(state.values, choice), state.revision).catch(() => false);
+    const saved = await now.save(nextSettings(now.values, choice), now.revision).catch(() => false);
     busy.current = false;
     setOpen(!saved);
     setNotice(saved ? null : "Could not switch. Try again.");
@@ -47,9 +54,11 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   useEffect(() => {
     if (!request || !ready || disabled || handled.has(request.at)) return;
     handled.add(request.at);
+    if (!(Date.now() - Number(request.at) < REQUEST_MS)) return;
     void load().then((next) => {
       if (!next.ok) return setNotice("Could not list projects.");
-      const found = choiceForRoot(next.choices, request.root, current);
+      const now = latest.current;
+      const found = choiceForRoot(next.choices, request.root, now.status === "ready" ? selectionKey(now.values) : null);
       if (!found) return setNotice("No État-major records were found in this workspace's project.");
       void choose(found);
     });

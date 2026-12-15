@@ -12,7 +12,6 @@ import { isValidProject } from "./validate-input.ts";
 export const RECORD_FOLDERS = ["docs/etat-major", "etat-major", "pilot", ""] as const;
 export const MAX_CHOICES = 64;
 const MAX_ROOTS = 200;
-const INPUT_FILES = { prs: "prs.json", releases: "releases.json", understand: "understand.json" } as const;
 
 export interface PaseoProjectFolder {
   readonly rootPath: string;
@@ -21,13 +20,14 @@ export interface PaseoProjectFolder {
 
 const names = (dir: string) => fs.readdir(dir, { withFileTypes: true }).catch(() => []);
 
-// A project has records when it has a vision, milestones or tasks of its own.
-async function projectsIn(dir: string): Promise<string[]> {
+// A project has records when it has a vision, milestones or tasks of its own. In a repository's main
+// folder only a vision counts: `tasks/` and `milestones/` folders are common there for other things.
+async function projectsIn(dir: string, visionOnly: boolean): Promise<string[]> {
   const ids = new Set<string>();
   for (const e of await names(join(dir, "visions"))) {
     if (e.isFile() && e.name.endsWith(".md")) ids.add(e.name.slice(0, -3));
   }
-  for (const kind of ["milestones", "tasks"]) {
+  for (const kind of visionOnly ? [] : ["milestones", "tasks"]) {
     for (const e of await names(join(dir, kind))) if (e.isDirectory()) ids.add(e.name);
   }
   return [...ids].filter(isValidProject).sort();
@@ -39,15 +39,12 @@ async function discover(folder: PaseoProjectFolder): Promise<ProjectChoice[]> {
   for (const sub of RECORD_FOLDERS) {
     const dir = await fs.realpath(join(root, sub)).catch(() => null);
     if (dir === null || !isInside(dir, root)) continue;
-    const ids = await projectsIn(dir);
+    const ids = await projectsIn(dir, sub === "");
     if (ids.length === 0) continue;
-    const inputs: Partial<Record<keyof typeof INPUT_FILES, string>> = {};
-    for (const [key, file] of Object.entries(INPUT_FILES) as [keyof typeof INPUT_FILES, string][]) {
-      const stat = await fs.lstat(join(dir, file)).catch(() => null);
-      if (stat?.isFile()) inputs[key] = join(dir, file);
-    }
+    // Recorded pull request, release and architecture files are evidence: a person names them in
+    // Settings. They are never picked up from a repository just because they are there.
     const name = sanitizeText(folder.name, CAPS.title);
-    return ids.map((project) => ({ project, name, workspace: dir, root: folder.rootPath, ...inputs }));
+    return ids.map((project) => ({ project, name, workspace: dir, root: folder.rootPath }));
   }
   return [];
 }
