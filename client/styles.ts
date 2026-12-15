@@ -107,6 +107,7 @@ export function walkStyles(styles: Styles) {
     button: tall(styles.button),
     buttonDisabled: tall(styles.buttonDisabled),
     reviewInput: tall(styles.reviewInput),
+    hidden: { display: "none" as const },
     area: { ...styles.reviewInput, minHeight: WALK_TAP * 3, textAlignVertical: "top" as const },
   };
 }

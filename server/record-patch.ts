@@ -32,10 +32,29 @@ export function patchTouchesOnly(patch: string, kind: "task" | "feature", projec
   return files.length === 1 && files[0]![1] === files[0]![2] && files[0]![1]!.startsWith(prefix) && files[0]![1]!.endsWith(".md") && !files[0]![1]!.slice(prefix.length).includes("/");
 }
 
-/** A roadmap preview may only add milestone and feature files of the configured project. */
+const RECORD_PATH = /^(?:milestones|features)\/([^/]+)\/[A-Za-z0-9_-]+\.md$/;
+
+/**
+ * A roadmap preview may only add milestone and feature files of the configured project. The whole patch is read line by
+ * line, because `git apply` also honours sections without a `diff --git` header and quoted or spaced paths.
+ */
 export function patchCreatesOnly(patch: string, project: string): boolean {
-  const headers = [...patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)\n(new file mode 100644\n)?/gm)];
-  const allowed = [`milestones/${project}/`, `features/${project}/`];
-  return headers.length > 0 && headers.every(([, from, to, mode]) => from === to && mode !== undefined &&
-    allowed.some((prefix) => from!.startsWith(prefix) && from!.endsWith(".md") && !from!.slice(prefix.length).includes("/")));
+  const lines = patch.split("\n");
+  if (lines.pop() !== "") return false;
+  const seen = new Set<string>();
+  let at = 0;
+  while (at < lines.length) {
+    const header = /^diff --git a\/(\S+) b\/(\S+)$/.exec(lines[at]!);
+    const path = header?.[1];
+    if (!path || header[2] !== path || seen.has(path) || RECORD_PATH.exec(path)?.[1] !== project) return false;
+    if (lines[at + 1] !== "new file mode 100644" || lines[at + 2] !== "--- /dev/null" || lines[at + 3] !== `+++ b/${path}`) return false;
+    const hunk = /^@@ -0,0 \+1(?:,([1-9]\d{0,5}))? @@$/.exec(lines[at + 4] ?? "");
+    if (!hunk) return false;
+    const size = Number(hunk[1] ?? 1);
+    const body = lines.slice(at + 5, at + 5 + size);
+    if (body.length !== size || !body.every((line) => line.startsWith("+"))) return false;
+    seen.add(path);
+    at += 5 + size;
+  }
+  return seen.size > 0;
 }

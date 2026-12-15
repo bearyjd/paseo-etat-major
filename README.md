@@ -81,7 +81,7 @@ Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWal
 6. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
 7. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. You get a Git patch with **Copy Git patch**, or the field État-major refused. The notes from steps 3 to 5 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
 
-The plugin makes no model or network call for the walk, writes nothing to the workspace and offers no draft PR for this patch. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints.
+The plugin makes no model or network call for the walk, writes nothing to the workspace and offers no draft PR for this patch. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints.
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other

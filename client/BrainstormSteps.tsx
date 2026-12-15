@@ -106,7 +106,7 @@ export function BriefStep({ styles, revision }: { styles: WalkStyles; revision: 
     <View style={styles.stack}>
       <Text style={styles.text.muted}>Generate the brief, read it, and paste it into your research tool yourself. Nothing is sent from here. Bring the answer back to the next steps.</Text>
       {revision === null ? <Text style={styles.text.warning}>Settings are not ready. Close the brainstorm and open Settings.</Text>
-        : <ProjectResearchBrief styles={styles} revision={revision} />}
+        : <ProjectResearchBrief key={revision} styles={styles} revision={revision} />}
     </View>
   );
 }

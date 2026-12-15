@@ -9,6 +9,7 @@ import { EXE, SETTINGS, WS, harness, type Script } from "./runner-harness.ts";
 
 const PROPOSAL = '{"milestones":[],"features":[{"id":"0099"}]}';
 const added = (path: string) => `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+x\n`;
+const many = (path: string, lines: string[]) => added(path).replace("+1 @@\n+x\n", `+1,${lines.length} @@\n${lines.map((line) => `+${line}\n`).join("")}`);
 
 type Reply = { stdout?: string; stderr?: string; code?: number; hang?: boolean };
 async function run(reply: Reply, proposal = PROPOSAL, version = "0.6.2") {
@@ -117,4 +118,35 @@ test("the RPC uses the configured project, checks the settings revision and refu
   reply = { ok: true, patch: added("decisions/0009-x.md") };
   assert.deepEqual(await call(), { ok: false, code: "unavailable" });
   assert.equal(roadmapPreview.input.safeParse({ proposal: PROPOSAL, revision: "1", project: "other" }).success, false);
+});
+
+test("the whole patch is checked, so nothing can ride along with the new records", () => {
+  const good = added("milestones/harbor/m9-roadmap.md") + many("features/harbor/0099-roadmap.md", ["---", "title: héllo", "--- a/README.md", "---"]);
+  assert.equal(patchCreatesOnly(good, "harbor"), true);
+  // Each of these is accepted by git apply alongside a valid section.
+  const headerless = "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-a\n+b\n";
+  const quoted = 'diff --git "a/x y.md" "b/x y.md"\ndeleted file mode 100644\n--- "a/x y.md"\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n';
+  const spaced = "diff --git a/x y.md b/x y.md\ndeleted file mode 100644\n--- a/x y.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n";
+  for (const extra of [headerless, quoted, spaced]) {
+    assert.equal(patchCreatesOnly(good + extra, "harbor"), false, extra);
+    assert.equal(patchCreatesOnly(extra + good, "harbor"), false, extra);
+  }
+  const one = added("features/harbor/0099-roadmap.md");
+  for (const bad of [
+    one.replace("--- /dev/null", "--- a/README.md"),
+    one.replace("+++ b/features/harbor/0099-roadmap.md", "+++ b/README.md"),
+    one.replace("@@ -0,0 +1 @@", "@@ -0,0 +1,2 @@"),
+    one.replace("100644", "120000"),
+    one + "+extra\n",
+    one + "@@ -0,0 +1 @@\n+y\n",
+    one + "\n",
+    one.slice(0, -1),
+    one + one,
+    added("features/harbor/a b.md"),
+  ]) assert.equal(patchCreatesOnly(bad, "harbor"), false, bad);
+});
+
+test("a refused field name holding an apostrophe is still reported", async () => {
+  assert.deepEqual(await refused("error: proposal.json: field 'features.0.it's': unsupported field\n"),
+    { ok: false, code: "refused", message: "Field 'features.0.it's': unsupported field" });
 });

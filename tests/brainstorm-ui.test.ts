@@ -17,8 +17,12 @@ const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/expo
 const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISOString(), version: "0.6.2" });
 const PATCH = "diff --git a/features/harbor/0099-roadmap.md b/features/harbor/0099-roadmap.md\n";
 
-function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown) {
+const ready = (revision = "1", project = "harbor") => ({ status: "ready", revision, values: { project } });
+
+function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown, clipboard = true) {
   const rt = hookRuntime();
+  let settings: unknown = ready();
+  const timers: Array<() => void> = [];
   const calls: Array<[string, unknown]> = [];
   const copied: string[] = [];
   const closed: true[] = [];
@@ -26,7 +30,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     ? envelope(PlanningPayload.parse(read("harbor-0.6.json")))
     : envelope(DiscoverPayload.parse(read("harbor-discover.json"))));
   const rn = { Text: "Text", View: "View", TextInput: "TextInput" };
-  const ui = { copyText: async (value: string) => void copied.push(value) };
+  const ui = clipboard ? { copyText: async (value: string) => void copied.push(value) } : {};
   const controls = load("controls.tsx");
   const steps = load("BrainstormSteps.tsx", {
     "react-native": rn,
@@ -39,7 +43,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     react: rt.react,
     "react-native": rn,
     "@getpaseo/plugin/client": {
-      useSettings: () => ({ status: "ready", revision: "1", values: { project: "harbor" } }),
+      useSettings: () => settings,
       useRpc: (c: { name: string }) => async (input: { proposal: string; revision: string }) => {
         calls.push([c.name, input]);
         return c.name === previewContract.roadmapPreview.name ? preview(input) : answer(c.name);
@@ -57,7 +61,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     "./view-model.ts": viewModel,
     "./discover-view-model.ts": discoverModel,
     "./use-export.ts": load("use-export.ts", { react: rt.react, "./view-model.ts": viewModel }),
-  });
+  }, { setTimeout: (fn: () => void) => timers.push(fn), clearTimeout: () => {} });
   const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), onClose: () => closed.push(true) };
   const settle = () => rt.settle(BrainstormView, props);
   const tap = async (label: string) => (press(await settle(), label), settle());
@@ -76,7 +80,12 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     }
     throw new Error("step not reached");
   };
-  return { calls, copied, closed, settle, tap, type, goTo };
+  const configure = async (next: unknown) => {
+    settings = next;
+    await settle();
+    return settle();
+  };
+  return { calls, copied, closed, timers, settle, tap, type, goTo, configure };
 }
 
 const has = (tree: Node[], text: string) => texts(tree).some((t) => t.includes(text));
@@ -262,4 +271,105 @@ test("every control in the walk is at least 48 high", async () => {
 test("no walk input takes a credential", () => {
   const source = readFileSync(new URL("../client/BrainstormSteps.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /secureTextEntry|token|password|api.?key/i);
+});
+
+const toProposals = async (w: ReturnType<typeof walk>) => {
+  await w.goTo(5);
+  await w.type("Why this order", "keep me");
+  await w.goTo(6);
+  await w.type("Proposals JSON", "{}");
+  return w.goTo(7);
+};
+
+test("a changed settings revision or a loading state keeps the draft, and Prepare patch waits for an acknowledgement", async () => {
+  const w = walk();
+  await toProposals(w);
+  await w.tap("Prepare patch");
+  let tree = await w.configure({ status: "loading" });
+  assert.ok(has(tree, "Step 7 of 7"));
+  assert.ok(has(tree, "keep me"));
+  assert.equal(disabled(tree, "Prepare patch"), true);
+  const loadsBefore = w.calls.filter(([name]) => name === "etat-major.planning.get").length;
+  tree = await w.configure(ready("2"));
+  assert.ok(has(tree, "keep me"));
+  assert.ok(has(tree, "The settings changed while this draft was open."));
+  assert.equal(has(tree, "The configured project changed"), false);
+  assert.equal(disabled(tree, "Prepare patch"), true);
+  // The patch prepared under the old settings is no longer offered.
+  assert.equal(has(tree, PATCH), false);
+  // The context lists are read again for the new settings.
+  assert.equal(w.calls.filter(([name]) => name === "etat-major.planning.get").length, loadsBefore + 1);
+  tree = await w.tap("Keep this draft");
+  assert.equal(has(tree, "The settings changed"), false);
+  assert.equal(disabled(tree, "Prepare patch"), false);
+  await w.tap("Prepare patch");
+  assert.equal((w.calls.at(-1)![1] as { revision: string }).revision, "2");
+});
+
+test("a changed project is named, and the notes stay copyable under the project they were written for", async () => {
+  const w = walk();
+  await toProposals(w);
+  let tree = await w.configure(ready("2", "netlens"));
+  assert.ok(has(tree, "The configured project changed from harbor to netlens."));
+  assert.equal(disabled(tree, "Prepare patch"), true);
+  await w.tap("Copy notes");
+  assert.ok(w.copied.at(-1)!.startsWith("Brainstorm notes: harbor"));
+  tree = await w.tap("Use this draft for netlens");
+  assert.equal(disabled(tree, "Prepare patch"), false);
+  await w.tap("Copy notes");
+  assert.ok(w.copied.at(-1)!.startsWith("Brainstorm notes: netlens"));
+});
+
+test("a second tap on Prepare patch before the screen redraws starts nothing", async () => {
+  const w = walk(() => new Promise(() => {}));
+  const tree = await toProposals(w);
+  press(tree, "Prepare patch");
+  press(tree, "Prepare patch");
+  assert.equal(w.calls.filter(([name]) => name === "etat-major.roadmap.preview").length, 1);
+  // Edited proposals are different input and may be prepared while the old call still runs.
+  await w.goTo(6);
+  await w.type("Proposals JSON", "{ }");
+  await w.goTo(7);
+  await w.tap("Prepare patch");
+  assert.equal(w.calls.filter(([name]) => name === "etat-major.roadmap.preview").length, 2);
+});
+
+test("notes with hidden characters stay selectable, and so does the patch when copying is unavailable", async () => {
+  const hidden = "diff --git a/x b/x\u202e\n";
+  const w = walk(() => ({ ok: true, patch: hidden }), undefined, false);
+  await w.goTo(5);
+  await w.type("Why this order", "👩\u200d🌾 co\u00adop \u202e");
+  await w.goTo(6);
+  await w.type("Proposals JSON", "{}");
+  await w.goTo(7);
+  const tree = await w.tap("Prepare patch");
+  const selectable = tree.filter((n) => n.type === "Text" && n.props.selectable === true);
+  assert.equal(selectable.length, 2);
+  // Joiners and soft hyphens are ordinary writing; reordering characters are still marked.
+  assert.ok(has(tree, "👩\u200d🌾 co\u00adop \ufffd"));
+});
+
+test("the generated brief stays mounted, hidden, while the person moves between steps", async () => {
+  const w = walk();
+  for (const step of [2, 3, 7, 1]) {
+    const tree = await w.goTo(step);
+    const holder = tree.find((n) => n.type === "View" && hosts(n.props.children).some((c) => c.type === "BriefStub") && (n.props.style as { display?: string }).display === "none");
+    assert.ok(tree.some((n) => n.type === "BriefStub"), `step ${step}`);
+    assert.equal(Boolean(holder), step !== 2, `step ${step}`);
+  }
+});
+
+test("a first load told the exporter is busy is tried again", async () => {
+  let busy = 1;
+  const w = walk(undefined, (name) => {
+    if (!name.startsWith("etat-major.planning")) return envelope(DiscoverPayload.parse(read("harbor-discover.json")));
+    return busy-- > 0 ? { ok: false, code: "BUSY" } : envelope(PlanningPayload.parse(read("harbor-0.6.json")));
+  });
+  await w.settle();
+  await w.settle();
+  assert.ok(w.timers.length > 0);
+  w.timers.at(-1)!();
+  await w.settle();
+  const tree = await w.settle();
+  assert.ok(has(tree, "Flag silent sensors"));
 });

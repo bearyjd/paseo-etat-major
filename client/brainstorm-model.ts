@@ -61,10 +61,11 @@ export function notesText(project: string, d: Draft): string {
       ...(d.picked === i ? [] : line("Why not", a.whyNot)),
     ];
   });
-  const questions = d.questions.filter((q) => q.question.trim() !== "" || q.answer.trim() !== "").flatMap((q, i) => [
+  // Empty slots are left out, and the others keep the numbers shown on screen.
+  const questions = d.questions.flatMap((q, i) => (q.question.trim() === "" && q.answer.trim() === "" ? [] : [
     `${i + 1}. ${indent(q.question) || "Question not written"}`,
     q.answer.trim() === "" ? "   Open: no answer yet" : `   Answer: ${indent(q.answer)}`,
-  ]);
+  ]));
   const sections = [
     ...(approaches.length ? [["Approaches", ...approaches]] : []),
     ...(questions.length ? [["Clarifying questions", ...questions]] : []),

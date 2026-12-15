@@ -23,7 +23,8 @@ const VERSION_RE = /^etat-major (\d+)\.(\d+)\.(\d+)\n?$/;
 const STDERR_KEEP = 64 * 1024;
 const MAXBUFFER_CODE = "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
 // The builder's refusal: `error: <file>: field '<name>': <reason>`. The file is our temporary one and is dropped.
-const REFUSAL_RE = /^error: [^\n]*?: field '([^'\n]{1,80})': ([^\n]+)$/m;
+// A field name may hold an apostrophe, so it runs to the last `': ` on the line.
+const REFUSAL_RE = /^error: [^\n]*?: field '([^\n]{1,100})': ([^\n]+)$/m;
 
 export interface ExecOptions {
   readonly shell: false;
