@@ -9,6 +9,17 @@ const absolutePath = z.string().max(4096).refine(isCleanAbsolute, { message: "mu
 const optionalPath = z.union([z.literal(""), absolutePath]).optional();
 const projectId = z.string().refine(isValidProject, { message: "must be a valid project id" });
 
+// What one project needs, kept for the projects switched away from. The executable is shared.
+const selection = z.object({
+  workspace: absolutePath,
+  project: projectId,
+  prs: optionalPath,
+  releases: optionalPath,
+  understand: optionalPath,
+  editorRepository: z.union([z.literal(""), GitHubRepository]).optional(),
+  editorWorkspacePath: GitHubWorkspacePath.optional(),
+});
+
 export const SettingsSchema = z.object({
   executable: absolutePath.optional(),
   workspace: absolutePath.optional(),
@@ -18,6 +29,7 @@ export const SettingsSchema = z.object({
   understand: optionalPath,
   editorRepository: z.union([z.literal(""), GitHubRepository]).optional(),
   editorWorkspacePath: GitHubWorkspacePath.optional(),
+  remembered: z.array(selection).max(32).optional(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

@@ -5,6 +5,7 @@ import * as contracts from "../shared/contracts.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
+import * as projectSwitch from "../client/project-switch.ts";
 import * as links from "../client/links.ts";
 import * as traceModel from "../client/trace-view-model.ts";
 import * as viewModel from "../client/view-model.ts";
@@ -121,6 +122,8 @@ test("the Planning screen switches to the Discover view and back, and from there
       "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
       "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => ({ type: "SettingsPageStub", props: {} }) },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
       "./styles.ts": styles,
@@ -165,6 +168,8 @@ test("Planning warns when État-major has changed records since the export, and 
       "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
       "./BrainstormWalk.tsx": { BrainstormView: () => ({ type: "BrainstormStub", props: {} }) },
       "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
       "./styles.ts": styles,
@@ -200,6 +205,8 @@ test("Brainstorm opens from Planning or Discover, hides the other navigation and
       "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
       "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
       "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
       "./MilestoneView.tsx": { MilestoneView: () => null },
       "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
       "./styles.ts": styles,
@@ -223,4 +230,78 @@ test("Brainstorm opens from Planning or Discover, hides the other navigation and
     assert.equal(tree.some((n) => n.type === "BrainstormStub"), false);
     assert.equal(tree.some((n) => n.type === "DiscoverViewStub"), from === "discover");
   }
+});
+
+test("switching project reloads the planning export and drops an answer for the one left", async () => {
+  const planningPayload = PlanningPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-prs.json", import.meta.url), "utf8")));
+  const exported = () => ({ ok: true, data: planningPayload, exportedAt: new Date().toISOString(), version: "0.6.0" });
+  let values = { executable: "/bin/em", workspace: "/a", project: "harbor" };
+  const waiting: Array<(r: unknown) => void> = [];
+  const h = host((name) => (name === "etat-major.planning.get" ? new Promise((resolve) => waiting.push(resolve)) : { ok: false }));
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", values }), useRpc: (h.modules["@getpaseo/plugin/client"] as { useRpc: unknown }).useRpc },
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./DiscoverView.tsx": { DiscoverView: () => null },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./BrainstormWalk.tsx": { BrainstormView: () => null },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
+      "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  await h.rt.settle(PlanningScreen, props);
+  assert.equal(waiting.length, 1);
+  values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  await h.rt.settle(PlanningScreen, props);
+  assert.equal(waiting.length, 2, "the other project is asked for");
+  waiting[0]!(exported());
+  let tree = await h.rt.settle(PlanningScreen, props);
+  assert.ok(texts(tree).includes("Loading the planning export."), "the late answer for the old project is not shown");
+  waiting[1]!({ ok: false, code: "NOT_CONFIGURED" });
+  tree = await h.rt.settle(PlanningScreen, props);
+  assert.equal(texts(tree).includes("Loading the planning export."), false);
+});
+
+test("a first pick, with no project configured before, reloads the board", async () => {
+  let values: Record<string, string> = { executable: "/bin/em" };
+  const h = host(() => failed("NOT_CONFIGURED"));
+  const { PlanningScreen } = load(
+    "PlanningScreen.tsx",
+    {
+      ...h.modules,
+      "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", values }), useRpc: (h.modules["@getpaseo/plugin/client"] as { useRpc: unknown }).useRpc },
+      "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+      "./DiscoverView.tsx": { DiscoverView: () => null },
+      "./TraceSections.tsx": { TaskTraceSection: () => null },
+      "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+      "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+      "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+      "./BrainstormWalk.tsx": { BrainstormView: () => null },
+      "./SettingsPage.tsx": { SettingsPage: () => null },
+      "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+      "./project-switch.ts": projectSwitch,
+      "./MilestoneView.tsx": { MilestoneView: () => null },
+      "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+      "./styles.ts": styles,
+      "./summary-store.ts": summaryStore,
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  );
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  await h.rt.settle(PlanningScreen, props);
+  values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  await h.rt.settle(PlanningScreen, props);
+  assert.equal(h.calls.filter((c) => c === "etat-major.planning.get").length, 2);
 });

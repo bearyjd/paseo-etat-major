@@ -17,6 +17,8 @@ import { readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
+import { listProjects } from "./projects.ts";
+import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
 
 // Wires settings and RPCs. Registers no hooks, providers or tools.
 // The caches live in this closure and are cleared by the returned cleanup function.
@@ -50,6 +52,25 @@ export function createPlugin(
   let lastError: ErrorCode | null = null;
   let latestKey: string | null = null;
   let closed = false;
+  // Exports still running, by the project they read. One exporter runs at a time, so after a switch
+  // an export refused as busy by the project left behind waits for it and is asked again.
+  const exporting = new Map<Promise<unknown>, string>();
+  const projectOf = (v: Configured) => `${v.workspace}\0${v.project}`;
+  async function afterSwitch<R extends ExportResult<unknown>>(v: Configured, run: () => Promise<R | ExportFailure>): Promise<R | ExportFailure> {
+    const first = await run();
+    const others = [...exporting].filter(([, project]) => project !== projectOf(v)).map(([running]) => running);
+    if (first.ok || first.code !== "BUSY" || others.length === 0) return first;
+    await Promise.allSettled(others);
+    return run();
+  }
+  async function tracked<T>(v: Configured, running: Promise<T>): Promise<T> {
+    exporting.set(running, projectOf(v));
+    try {
+      return await running;
+    } finally {
+      exporting.delete(running);
+    }
+  }
 
   // One cached export per view. cacheKey names the settings that view's output depends on.
   function cachedView<R extends ExportResult<unknown>>(cacheKey: (v: Configured) => string, run: (v: Configured) => Promise<R>) {
@@ -62,7 +83,7 @@ export function createPlugin(
       const key = cacheKey(v);
       if (cache && cache.key === key && (!force || now() - lastForcedAt < MIN_REFRESH_MS)) return cache.result;
       const startedAt = now();
-      const result = await run(v).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }));
+      const result = await afterSwitch<R>(v, () => tracked(v, run(v).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }))));
       // BUSY ran nothing: it neither starts the refresh window nor replaces the cached export.
       const busy = !result.ok && result.code === "BUSY";
       if (force && !busy) lastForcedAt = startedAt;
@@ -89,7 +110,7 @@ export function createPlugin(
       const key = keyOf(v);
       if (closed || key === null || !cache || cache.key !== cacheKey(v as Configured) || !cache.result.ok) return null;
       const before = cache.result as Extract<R, { ok: true }>;
-      const after = await run(v as Configured).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }));
+      const after = await tracked(v as Configured, run(v as Configured).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" })));
       return after.ok ? { before, after: after as Extract<R, { ok: true }> } : null;
     }
 
@@ -114,6 +135,16 @@ export function createPlugin(
     const state = await settings.read();
     const v = state.status === "ready" ? state.values : undefined;
     return { version: VERSION, configured: Boolean(v?.executable && v.workspace && v.project), lastError };
+  });
+  // Paseo's project folders are read here, so the app never names a folder for the daemon to open.
+  server.handle(projectsList, async (_input, { paseo }): Promise<ProjectList> => {
+    const state = await settings.read();
+    if (closed || state.status !== "ready") return { ok: false };
+    const folders = await paseo.projects.list().then(
+      (r) => r.projects.map((p) => ({ rootPath: p.projectRootPath, name: p.projectCustomName || p.projectDisplayName })),
+      () => null,
+    );
+    return { ok: true, choices: await listProjects(folders ?? [], state.values), paseoUnavailable: folders === null };
   });
   server.handle(planningGet, () => planning.load(false));
   server.handle(planningChanges, async () => {

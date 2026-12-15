@@ -13,9 +13,10 @@ type Draft = {
 type Field = keyof Draft;
 
 // Empty fields are dropped so the saved document only holds what was typed.
-function clean(draft: Draft, base: Draft): Draft {
+// Projects remembered by the switcher are not typed here and are carried over unchanged.
+function clean(draft: Draft, base: Draft & { remembered?: unknown }): Draft {
   const merged = { ...base, ...draft };
-  const out: Draft = {};
+  const out: Draft & { remembered?: unknown } = base.remembered ? { remembered: base.remembered } : {};
   for (const k of ["executable", "workspace", "project", "prs", "releases", "understand", "editorRepository", "editorWorkspacePath"] as const) {
     const v = merged[k]?.trim();
     if (v) out[k] = v;

@@ -18,6 +18,20 @@ The sidebar shows the configured project name and keeps task counts and session 
 | **Review** | Check acceptance criteria, then approve, reject, or request rework. Preview a Git patch, prepare a public GitHub edit, or open a draft PR if publishing is configured. [Review a task](#review-a-task) |
 | **Open linked session** | Open the existing Paseo session for a task and return through its project's sidebar entry. [Session handoff](#open-a-linked-session) |
 
+## Switch project
+
+Tap **Switch project** on the État-major screen, then **Show** next to the project you want. The list holds the
+projects you have shown before and every Paseo project on the host whose main folder has records in `docs/etat-major`,
+`etat-major`, `pilot` or the folder itself: a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder (in the main folder itself, only a
+vision counts).
+From a workspace, open the Command Center and run **État-major for this workspace**.
+
+- The records of a project's main folder are read, also from one of its worktrees. To read another copy, such as a
+  clone kept for this purpose, enter it once in Settings; it then stays in the list.
+- A newly found project starts without recorded pull request, release and Understand files and without GitHub editor
+  fields. Name them in Settings; they are never read from a repository just because they are there.
+- The executable is the same for every project. The selection is shared by every device that uses the host.
+
 ## Planning screen
 Mobile-first single column (`client/PlanningScreen.tsx`). Header: project, export age, etat-major version, and a
 "Try again" button (the only refresh; disabled while an export runs; no polling). Below it, in order: an issues banner
@@ -315,6 +329,7 @@ Run the installation and settings steps by hand.
 
 ## Settings and RPCs
 Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), all optional until set:
+- `remembered` (optional): up to 32 project selections switched away from, each with its own workspace, project, recorded files and GitHub editor fields.
 - `executable`: clean absolute path to the pinned `etat-major` executable.
 - `workspace`: clean absolute path to the workspace directory.
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
@@ -335,6 +350,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
+- `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
