@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+## 0.11.4 (2026-12-16)
+
 - Accept État-major 0.7.x exporters. The plugin accepts exporters `>=0.1.0 <0.8.0`, and the project research brief requires `>=0.5.1 <0.8.0`.
 - Correction to 0.11.3: proven checkpoints with recorded `proofs` need exporter `0.7.0` or newer, not `0.6.3`.
 - Add recordings of the 0.7.0 release-candidate exporter (not a tagged build) (Planning with and without proven checkpoints, Discover and Understand) and a test that validates them with the plugin's schemas. The 0.7.0 exporter was checked against the plugin from the release-candidate commit; no incompatibility was found.
