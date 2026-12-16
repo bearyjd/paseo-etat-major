@@ -21,8 +21,10 @@ Records are modified from a phone or a computer, not only reviewed there. The wo
 | Explore | **Why this task**, Discover decisions and research, Delivery links back to work, Code targets | Shipped |
 | Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
 | Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Shipped (patch preview, copy, public GitHub editor handoff, draft PR and PR status) |
+| Modify | Edit a milestone's outcome, target date and checkpoints (**Edit details**) as a previewed Git patch from État-major's `milestone propose`, with the same draft PR and PR status as a move | Shipped (needs exporter v0.6.0 or newer) |
+| Modify | Add or remove task and feature acceptance items and task dependencies, previewed as a Git patch from État-major's `record propose` | Shipped (preview and copy only, no draft PR; needs exporter v0.6.0 or newer) |
 | Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
-| Brainstorm | **Brainstorm** walk: notes stay on screen, and a pasted proposals object becomes a patch built by État-major, preview and copy only | In development |
+| Brainstorm | **Brainstorm** walk: notes stay on screen, and a pasted proposals object becomes a patch built by État-major, preview and copy only | Shipped in plugin v0.10.4 (not yet verified on a device) |
 
 Modification today means a bounded change to one task file that goes through Git review. The plugin never writes to the workspace, and the workspace stays a read-only clone.
 
@@ -41,7 +43,7 @@ To be the principal GUI, the plugin will eventually need to change more than tas
 
 1. **Milestone edits as proposals.** Moving a milestone between Now, Next and Later now previews a Git patch from État-major's own command when the exporter provides `revision`, copies it on request and publishes it as a draft PR. Outcome, target date and checkpoints can now be edited the same way. Task and feature acceptance items and task dependencies (the blockers) can be edited through `record propose`, preview and copy only. The change travels the same review path as task proposals. No workspace write. The daemon remembers the pull request and the milestone shows its status when it reopens.
 2. **Decision and research status as proposals.** Mark a finding reviewed or a decision accepted or rejected, previewed and reviewed the same way.
-3. **Create records as proposals.** Add a draft milestone or feature from a Discover finding.
+3. **Create records as proposals.** The Brainstorm walk (plugin v0.10.4) already turns pasted proposals into a Git patch of new milestones and proposed features, built by État-major's `research roadmap-preview`, preview and copy only. Still future: starting a draft milestone or feature directly from a Discover finding, and publishing that patch as a draft PR.
 4. **Direct writes through État-major.** The plugin asks État-major to apply an approved change to the workspace. This is the only step that reverses the current boundary.
 
 Steps 1 to 3 need an upstream contract that accepts a bounded, versioned proposal for each record type and returns a patch. Step 4 additionally needs the Security changes below. Do not start step 4 until a pilot shows that reviewers need it.
