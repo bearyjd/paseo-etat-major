@@ -225,7 +225,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
       const r = await (force ? rpcs.current.refreshRpc({}) : rpcs.current.getRpc({}));
       next = r.ok
         ? { kind: "vm", vm: buildPlanningVm(r) }
-        : { kind: "error", view: errorView(r.code), code: r.code };
+        : { kind: "error", view: errorView(r.code, r.reason), code: r.code };
     } catch {
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
     }

@@ -1,4 +1,5 @@
 import { basename, dirname, isAbsolute } from "node:path";
+import type { ExeReason } from "../shared/errors.ts";
 import type { FsLike } from "./fs-like.ts";
 
 export const EXE_BASENAME = "etat-major";
@@ -40,21 +41,41 @@ function ancestors(path: string): string[] {
   }
 }
 
-// Validates the configured executable. Never throws: any fs failure is EXE_INVALID.
-export async function validateExecutable(path: unknown, deps: { fs: FsLike; uid: number | undefined }): Promise<ExeCheck> {
-  if (!isCleanAbsolute(path) || basename(path) !== EXE_BASENAME || deps.uid === undefined) return BAD;
+export type ExeDiagnosis =
+  | Extract<ExeCheck, { readonly ok: true }>
+  | { readonly ok: false; readonly code: "EXE_INVALID"; readonly reason: ExeReason };
+
+const refuse = (reason: ExeReason): ExeDiagnosis => ({ ok: false, code: "EXE_INVALID", reason });
+
+// Validates the configured executable and says which rule refused it. Never throws: any fs failure is a refusal.
+// The reason is one of a closed set and carries no path, id or error text.
+export async function diagnoseExecutable(path: unknown, deps: { fs: FsLike; uid: number | undefined }): Promise<ExeDiagnosis> {
+  if (!isCleanAbsolute(path)) return refuse("BAD_PATH");
+  if (basename(path) !== EXE_BASENAME) return refuse("WRONG_NAME");
+  // Without the daemon's uid the owner cannot be checked, so nothing can be trusted.
+  if (deps.uid === undefined) return refuse("WRONG_OWNER");
   const { fs } = deps;
+  let failure: ExeReason = "NOT_FILE_OR_MISSING";
   try {
     const real = await fs.realpath(path);
     const st = await fs.stat(real);
-    if (!st.isFile() || (st.mode & GROUP_OR_WORLD_WRITABLE) !== 0 || st.uid !== deps.uid) return BAD;
+    if (!st.isFile()) return refuse("NOT_FILE_OR_MISSING");
+    if ((st.mode & GROUP_OR_WORLD_WRITABLE) !== 0) return refuse("FILE_WRITABLE");
+    if (st.uid !== deps.uid) return refuse("WRONG_OWNER");
     // Every ancestor of both the configured location and the resolved target, up to "/", must be trusted:
     // a writable grandparent lets someone swap the directory below it.
+    failure = "UNTRUSTED_DIRECTORY";
     for (const dir of new Set([...ancestors(path), ...ancestors(real)])) {
-      if (!(await dirIsTrusted(fs, dir, deps.uid))) return BAD;
+      if (!(await dirIsTrusted(fs, dir, deps.uid))) return refuse("UNTRUSTED_DIRECTORY");
     }
     return { ok: true, realpath: real, mtimeMs: st.mtimeMs, size: st.size, ino: st.ino };
   } catch {
-    return BAD;
+    return refuse(failure);
   }
+}
+
+// The accept/refuse answer alone, without the reason.
+export async function validateExecutable(path: unknown, deps: { fs: FsLike; uid: number | undefined }): Promise<ExeCheck> {
+  const d = await diagnoseExecutable(path, deps);
+  return d.ok ? d : BAD;
 }

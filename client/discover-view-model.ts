@@ -243,4 +243,4 @@ const DISCOVER_ERRORS: Partial<Record<ErrorCode, ErrorView>> = {
   },
 };
 
-export const discoverErrorView = (code: ErrorCode): ErrorView => DISCOVER_ERRORS[code] ?? errorView(code);
+export const discoverErrorView = (code: ErrorCode, reason?: string): ErrorView => DISCOVER_ERRORS[code] ?? errorView(code, reason);

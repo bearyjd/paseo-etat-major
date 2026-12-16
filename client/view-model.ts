@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../shared/errors.ts";
+import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { buildArchitectureMapper, type ArchitectureRow } from "./architecture-view-model.ts";
 import type { ArchitectureEvidence } from "../shared/understand-schema.ts";
 import { localId } from "./links.ts";
@@ -203,7 +203,7 @@ export function footerSummary(vm: PlanningVm | null): { short: string; label: st
 
 const ERROR_VIEWS: Record<ErrorCode, { sentence: string; hint: string }> = {
   NOT_CONFIGURED: { sentence: "État-major is not set up yet.", hint: "Open Settings and set the executable, workspace and project." },
-  EXE_INVALID: { sentence: "The configured executable cannot be used.", hint: "Set an absolute path to etat-major in Settings. It must be a regular file that only its owner can write, inside a venv (user-site packages are not loaded)." },
+  EXE_INVALID: { sentence: "The configured executable cannot be used.", hint: "Set an absolute path to etat-major in Settings. It must be a regular file that only its owner can write, in a directory others cannot write to. Install it with its dependencies together, for example in a venv (user-site packages are not loaded)." },
   VERSION_UNSUPPORTED: { sentence: "This etat-major version is not supported.", hint: "Install a version in the range this plugin supports in a venv (user-site packages are not loaded), then tap Try again." },
   DISCOVER_UNSUPPORTED: { sentence: "This etat-major version has no Discover export.", hint: "Update etat-major to a version that has export discover, then tap Try again." },
   WORKSPACE_INVALID: { sentence: "The workspace folder cannot be read.", hint: "Set an absolute path to an existing workspace directory in Settings." },
@@ -216,7 +216,21 @@ const ERROR_VIEWS: Record<ErrorCode, { sentence: string; hint: string }> = {
   BUSY: { sentence: "Another export is already running.", hint: "Wait a moment, then tap Try again." },
 };
 
-export const errorView = (code: ErrorCode): { sentence: string; hint: string } => ERROR_VIEWS[code];
+// One sentence and hint per refusal reason. Fixed text only: it never names a path, user or id.
+const EXE_REASON_VIEWS: Record<ExeReason, { sentence: string; hint: string }> = {
+  BAD_PATH: { sentence: "The executable path is not a clean absolute path.", hint: "In Settings, set a full path that starts with / and has no .. parts, at most 4096 characters." },
+  WRONG_NAME: { sentence: "The configured file is not named etat-major.", hint: "In Settings, point at the file called etat-major itself, not a wrapper script or another program." },
+  NOT_FILE_OR_MISSING: { sentence: "The executable is missing or is not a regular file.", hint: "Check that the path exists and is a file, not a directory, then tap Try again." },
+  WRONG_OWNER: { sentence: "The executable is owned by another user.", hint: "It must be owned by the user the Paseo daemon runs as. Reinstall it as that user, then tap Try again." },
+  FILE_WRITABLE: { sentence: "The executable can be written by other users.", hint: "Remove group and world write permission from the file, then tap Try again." },
+  UNTRUSTED_DIRECTORY: { sentence: "A parent directory of the executable is writable by others or owned by another user.", hint: "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it, then tap Try again." },
+  INSIDE_WORKSPACE: { sentence: "The executable is inside the workspace folder.", hint: "Anyone who edits the project can change files in the workspace. Install etat-major outside it, then tap Try again." },
+  WILL_NOT_START: { sentence: "The executable passed the checks but did not start.", hint: "Run it by hand with --version as the daemon user. Its interpreter or dependencies may be missing: user-site packages are not loaded, so install them with it, for example in a venv." },
+};
+
+// A reason this plugin does not know (for example from a newer host) shows the general state.
+export const errorView = (code: ErrorCode, reason?: string): { sentence: string; hint: string } =>
+  code === "EXE_INVALID" && reason !== undefined && Object.prototype.hasOwnProperty.call(EXE_REASON_VIEWS, reason) ? EXE_REASON_VIEWS[reason as ExeReason] : ERROR_VIEWS[code];
 
 // Shown when the call to the plugin host itself fails (not an export error code).
 export const LOAD_ERROR_VIEW = {

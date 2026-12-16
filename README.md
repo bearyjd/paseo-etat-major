@@ -320,6 +320,10 @@ Run the installation and settings steps by hand.
    owned by that user or root.
    The file and its ancestors must deny group and world writes, with an exception for root-owned sticky directories
    such as `/tmp`. Create the venv as the daemon user to avoid `EXE_INVALID`.
+   A venv is the recommended install, not a checked requirement: the plugin does not look for one. It runs the executable with
+   `PYTHONNOUSERSITE=1`, so packages installed in the user site are not loaded, and etat-major must find its dependencies next to it.
+   When the executable is refused, the error names the failing rule in fixed words (not a clean absolute path, wrong file name, missing or not a
+   regular file, owned by another user, writable by others, a parent directory not trusted, inside the workspace, or does not start). It never shows the path or the system error.
 3. Verify with the environment the runner uses (`server/runner.ts`), run from the workspace, before configuring:
 
        cd <workspace> && env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$(mktemp -d)" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 <venv>/bin/etat-major --version

@@ -18,3 +18,18 @@ export const ERROR_CODES = [
 
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;
+
+// Why EXE_INVALID was returned. A closed set: never a path, user name, id or filesystem error text.
+export const EXE_REASONS = [
+  "BAD_PATH",
+  "WRONG_NAME",
+  "NOT_FILE_OR_MISSING",
+  "WRONG_OWNER",
+  "FILE_WRITABLE",
+  "UNTRUSTED_DIRECTORY",
+  "INSIDE_WORKSPACE",
+  "WILL_NOT_START",
+] as const;
+
+export const ExeReason = z.enum(EXE_REASONS);
+export type ExeReason = z.infer<typeof ExeReason>;

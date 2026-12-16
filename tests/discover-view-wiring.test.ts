@@ -93,6 +93,15 @@ test("DiscoverView shows the Discover wording of an error", async () => {
   assert.equal(all.includes("Open Settings"), false);
 });
 
+test("DiscoverView shows the sentence for the reason an executable was refused", async () => {
+  const v = discoverView(() => ({ ok: false, code: "EXE_INVALID", reason: "WRONG_OWNER" }));
+  const all = texts(await v.settle());
+  const { sentence, hint } = discoverModel.discoverErrorView("EXE_INVALID", "WRONG_OWNER");
+  assert.notEqual(sentence, discoverModel.discoverErrorView("EXE_INVALID").sentence);
+  assert.ok(all.includes(sentence), sentence);
+  assert.ok(all.includes(hint), hint);
+});
+
 test("DiscoverView offers Settings when not configured", async () => {
   const v = discoverView(() => failed("NOT_CONFIGURED"));
   press(await v.settle(), "Open Settings");

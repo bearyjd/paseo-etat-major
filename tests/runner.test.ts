@@ -22,8 +22,8 @@ test("EXE_INVALID and WORKSPACE_INVALID, checked before any spawn", async () => 
   e[EXE] = { kind: "file", mode: 0o777 };
   const h = harness(okScript, e);
   const runner = createRunner(h.deps);
-  assert.deepEqual(await runner.exportPlanning(SETTINGS), { ok: false, code: "EXE_INVALID" });
-  assert.deepEqual(await createRunner(harness().deps).exportPlanning({ ...SETTINGS, executable: "rel/etat-major" }), { ok: false, code: "EXE_INVALID" });
+  assert.deepEqual(await runner.exportPlanning(SETTINGS), { ok: false, code: "EXE_INVALID", reason: "FILE_WRITABLE" });
+  assert.deepEqual(await createRunner(harness().deps).exportPlanning({ ...SETTINGS, executable: "rel/etat-major" }), { ok: false, code: "EXE_INVALID", reason: "BAD_PATH" });
   const h2 = harness();
   assert.deepEqual(await createRunner(h2.deps).exportPlanning({ ...SETTINGS, workspace: "/missing" }), { ok: false, code: "WORKSPACE_INVALID" });
   assert.deepEqual(await createRunner(h2.deps).exportPlanning({ ...SETTINGS, workspace: "rel" }), { ok: false, code: "WORKSPACE_INVALID" });
@@ -36,7 +36,7 @@ test("an executable inside the workspace is EXE_INVALID", async () => {
   e["/srv/ws/tools/etat-major"] = { kind: "file", mode: 0o755 };
   const h = harness(okScript, e);
   const r = await createRunner(h.deps).exportPlanning({ ...SETTINGS, executable: "/srv/ws/tools/etat-major" });
-  assert.deepEqual(r, { ok: false, code: "EXE_INVALID" });
+  assert.deepEqual(r, { ok: false, code: "EXE_INVALID", reason: "INSIDE_WORKSPACE" });
   assert.equal(h.calls.length, 0);
 });
 
