@@ -222,7 +222,11 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
       next = { kind: "error", view: LOAD_ERROR_VIEW, code: null };
     }
     if (!alive.current || asked !== generation.current) return;
-    const settled = settleLoad(loadedRef.current, next, force);
+    const prev = loadedRef.current;
+    // Coming back to Planning reloads the same export. Keep the vm already on screen so a task
+    // opened by row is not expired by navigation alone; only a refresh or a changed export replaces it.
+    const same = !force && prev.kind === "vm" && next.kind === "vm" && JSON.stringify(prev.vm) === JSON.stringify(next.vm);
+    const settled = same ? prev : settleLoad(prev, next, force);
     loadedRef.current = settled;
     const vm = settled.kind === "vm" ? settled.vm : null;
     publishSummary(host.id, vm?.project ?? null, footerSummary(vm));

@@ -237,6 +237,49 @@ test("a duplicate task can be inspected by row only until the next export", asyn
   assert.ok(!texts(tree).includes("Back to list"));
 });
 
+// A task whose ID is shared by two rows can only be opened by row, which pins the export it came from.
+function duplicateReply(title = "Duplicate sensor task") {
+  const reply = planningReply();
+  const first = reply.data.tasks.find(({ id }) => id === "harbor/0003")!;
+  reply.data.tasks.push({ ...first, title });
+  return reply;
+}
+
+test("a task opened by row stays open after leaving Planning and coming back", async () => {
+  const stable = duplicateReply();
+  const screen = planningScreen({}, () => stable);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Discover");
+  tree = await screen.settle();
+  press(tree, "Planning");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"), "navigation alone does not expire the task");
+  assert.ok(!texts(tree).includes("Choose the task again after refreshing Planning."));
+});
+
+test("a task opened by row still expires after navigation when a refresh changes the export", async () => {
+  const original = duplicateReply();
+  const changed = duplicateReply("Duplicate sensor task, revised");
+  const screen = planningScreen({}, (name) => name === "etat-major.planning.refresh" ? changed : original);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  press(tree, "Discover");
+  tree = await screen.settle();
+  press(tree, "Planning");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Try again");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."));
+  assert.ok(!texts(tree).includes("Back to list"));
+});
+
 test("Planning waits for the open task's Discover export before offering refresh", async () => {
   const screen = planningScreen({ task: "harbor/0003" });
   await screen.settle();
