@@ -60,7 +60,11 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       // Edits go through État-major, which needs the milestone revision to refuse a stale base.
       canEdit: milestone.revision !== undefined,
       checkpointRows: milestone.checkpoints.map(({ id, title, proof }) => ({ id, title, proof })),
-      checkpoints: milestone.checkpoints.map((c) => `Checkpoint, unverified: ${title(c.title)}. Needs ${PROOF_TEXT[c.proof]}.`),
+      // A proven checkpoint lists its recorded proof refs as plain text. No count or percentage of progress is derived.
+      checkpoints: milestone.checkpoints.map((c) => c.state === "proven"
+        ? `Checkpoint, proof recorded: ${title(c.title)}. Proof: ${c.proofs.map(ref).join(", ")}.`
+        : `Checkpoint, unverified: ${title(c.title)}. Needs ${PROOF_TEXT[c.proof]}.`),
+      unverifiedCheckpoints: milestone.checkpoints.filter((c) => c.state !== "proven").length,
       tasks: [...taskIds].slice(0, MAX_MILESTONE_TASKS).map(taskRow),
       truncated: taskIds.size > MAX_MILESTONE_TASKS,
     };

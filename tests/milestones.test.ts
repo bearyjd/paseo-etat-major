@@ -86,6 +86,46 @@ test("checkpoints show the proof that would close them and are never claimed don
   assert.ok(lines.includes("Checkpoint, unverified: Maintainer accepts the pilot. Needs human acceptance."));
 });
 
+test("a proven checkpoint shows its recorded proof refs as plain text, never a percentage or count", () => {
+  const payload = read("pilot-roadmap.json");
+  payload.roadmap.milestones[0].checkpoints = [
+    { id: "cp1", title: "Install passes on a clean host", proof: "check", state: "proven", proofs: ["pr:7/check:0", "<b>pr:8</b>"] },
+    { id: "cp2", title: "Maintainer accepts the pilot", proof: "acceptance", state: "unverified", proofs: [] },
+    { id: "cp3", title: "Old exporter row", proof: "commit", state: "unverified" },
+  ];
+  const view = screen(payload);
+  const cards = texts(view.render());
+  assert.ok(cards.includes("2 unverified checkpoints"));
+  press(view.render(), "First public release and trace pilot");
+  const lines = texts(view.render());
+  assert.ok(lines.includes("Checkpoint, proof recorded: Install passes on a clean host. Proof: pr:7/check:0, <b>pr:8</b>."));
+  assert.ok(lines.includes("Checkpoint, unverified: Maintainer accepts the pilot. Needs human acceptance."));
+  assert.ok(lines.includes("Checkpoint, unverified: Old exporter row. Needs a commit."));
+  assert.ok(!lines.some((line) => /\d+\s*%|proven|\d+ of \d+ checkpoints/.test(line)));
+});
+
+test("malformed checkpoint state or proofs are refused", () => {
+  const bad = (checkpoint: Record<string, unknown>) => {
+    const payload = read("pilot-roadmap.json");
+    payload.roadmap.milestones[0].checkpoints = [{ id: "x", title: "t", proof: "check", ...checkpoint }];
+    return texts(screen(payload).render()).includes("The milestone export has an unexpected shape.");
+  };
+  assert.ok(bad({ state: "done" }));
+  assert.ok(bad({ state: "proven", proofs: "pr:1" }));
+  assert.ok(bad({ state: "proven", proofs: [1] }));
+  assert.ok(bad({ state: "proven", proofs: [] }));
+  assert.ok(bad({ state: "proven" }));
+  assert.ok(bad({ state: "unverified", proofs: ["pr:1"] }));
+  assert.ok(bad({ state: "proven", proofs: ["x".repeat(129)] }));
+  assert.ok(bad({ state: "proven", proofs: Array.from({ length: 21 }, (_, i) => `pr:${i}`) }));
+  assert.ok(bad({ state: "proven", proofs: [""] }));
+  assert.ok(bad({ state: "proven", proofs: ["   "] }));
+  assert.ok(bad({ state: "proven", proofs: ["\u200b"] }));
+  assert.ok(bad({ state: "proven", proofs: ["\u202e"] }));
+  assert.ok(bad({ state: "proven", proofs: ["pr:1", "\u200b\u202e"] }));
+  assert.ok(!bad({ state: "proven", proofs: ["x".repeat(128)] }));
+});
+
 test("an exporter without checkpoints still loads and shows none", () => {
   const view = screen(read("pilot-roadmap.json"));
   press(view.render(), "First public release and trace pilot");

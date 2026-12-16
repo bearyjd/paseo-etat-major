@@ -211,6 +211,7 @@ test("recorded 0.6 export carries revisions, depends_on and unverified checkpoin
   const checkpoints = rm.milestones.flatMap((m) => m.checkpoints);
   assert.ok(checkpoints.length > 0);
   for (const c of checkpoints) assert.equal(c.state, "unverified");
+  for (const c of checkpoints) assert.deepEqual(c.proofs, []);
   assert.deepEqual(new Set(checkpoints.map((c) => c.proof)).size > 1, true);
   assert.equal(rm.complete, true);
 });

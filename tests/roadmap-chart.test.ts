@@ -9,7 +9,7 @@ import { hosts, load, press, texts } from "./ui-harness.ts";
 type M = RoadmapVm["milestones"][number];
 const task = (state: string | null, explicitlyBlocked = false) => ({ state, explicitlyBlocked }) as unknown as M["tasks"][number];
 const milestone = (id: string, horizon: M["horizon"], targetDate: string | null, tasks: M["tasks"], checkpoints: string[] = []): M =>
-  ({ id, title: `Title ${id}`, horizon, targetDate, tasks, checkpoints, features: [], outcome: "", truncated: false }) as unknown as M;
+  ({ id, title: `Title ${id}`, horizon, targetDate, tasks, checkpoints, unverifiedCheckpoints: checkpoints.length, features: [], outcome: "", truncated: false }) as unknown as M;
 const roadmap = (milestones: M[]): RoadmapVm => ({ complete: true, milestones });
 
 test("progress counts tasks by lane, treats explicit blocks as blocked and leaves unfindable tasks out", () => {

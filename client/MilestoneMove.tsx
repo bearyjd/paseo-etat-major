@@ -193,7 +193,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
           {dateInvalid ? <Text style={styles.text.warning}>Use the form YYYY-MM-DD.</Text> : null}
           <Button styles={styles} label={clearDate ? "Keep the target date" : "Remove the target date"} onPress={() => setClearDate(!clearDate)} />
           <Text style={styles.text.strong}>Checkpoints</Text>
-          {edited ? <Text style={styles.text.muted}>Checkpoints will be replaced by this list. They stay unverified until their proof exists.</Text> : null}
+          {edited ? <Text style={styles.text.muted}>Checkpoints will be replaced by this list. État-major works out each checkpoint’s state from recorded evidence, so a checkpoint is proven only through a task that names its id. Keep an id to keep its recorded proof; a new or removed id does not carry one.</Text> : null}
           {list.map((item) => (
             <View key={item.id} style={styles.row}>
               <Text style={styles.text.body}>{`${item.title} · needs ${item.proof}`}</Text>
