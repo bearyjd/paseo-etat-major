@@ -50,7 +50,7 @@ export function buildLanes(roadmap: RoadmapVm): Lane[] {
   return HORIZONS.map((horizon) => ({
     horizon,
     cards: roadmap.milestones.filter((row) => row.horizon === horizon).map((row) => ({
-      id: row.id, title: row.title, targetDate: row.targetDate, progress: progressOf(row), checkpoints: row.checkpoints.length,
+      id: row.id, title: row.title, targetDate: row.targetDate, progress: progressOf(row), checkpoints: row.unverifiedCheckpoints,
     })),
   }));
 }

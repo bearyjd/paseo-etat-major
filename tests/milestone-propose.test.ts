@@ -120,6 +120,11 @@ test("only fields that differ from the export are proposed, and an empty change 
   assert.deepEqual(changedFields({ milestone: id, horizon: "now", outcome: "Outcome" }, exported), {});
   assert.deepEqual(changedFields({ milestone: id, outcome: "New", target_date: null }, exported), { outcome: "New", target_date: null });
   assert.deepEqual(changedFields({ milestone: id, checkpoints: [{ id: "c1", title: "A", proof: "check" }] }, exported), {});
+  // State and proofs are derived by État-major, so a proven checkpoint kept as is proposes nothing and never sends them back.
+  const proven = { ...exported, checkpoints: [{ id: "c1", title: "A", proof: "check", state: "proven", proofs: ["pr:1/check:0"] }] };
+  assert.deepEqual(changedFields({ milestone: id, checkpoints: [{ id: "c1", title: "A", proof: "check" }] }, proven), {});
+  const { MilestoneMoveInput } = await import("../shared/milestone-contract.ts");
+  assert.deepEqual(Object.keys(MilestoneMoveInput.parse({ milestone: id, checkpoints: [{ id: "c1", title: "A", proof: "check", state: "proven", proofs: ["pr:1"] }] }).checkpoints![0]!).sort(), ["id", "proof", "title"]);
   const added = [{ id: "c1", title: "A", proof: "check" }, { id: "c2", title: "B", proof: "pr" }] as const;
   assert.deepEqual(changedFields({ milestone: id, checkpoints: [...added] }, exported), { checkpoints: added });
 });

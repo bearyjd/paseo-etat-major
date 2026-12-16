@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- Milestone checkpoints from État-major exporter `0.6.3` or newer, which can report a checkpoint as `proven` with its recorded `proofs`, no longer make the milestone export fail validation. A proven checkpoint shows its proof refs as plain text; an unverified one still says so, and no percentage or progress count is shown. Older exporters, with `unverified` checkpoints and no `proofs`, work as before. A `proven` checkpoint without refs, an `unverified` one with refs, or an unknown state is refused as malformed. Editing a milestone's checkpoints sends only id, title and proof kind, so recorded proofs are never rewritten by the plugin.
+
 ## 0.11.2 (2026-12-16)
 
 - **Switch project** gets a filter box, **Sort: Name** and **Hide projects without records** once there are four or more projects, with a count of how many are listed.
