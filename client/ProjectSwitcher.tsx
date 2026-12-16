@@ -80,13 +80,14 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
         : (
           <View style={styles.tight}>
             {list.paseoUnavailable ? <Text style={styles.text.warning}>Paseo did not list its projects, so only saved selections are shown.</Text> : null}
-            {list.choices.length === 0 ? <Text style={styles.text.muted}>No Paseo project has État-major records yet.</Text> : null}
+            {list.choices.length === 0 ? <Text style={styles.text.muted}>No Paseo projects found.</Text> : null}
             {list.choices.map((choice) => {
               const selected = selectionKey(choice) === current;
               return (
                 <View key={selectionKey(choice)!} style={styles.card}>
                   <Text style={styles.text.strong}>{choice.name === choice.project ? choice.project : `${choice.name} · ${choice.project}`}</Text>
                   <Text style={styles.text.muted}>{choice.workspace}</Text>
+                  {choice.records === false ? <Text style={styles.text.muted}>No État-major records yet. The board stays empty until this folder has some.</Text> : null}
                   {selected ? <Text style={styles.text.muted}>Showing now</Text> : (
                     <View style={styles.row}>
                       <Button styles={styles} label={`Show ${choice.project}`} disabled={disabled} onPress={() => void choose(choice)} />

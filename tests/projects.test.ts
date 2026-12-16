@@ -13,6 +13,8 @@ function records(dir: string, ...projects: string[]) {
   for (const p of projects) writeFileSync(join(dir, "visions", `${p}.md`), "x");
 }
 const paseo = (rootPath: string, name = "Name") => ({ rootPath, name });
+// Only the choices that have records, as the older tests below look at those.
+const withRecords = async (...a: Parameters<typeof listProjects>) => (await listProjects(...a)).filter((c) => c.records !== false);
 
 test("finds records in the known folders and leaves recorded evidence files to the person", async () => {
   const a = tmp();
@@ -22,7 +24,7 @@ test("finds records in the known folders and leaves recorded evidence files to t
   records(join(b, "pilot"), "quay", "pier");
   const none = tmp();
   mkdirSync(join(none, "visions"));
-  const found = await listProjects([paseo(a, "Harbor app"), paseo(b), paseo(none), paseo("/does/not/exist")], {});
+  const found = await withRecords([paseo(a, "Harbor app"), paseo(b), paseo(none), paseo("/does/not/exist")], {});
   assert.deepEqual(found.map((c) => [c.project, c.workspace, c.root]), [
     ["harbor", join(a, "docs", "etat-major"), a],
     ["pier", join(b, "pilot"), b],
@@ -40,7 +42,7 @@ test("ignores invalid project ids and record folders that lead outside the proje
   const b = tmp();
   mkdirSync(join(b, "docs"));
   symlinkSync(outside, join(b, "docs", "etat-major"));
-  assert.deepEqual(await listProjects([paseo(a), paseo(b)], {}), []);
+  assert.deepEqual(await withRecords([paseo(a), paseo(b)], {}), []);
 });
 
 test("keeps the current and remembered selections, with their own extras, ahead of what was found", async () => {
@@ -63,8 +65,22 @@ test("in a main folder only a vision makes a project, and a long name still pass
   const a = tmp();
   records(a, "harbor");
   const found = await listProjects([paseo(plain), paseo(a, "\u{1F600}".repeat(200))], {});
-  assert.deepEqual(found.map((c) => c.project), ["harbor"]);
+  assert.deepEqual(found.filter((c) => c.records !== false).map((c) => c.project), ["harbor"]);
   assert.ok(ProjectList.safeParse({ ok: true, choices: found, paseoUnavailable: false }).success);
+});
+
+test("a Paseo project with no records is listed after those that have them, named from its folder", async () => {
+  const withRec = tmp();
+  records(join(withRec, "pilot"), "harbor");
+  const bare = join(tmp(), "My Cool_App");
+  mkdirSync(bare);
+  const numbered = join(tmp(), "!!!");
+  mkdirSync(numbered);
+  const found = await listProjects([paseo(bare, "Cool app"), paseo(withRec), paseo(numbered), paseo("/does/not/exist")], {});
+  assert.deepEqual(found.map((c) => [c.project, c.records, c.name]), [["harbor", undefined, "Name"], ["my-cool-app", false, "Cool app"]]);
+  assert.equal(found[1]!.workspace, realpathSync(bare));
+  assert.ok(ProjectList.safeParse({ ok: true, choices: found, paseoUnavailable: false }).success);
+  assert.equal(choiceForRoot(found, bare, null), undefined, "the workspace command does not start an empty project");
 });
 
 test("the list is capped", async () => {

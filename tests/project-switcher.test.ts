@@ -97,7 +97,7 @@ test("a request seen while a load is still running is kept however long the load
 });
 
 test("an empty or failed list is said plainly", async () => {
-  for (const [list, line] of [[{ ok: true, paseoUnavailable: true, choices: [] }, "No Paseo project has État-major records yet."], [{ ok: false }, "Could not list projects."]] as const) {
+  for (const [list, line] of [[{ ok: true, paseoUnavailable: true, choices: [] }, "No Paseo projects found."], [{ ok: false }, "Could not list projects."]] as const) {
     const s = switcher({ list });
     press(await s.settle(), "Switch project");
     assert.ok(texts(await s.settle()).includes(line));

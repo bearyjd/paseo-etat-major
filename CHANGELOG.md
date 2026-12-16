@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- **Switch project** also lists every Paseo project that has no État-major records yet, after the ones that do, so a new project can be started from the switcher. Such a project is named from its folder and shows an empty board until it has records.
+
 ## 0.11.0 (2026-12-15)
 
 - **Switch project** on the État-major screen lists the Paseo projects that hold records and changes to one in a tap. The Command Center has **État-major for this workspace**, which opens the records of the workspace's project. Settings you leave are remembered, so switching back keeps their recorded inputs and GitHub editor.

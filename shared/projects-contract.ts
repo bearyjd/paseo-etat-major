@@ -8,6 +8,8 @@ export const ProjectChoice = z.object({
   workspace: z.string().max(4096),
   // Main folder of the Paseo project the records were found in; null for a selection known only from settings.
   root: z.string().max(4096).nullable(),
+  // False for a Paseo project whose folder holds no État-major records yet. Absent otherwise.
+  records: z.literal(false).optional(),
   prs: z.string().max(4096).optional(),
   releases: z.string().max(4096).optional(),
   understand: z.string().max(4096).optional(),
