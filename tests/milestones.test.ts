@@ -118,6 +118,11 @@ test("malformed checkpoint state or proofs are refused", () => {
   assert.ok(bad({ state: "unverified", proofs: ["pr:1"] }));
   assert.ok(bad({ state: "proven", proofs: ["x".repeat(129)] }));
   assert.ok(bad({ state: "proven", proofs: Array.from({ length: 21 }, (_, i) => `pr:${i}`) }));
+  assert.ok(bad({ state: "proven", proofs: [""] }));
+  assert.ok(bad({ state: "proven", proofs: ["   "] }));
+  assert.ok(bad({ state: "proven", proofs: ["\u200b"] }));
+  assert.ok(bad({ state: "proven", proofs: ["\u202e"] }));
+  assert.ok(bad({ state: "proven", proofs: ["pr:1", "\u200b\u202e"] }));
   assert.ok(!bad({ state: "proven", proofs: ["x".repeat(128)] }));
 });
 
