@@ -6,7 +6,7 @@ import * as nodeFs from "node:fs/promises";
 import { tmpdir as osTmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-schema.ts";
-import type { ErrorCode } from "../shared/errors.ts";
+import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
 import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
@@ -14,7 +14,7 @@ import { sanitizeText } from "../shared/sanitize.ts";
 import type { FsLike } from "./fs-like.ts";
 import { readProjectBrief } from "./project-brief-file.ts";
 import { redactStderrLine } from "./redact.ts";
-import { isInside, validateExecutable } from "./validate-exe.ts";
+import { diagnoseExecutable, isInside, validateExecutable } from "./validate-exe.ts";
 import { isValidProject, validateInputFile, validateWorkspace } from "./validate-input.ts";
 
 export const TIMEOUT_MS = 20_000;
@@ -70,12 +70,13 @@ export interface RunnerSettings {
   readonly releases?: string | undefined;
 }
 
-export type ExportFailure = { readonly ok: false; readonly code: ErrorCode };
+export type ExportFailure = { readonly ok: false; readonly code: ErrorCode; readonly reason?: ExeReason };
 export type ExportResult<T = PlanningPayload> =
   | { readonly ok: true; readonly data: T; readonly exportedAt: string; readonly version: string }
   | ExportFailure;
 
 const fail = (code: ErrorCode): ExportFailure => ({ ok: false, code });
+const failExe = (reason: ExeReason): ExportFailure => ({ ok: false, code: "EXE_INVALID", reason });
 
 // What differs between the two exports; validation, environment, caps and single-flight do not.
 interface View<T> {
@@ -266,7 +267,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     if (cached) return { version: cached };
     const o = await runChild(d, exe, ["--version"], cwd, home);
     if (o.kind === "timeout" || o.kind === "toolarge") return fail(OUTCOME_CODE[o.kind]);
-    if (o.kind === "spawn") return fail("EXE_INVALID");
+    if (o.kind === "spawn") return failExe("WILL_NOT_START");
     const version = o.kind === "ok" ? parseVersion(o.stdout) : undefined;
     if (!version) return fail("VERSION_UNSUPPORTED");
     versions.set(cacheKey, version);
@@ -312,12 +313,12 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
   async function run<T>(view: View<T>, s: RunnerSettings): Promise<ExportResult<T>> {
     try {
       if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return fail("NOT_CONFIGURED");
-      const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
-      if (!exe.ok) return fail(exe.code);
+      const exe = await diagnoseExecutable(s.executable, { fs: d.fs, uid: d.uid });
+      if (!exe.ok) return failExe(exe.reason);
       const ws = await validateWorkspace(s.workspace, { fs: d.fs });
       if (!ws.ok) return fail(ws.code);
       // Workspace content is writable by whoever edits the project; never run code from inside it.
-      if (isInside(exe.realpath, ws.realpath)) return fail("EXE_INVALID");
+      if (isInside(exe.realpath, ws.realpath)) return failExe("INSIDE_WORKSPACE");
       const inputs: string[] = [];
       for (const name of view.inputs) {
         if (!s[name]) continue;

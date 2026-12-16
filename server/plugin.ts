@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, status } from "../shared/contracts.ts";
-import type { ErrorCode } from "../shared/errors.ts";
+import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
@@ -50,6 +50,7 @@ export function createPlugin(
   const reviewLinks = github.links ?? createReviewLinkStore();
   const milestoneLinks = github.milestoneLinks ?? createMilestoneLinkStore();
   let lastError: ErrorCode | null = null;
+  let lastErrorReason: ExeReason | undefined;
   let latestKey: string | null = null;
   let closed = false;
   // Exports still running, by the project they read. One exporter runs at a time, so after a switch
@@ -99,7 +100,10 @@ export function createPlugin(
       latestKey = settingsKey;
       const result: R | ExportFailure = settingsKey === null ? { ok: false, code: "NOT_CONFIGURED" } : await resolve(v as Configured, force);
       // A late result for settings that have since changed must not overwrite the status.
-      if (settingsKey === latestKey) lastError = result.ok ? null : result.code;
+      if (settingsKey === latestKey) {
+        lastError = result.ok ? null : result.code;
+        lastErrorReason = result.ok || result.code !== "EXE_INVALID" ? undefined : result.reason;
+      }
       return result;
     }
 
@@ -134,7 +138,7 @@ export function createPlugin(
   server.handle(status, async () => {
     const state = await settings.read();
     const v = state.status === "ready" ? state.values : undefined;
-    return { version: VERSION, configured: Boolean(v?.executable && v.workspace && v.project), lastError };
+    return { version: VERSION, configured: Boolean(v?.executable && v.workspace && v.project), lastError, ...(lastErrorReason ? { lastErrorReason } : {}) };
   });
   // Paseo's project folders are read here, so the app never names a folder for the daemon to open.
   server.handle(projectsList, async (_input, { paseo }): Promise<ProjectList> => {

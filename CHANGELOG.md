@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- When the configured executable is refused, the error now says which rule failed: not a clean absolute path, not named `etat-major`, missing or not a regular file, owned by another user, writable by others, a parent directory writable by others or owned by another user, inside the workspace, or accepted but would not start. The error code stays `EXE_INVALID`; the reason is an extra optional field (`reason` on the planning and Discover results, `lastErrorReason` on status) drawn from a fixed list, so it never carries a path, user name, id or system error text, and an older client simply shows the general message. What is accepted and refused is unchanged.
+- Correction: the `EXE_INVALID` hint said the executable must be inside a venv. Nothing checks that. The runner sets `PYTHONNOUSERSITE=1`, so user-site packages are not loaded; a venv is the recommended install. The hint and README now say so.
 - Note on 0.11.4: État-major `v0.7.0` is now tagged upstream (commit `0940ff0`). The 0.11.4 recordings came from release-candidate commit `022e97e`, whose exporter source is identical to the tag (the two differ only in `CHANGELOG.md` text). Re-running the tagged exporter on the recorded inputs reproduced all four recordings byte for byte, so they are unchanged.
 
 ## 0.11.4 (2026-12-16)

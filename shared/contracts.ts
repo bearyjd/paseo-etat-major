@@ -1,7 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DiscoverPayload } from "./discover-schema.ts";
-import { ErrorCode } from "./errors.ts";
+import { ErrorCode, ExeReason } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
 import { ProjectBriefText } from "./project-brief.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
@@ -14,6 +14,8 @@ export const status = defineRpc({
     configured: z.boolean(),
     // Code of the most recent export attempt; null after a success or before any attempt.
     lastError: ErrorCode.nullable(),
+    // Present only when lastError is EXE_INVALID and the reason is known.
+    lastErrorReason: ExeReason.optional(),
   }),
 });
 
@@ -21,12 +23,12 @@ export const status = defineRpc({
 const exportResult = <T extends z.ZodType>(data: T) =>
   z.discriminatedUnion("ok", [
     z.object({ ok: z.literal(true), data, exportedAt: z.string(), version: z.string() }),
-    z.object({ ok: z.literal(false), code: ErrorCode }),
+    z.object({ ok: z.literal(false), code: ErrorCode, reason: ExeReason.optional() }),
   ]);
 
 export const PlanningResult = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), data: PlanningPayload, exportedAt: z.string(), version: z.string(), architectureEvidence: ArchitectureEvidence.optional() }),
-  z.object({ ok: z.literal(false), code: ErrorCode }),
+  z.object({ ok: z.literal(false), code: ErrorCode, reason: ExeReason.optional() }),
 ]);
 export const DiscoverResult = exportResult(DiscoverPayload);
 
