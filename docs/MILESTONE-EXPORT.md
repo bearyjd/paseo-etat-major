@@ -2,7 +2,7 @@
 
 The Now / Next / Later view reads milestone horizons, linked work, and unresolved dependencies from the optional `roadmap` object introduced in État-major v0.3.0. [Exporter release](https://github.com/bearyjd/etat-major/releases/tag/v0.3.0) · [CLI JSON contract](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/planning-roadmap.md)
 
-The current deployment guide recommends exporter `v0.5.1`. See the project research workflow for how draft milestone proposals can become workspace records after Git review. [Deployment guide](../README.md#deployment-host) · [Research brief workflow](../README.md#project-research-brief)
+The current deployment guide says to use exporter `v0.5.1` or newer for the read-only views (Planning, Discover, Milestones and the project research brief). Exporter `v0.6.0` or newer adds the milestone `revision` and `milestone propose`, which stale-checked milestone moves and edits need. See the project research workflow for how draft milestone proposals can become workspace records after Git review. [Deployment guide](../README.md#deployment-host) · [Research brief workflow](../README.md#project-research-brief)
 
 ## Payload
 
