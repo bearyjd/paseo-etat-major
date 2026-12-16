@@ -145,3 +145,37 @@ test("the milestone input needs at least one change and bounds each field", asyn
   assert.equal(MilestoneMoveInput.safeParse({ milestone: id, outcome: "" }).success, false);
   assert.equal(MilestoneMoveInput.safeParse({ milestone: id, checkpoints: [{ id: "C 1", title: "x", proof: "check" }] }).success, false);
 });
+
+test("a patch with extended git headers or extra sections is refused, even for the right file", async (t) => {
+  const root = await workspace(t);
+  const move = { milestone: id, horizon: "next" } as const;
+  const asks = (patch: string) => prepareMilestoneProposalPatch(root, project, move, exportedNow, async () => ({ ok: true, patch }));
+  const head = `diff --git a/${path} b/${path}\n`;
+  const body = gitPatch.slice(head.length);
+  assert.equal((await asks(gitPatch)).kind, "patch");
+  assert.equal((await asks(`${head}index 1234567..89abcde 100644\n${body}`)).kind, "patch");
+  for (const extra of ["old mode 100644\nnew mode 100755\n", "new mode 100755\n", "deleted file mode 100644\n", "new file mode 100644\n", "rename from x.md\nrename to y.md\n", "similarity index 90%\n", "index 1234567..89abcde 120000\n", "GIT binary patch\n"]) {
+    assert.deepEqual(await asks(`${head}${extra}${body}`), { kind: "unavailable" }, extra);
+  }
+  // Trailing text, a second file section without a diff header, and hunk counts that do not add up.
+  assert.deepEqual(await asks(`${gitPatch}old mode 100644\nnew mode 100755\n`), { kind: "unavailable" });
+  assert.deepEqual(await asks(`${gitPatch}--- a/other.md\n+++ b/other.md\n@@ -1 +1 @@\n-a\n+b\n`), { kind: "unavailable" });
+  assert.deepEqual(await asks(gitPatch.replace("@@ -2,5 +2,5 @@", "@@ -2,5 +2,4 @@")), { kind: "unavailable" });
+  assert.deepEqual(await asks(gitPatch.replace(/\n$/, "")), { kind: "unavailable" });
+});
+
+test("a milestone file with a space in its name can be proposed, and only that exact path is accepted", async (t) => {
+  const spaced = `milestones/${project}/m1-first release.md`;
+  const root = await mkdtemp(join(tmpdir(), "paseo-propose-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "milestones", project), { recursive: true });
+  await writeFile(join(root, spaced), source);
+  const patch = `diff --git a/${spaced} b/${spaced}\n` + createTwoFilesPatch(`a/${spaced}`, `b/${spaced}`, source, proposed, "", "", { headerOptions: FILE_HEADERS_ONLY, context: 2 });
+  const move = { milestone: id, horizon: "next" } as const;
+  const result = await prepareMilestoneProposalPatch(root, project, move, exportedNow, async () => ({ ok: true, patch }));
+  assert.equal(result.kind, "patch");
+  if (result.kind === "patch") { assert.equal(result.path, spaced); assert.equal(result.proposed, proposed); }
+  // A header that merely starts with the real path, or names a different spaced path, is refused.
+  const other = patch.replaceAll("first release", "first release b/x");
+  assert.deepEqual(await prepareMilestoneProposalPatch(root, project, move, exportedNow, async () => ({ ok: true, patch: other })), { kind: "unavailable" });
+});

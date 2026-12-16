@@ -3,6 +3,7 @@ import { isScalar } from "yaml";
 import type { MilestoneMoveInput } from "../shared/milestone-contract.ts";
 import { PATCH_LIMIT } from "../shared/review-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
+import { patchModifiesOnly } from "./record-patch.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 import { TASK_LIMIT, readMilestoneSource } from "./task-source.ts";
 
@@ -72,11 +73,9 @@ export async function prepareMilestoneProposalPatch(workspace: string, project: 
     if (!source) return { kind: "unavailable" };
     const result = await propose(set);
     if (!result.ok) return result.code === "stale" ? { kind: "stale" } : result.code === "invalid" ? { kind: "rejected" } : { kind: "unavailable" };
-    if (Buffer.byteLength(result.patch) > PATCH_LIMIT) return { kind: "unavailable" };
     const { original, path } = source;
-    // The patch must touch exactly the file the export named, and nothing else.
-    const files = [...result.patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)];
-    if (files.length !== 1 || files[0]![1] !== path || files[0]![2] !== path) return { kind: "unavailable" };
+    // The patch must modify exactly the file the export named, and nothing else: no extended headers, no second file.
+    if (!patchModifiesOnly(result.patch, path)) return { kind: "unavailable" };
     const proposed = applyPatch(original, result.patch);
     if (typeof proposed !== "string" || proposed === original || Buffer.byteLength(proposed) > TASK_LIMIT) return { kind: "unavailable" };
     return { kind: "patch", path, original, proposed, patch: result.patch };
