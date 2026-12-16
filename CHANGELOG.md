@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+## 0.11.5 (2026-12-16)
+
 - When the Paseo daemon's user cannot be determined, the refusal now has its own reason, `OWNER_UNKNOWN` ("the plugin could not tell which user the Paseo daemon runs as"), instead of `WRONG_OWNER` ("owned by another user"), which was misleading. The executable is refused exactly as before; only the reason text changes. The project research brief panel now shows the same per-reason message as the other screens when the executable is refused. New tests cover the executable check before a proposal runs, the reason shown on the Planning screen, and a forced refresh that returns an identical export.
 - When the configured executable is refused, the error now says which rule failed: not a clean absolute path, not named `etat-major`, missing or not a regular file, owned by another user, writable by others, a parent directory writable by others or owned by another user, inside the workspace, or accepted but would not start. The error code stays `EXE_INVALID`; the reason is an extra optional field (`reason` on the planning and Discover results, `lastErrorReason` on status) drawn from a fixed list, so it never carries a path, user name, id or system error text, and an older client simply shows the general message. What is accepted and refused is unchanged.
 - Correction: the `EXE_INVALID` hint said the executable must be inside a venv. Nothing checks that. The runner sets `PYTHONNOUSERSITE=1`, so user-site packages are not loaded; a venv is the recommended install. The hint and README now say so.
