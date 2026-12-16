@@ -26,7 +26,7 @@ const reasonOf = async (entries: Record<string, Entry>, path: unknown, uid: numb
 };
 
 test("the reason set is closed and ordered", () => {
-  assert.deepEqual([...EXE_REASONS], ["BAD_PATH", "WRONG_NAME", "NOT_FILE_OR_MISSING", "WRONG_OWNER", "FILE_WRITABLE", "UNTRUSTED_DIRECTORY", "INSIDE_WORKSPACE", "WILL_NOT_START"]);
+  assert.deepEqual([...EXE_REASONS], ["BAD_PATH", "WRONG_NAME", "NOT_FILE_OR_MISSING", "WRONG_OWNER", "OWNER_UNKNOWN", "FILE_WRITABLE", "UNTRUSTED_DIRECTORY", "INSIDE_WORKSPACE", "WILL_NOT_START"]);
   assert.equal(ExeReason.safeParse("/home/me/etat-major").success, false);
 });
 
@@ -36,7 +36,8 @@ test("each reason maps to its failing condition", async () => {
   }
   assert.equal(await reasonOf({ ...good(), "/opt/venv/bin/other": { kind: "file" } }, "/opt/venv/bin/other"), "WRONG_NAME");
   const noUid = await diagnoseExecutable("/opt/venv/bin/etat-major", { fs: fakeFs(good()), uid: undefined });
-  assert.deepEqual(noUid, { ok: false, code: "EXE_INVALID", reason: "WRONG_OWNER" }, "no daemon uid");
+  assert.deepEqual(noUid, { ok: false, code: "EXE_INVALID", reason: "OWNER_UNKNOWN" }, "no daemon uid");
+  assert.notEqual(noUid.ok ? "" : noUid.reason, "WRONG_OWNER", "an unknown daemon user is not reported as another owner");
   assert.equal(await reasonOf(good(), "/nope/etat-major"), "NOT_FILE_OR_MISSING", "missing");
   assert.equal(await reasonOf({ ...good(), "/opt/venv/bin/etat-major": { kind: "dir" } }, "/opt/venv/bin/etat-major"), "NOT_FILE_OR_MISSING", "directory");
   const dangling = { ...good(), "/h": { kind: "dir" }, "/h/etat-major": { kind: "link", target: "/gone" } } as Record<string, Entry>;
