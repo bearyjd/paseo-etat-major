@@ -170,6 +170,14 @@ function Issues({ styles, issues }: { styles: Styles; issues: NonNullable<Planni
   );
 }
 
+// Age text and the stale flag come from the clock at load time; the screen recomputes them at render
+// from exportedAt, so they must not make an unchanged export look changed.
+function sameExport(a: PlanningVm, b: PlanningVm): boolean {
+  const { exportedAtText: _t1, stale: _s1, ...x } = a;
+  const { exportedAtText: _t2, stale: _s2, ...y } = b;
+  return JSON.stringify(x) === JSON.stringify(y);
+}
+
 export function PlanningScreen({ params, theme, layout, host, navigation }: PluginScreenProps) {
   const getRpc = useRpc(planningGet);
   const refreshRpc = useRpc(planningRefresh);
@@ -225,7 +233,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     const prev = loadedRef.current;
     // Coming back to Planning reloads the same export. Keep the vm already on screen so a task
     // opened by row is not expired by navigation alone; only a refresh or a changed export replaces it.
-    const same = !force && prev.kind === "vm" && next.kind === "vm" && JSON.stringify(prev.vm) === JSON.stringify(next.vm);
+    const same = !force && prev.kind === "vm" && next.kind === "vm" && sameExport(prev.vm, next.vm);
     const settled = same ? prev : settleLoad(prev, next, force);
     loadedRef.current = settled;
     const vm = settled.kind === "vm" ? settled.vm : null;

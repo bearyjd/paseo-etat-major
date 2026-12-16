@@ -261,6 +261,26 @@ test("a task opened by row stays open after leaving Planning and coming back", a
   assert.ok(!texts(tree).includes("Choose the task again after refreshing Planning."));
 });
 
+test("a task opened by row stays open when the time away crosses minutes of age text", async () => {
+  const stable = { ...duplicateReply(), exportedAt: new Date(Date.now() - 30_000).toISOString() };
+  const screen = planningScreen({}, () => stable);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  press(tree, "Discover");
+  tree = await screen.settle();
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5 * 60_000;
+  try {
+    press(tree, "Planning");
+    tree = await screen.settle();
+  } finally {
+    Date.now = realNow;
+  }
+  assert.ok(texts(tree).includes("Back to list"), "time passing alone does not expire the task");
+  assert.ok(!texts(tree).includes("Choose the task again after refreshing Planning."));
+});
+
 test("a task opened by row still expires after navigation when a refresh changes the export", async () => {
   const original = duplicateReply();
   const changed = duplicateReply("Duplicate sensor task, revised");
