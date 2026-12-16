@@ -300,6 +300,46 @@ test("a task opened by row still expires after navigation when a refresh changes
   assert.ok(!texts(tree).includes("Back to list"));
 });
 
+test("a task opened by row expires when a plain reload on navigation returns a changed export", async () => {
+  const original = duplicateReply();
+  const changed = duplicateReply("Duplicate sensor task, revised");
+  let served = original;
+  const screen = planningScreen({}, () => served);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Discover");
+  tree = await screen.settle();
+  served = changed;
+  press(tree, "Planning");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."), "a changed export replaces the vm");
+  assert.ok(!texts(tree).includes("Back to list"));
+});
+
+test("an identical reload on navigation clears the banner from a failed refresh but keeps the open task", async () => {
+  const stable = duplicateReply();
+  let refreshFails = false;
+  const screen = planningScreen({}, (name) => (refreshFails && name === "etat-major.planning.refresh" ? { ok: false, code: "BUSY" } : stable));
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  refreshFails = true;
+  press(tree, "Try again");
+  tree = await screen.settle();
+  assert.ok(texts(tree).some((t) => t.includes("The board below is the last export that loaded.")), "failed refresh shows the banner");
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Discover");
+  tree = await screen.settle();
+  press(tree, "Planning");
+  tree = await screen.settle();
+  assert.ok(!texts(tree).some((t) => t.includes("The board below is the last export that loaded.")), "a successful reload clears the banner");
+  assert.ok(texts(tree).includes("Back to list"), "the open task stays open");
+});
+
 test("Planning waits for the open task's Discover export before offering refresh", async () => {
   const screen = planningScreen({ task: "harbor/0003" });
   await screen.settle();

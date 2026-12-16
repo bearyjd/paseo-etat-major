@@ -234,7 +234,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     // Coming back to Planning reloads the same export. Keep the vm already on screen so a task
     // opened by row is not expired by navigation alone; only a refresh or a changed export replaces it.
     const same = !force && prev.kind === "vm" && next.kind === "vm" && sameExport(prev.vm, next.vm);
-    const settled = same ? prev : settleLoad(prev, next, force);
+    // An unchanged reload still succeeded, so it clears a stale-refresh banner; only the vm identity is kept.
+    const settled = same && prev.kind === "vm" ? { kind: "vm" as const, vm: prev.vm } : settleLoad(prev, next, force);
     loadedRef.current = settled;
     const vm = settled.kind === "vm" ? settled.vm : null;
     publishSummary(host.id, vm?.project ?? null, footerSummary(vm));
