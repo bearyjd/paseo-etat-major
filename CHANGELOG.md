@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- Note on 0.11.4: État-major `v0.7.0` is now tagged upstream (commit `0940ff0`). The 0.11.4 recordings came from release-candidate commit `022e97e`, whose exporter source is identical to the tag (the two differ only in `CHANGELOG.md` text). Re-running the tagged exporter on the recorded inputs reproduced all four recordings byte for byte, so they are unchanged.
+
 ## 0.11.4 (2026-12-16)
 
 - Accept État-major 0.7.x exporters. The plugin accepts exporters `>=0.1.0 <0.8.0`, and the project research brief requires `>=0.5.1 <0.8.0`.

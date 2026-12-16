@@ -43,7 +43,7 @@ recording has some; the older recordings below predate that and are kept because
       --workspace=<repo>/fixtures/workspace --project=harbor > fixtures/exports/harbor-0.6.json
 
 ## exports/harbor-0.7*.json (recorded)
-Real output of the État-major 0.7.0 exporter (release candidate commit 022e97e), not edited by hand. Exports contain no absolute paths (checked by `tests/exporter-0.7-compat.test.ts`, which also validates each with the plugin's schemas).
+Real output of the État-major 0.7.0 exporter (recorded from release candidate commit 022e97e; upstream tag `v0.7.0` is commit 0940ff0, whose exporter source is identical, and re-running the tagged exporter on these inputs reproduced every recording byte for byte), not edited by hand. Exports contain no absolute paths (checked by `tests/exporter-0.7-compat.test.ts`, which also validates each with the plugin's schemas).
 `proven-workspace/` is `workspace/` plus three tasks that each name milestone `m1` and a checkpoint (`checkpoint: c1`, `c2`, `c3`); `inputs/prs-proven.json` records the merged pull requests (one with a passing check) that prove `c1` and `c2`, and task 0008's recorded acceptance proves `c3`. `inputs/harbor-components.yaml` declares two components for the Understand recording, which has no Floorplan or Trail artifact.
 
     etat-major export planning --json --workspace=fixtures/workspace --project=harbor > fixtures/exports/harbor-0.7.json
