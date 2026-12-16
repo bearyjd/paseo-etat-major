@@ -1,0 +1,133 @@
+{
+  "artifacts": [
+    {
+      "digest": null,
+      "freshness": "unknown",
+      "label": "Floorplan",
+      "revision": null,
+      "status": "missing"
+    },
+    {
+      "digest": null,
+      "freshness": "unknown",
+      "label": "Trail",
+      "revision": null,
+      "status": "missing"
+    }
+  ],
+  "components": [
+    {
+      "files": 0,
+      "id": "harbor/ingest",
+      "kind": "module",
+      "label": "Ingest",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "src/ingest"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": null,
+      "summary_provenance": null,
+      "symbols": 0
+    },
+    {
+      "files": 0,
+      "id": "harbor/ui",
+      "kind": "module",
+      "label": "Dashboard",
+      "owner": null,
+      "parent": null,
+      "paths": [
+        "src/ui"
+      ],
+      "provenance": "declared",
+      "reviewed": false,
+      "summary": null,
+      "summary_provenance": null,
+      "symbols": 0
+    }
+  ],
+  "coverage": {
+    "artifacts": [
+      {
+        "freshness": "unknown",
+        "label": "Floorplan",
+        "status": "missing"
+      },
+      {
+        "freshness": "unknown",
+        "label": "Trail",
+        "status": "missing"
+      }
+    ],
+    "inventory": "unavailable",
+    "notes": [
+      "Trail's cross-module Kotlin calls were weak on the measured sample.",
+      "Trail imports are unresolved for Kotlin."
+    ],
+    "owned": 0,
+    "tied": 0,
+    "total": 0,
+    "unmatchable_paths": 0,
+    "unowned": 0
+  },
+  "issues": [
+    {
+      "blocking": false,
+      "field": "file",
+      "message": "no recording supplied for this artifact",
+      "path": "graph",
+      "severity": "warning"
+    },
+    {
+      "blocking": false,
+      "field": "file",
+      "message": "no recording supplied for this artifact",
+      "path": "trail",
+      "severity": "warning"
+    }
+  ],
+  "omitted_issues": 0,
+  "project": "harbor",
+  "schema": "etat-major/understand@1",
+  "symbols": {
+    "by_component": {
+      "[Tied ownership]": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "[Unowned files]": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "harbor/ingest": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      },
+      "harbor/ui": {
+        "count": 0,
+        "edges": {},
+        "kinds": {}
+      }
+    },
+    "files_without_symbols": 0,
+    "languages": [],
+    "module_scopes": [],
+    "total": {
+      "count": 0,
+      "edges": {},
+      "kinds": {}
+    },
+    "unknown_confidences": [],
+    "unknown_kinds": [],
+    "unknown_relations": [],
+    "unresolved_relations": {},
+    "unresolved_source": 0
+  },
+  "version": 1
+}

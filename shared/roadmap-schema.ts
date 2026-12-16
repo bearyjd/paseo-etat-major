@@ -18,7 +18,7 @@ export const RoadmapPayload = z.object({
     // Digest of the milestone record; sent back as `base` so a changed record is refused as stale. Absent from older exporters.
     revision: z.string().regex(/^[0-9a-f]{16}$/).optional(),
     // Absent from exporters before checkpoints. A checkpoint names the proof that would close it.
-    // `proofs` (exporter 0.6.3 or newer) holds the recorded proof refs and is empty unless the checkpoint is proven; older exporters omit it and only ever send `unverified`.
+    // `proofs` (exporter 0.7.0 or newer) holds the recorded proof refs and is empty unless the checkpoint is proven; older exporters omit it and only ever send `unverified`.
     checkpoints: z.array(z.object({
       id: z.string(), title: z.string(), proof: z.enum(PROOFS), state: z.enum(["unverified", "proven"]),
       proofs: z.array(z.string().max(128).refine((ref) => sanitizeText(ref, 128).trim().length > 0, "a proof ref must have visible content")).max(20).default([]),

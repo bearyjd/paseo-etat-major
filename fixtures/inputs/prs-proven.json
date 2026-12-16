@@ -1,0 +1,62 @@
+[
+  {
+    "number": 13,
+    "title": "Sensor list",
+    "body": "Task: harbor/0008\n",
+    "state": "MERGED",
+    "isDraft": false,
+    "mergedAt": "2026-11-30T10:00:00Z",
+    "headRefName": "task/harbor-0008",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ],
+    "mergeCommit": {
+      "oid": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  {
+    "number": 14,
+    "title": "Sensor list",
+    "body": "Task: harbor/0009\n",
+    "state": "MERGED",
+    "isDraft": false,
+    "mergedAt": "2026-11-30T10:00:00Z",
+    "headRefName": "task/harbor-0009",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ],
+    "mergeCommit": {
+      "oid": "0123456789abcdef0123456789abcdef01234567"
+    }
+  },
+  {
+    "number": 15,
+    "title": "Sensor list",
+    "body": "Task: harbor/0010\n",
+    "state": "MERGED",
+    "isDraft": false,
+    "mergedAt": "2026-11-30T10:00:00Z",
+    "headRefName": "task/harbor-0010",
+    "reviewDecision": "APPROVED",
+    "statusCheckRollup": [
+      {
+        "__typename": "CheckRun",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS"
+      }
+    ],
+    "mergeCommit": {
+      "oid": "0123456789abcdef0123456789abcdef01234567"
+    }
+  }
+]
