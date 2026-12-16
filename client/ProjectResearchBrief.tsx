@@ -4,16 +4,25 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
+import { errorView } from "./view-model.ts";
 import { Button } from "./controls.tsx";
 import type { Styles } from "./styles.ts";
 
-type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode };
+type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode; reason?: string };
 
 const errors: Partial<Record<ErrorCode, string>> = {
   VERSION_UNSUPPORTED: "Project research briefs require État-major v0.5.1 or newer.",
   BUSY: "The exporter is busy or the project settings changed. Try again.",
   OUTPUT_TOO_LARGE: "The brief is too large to show here. Generate it in the terminal.",
 };
+// A refused executable says which rule failed, with the same fixed text as the other screens.
+function message(brief: { code: ErrorCode; reason?: string }): string {
+  if (brief.code === "EXE_INVALID") {
+    const v = errorView(brief.code, brief.reason);
+    return `${v.sentence} ${v.hint}`;
+  }
+  return errors[brief.code] ?? FAILED;
+}
 const FAILED = "Could not generate the brief. Check the project's vision and run the CLI for details.";
 
 export function ProjectResearchBrief({ styles, revision }: { styles: Styles; revision: string }) {
@@ -30,7 +39,7 @@ export function ProjectResearchBrief({ styles, revision }: { styles: Styles; rev
     setNotice("");
     try {
       const result = await generate({ revision });
-      setBrief(result.ok ? { kind: "ready", text: result.data } : { kind: "error", code: result.code });
+      setBrief(result.ok ? { kind: "ready", text: result.data } : { kind: "error", code: result.code, reason: result.reason });
     } catch {
       setBrief({ kind: "error", code: "EXPORT_FAILED" });
     } finally {
@@ -73,7 +82,7 @@ export function ProjectResearchBrief({ styles, revision }: { styles: Styles; rev
         <>
           <Button styles={styles} label={brief.kind === "loading" ? "Generating brief" : "Generate project brief"}
             disabled={brief.kind === "loading"} onPress={() => void run()} />
-          {brief.kind === "error" ? <Text accessibilityRole="alert" style={styles.text.danger}>{errors[brief.code] ?? FAILED}</Text> : null}
+          {brief.kind === "error" ? <Text accessibilityRole="alert" style={styles.text.danger}>{message(brief)}</Text> : null}
         </>
       )}
     </View>

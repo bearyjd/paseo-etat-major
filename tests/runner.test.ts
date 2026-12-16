@@ -388,3 +388,25 @@ test("single-flight key includes the releases file and keeps it apart from prs",
   h.calls.at(-1)!.cb(null, FIXTURE, "");
   assert.equal((await a).ok, true);
 });
+
+// runOnProposal must run the same executable check as the exports: an untrusted executable runs nothing.
+test("a proposal or preview with an untrusted executable is refused and runs no child", async () => {
+  const untrusted: Array<[string, Record<string, import("./fake-fs.ts").Entry>]> = [
+    ["writable", { ...goodEntries(), [EXE]: { kind: "file", mode: 0o777, mtimeMs: 7 } }],
+    ["foreign owner", { ...goodEntries(), [EXE]: { kind: "file", mode: 0o755, uid: 2000, mtimeMs: 7 } }],
+    ["writable directory", { ...goodEntries(), "/opt/venv/bin": { kind: "dir", mode: 0o777 } }],
+  ];
+  for (const [name, entries] of untrusted) {
+    const h = harness(okScript, entries);
+    const runner = createRunner(h.deps);
+    assert.deepEqual(await runner.proposeMilestone(SETTINGS, { milestone: "m1", base: "r", set: { horizon: "next" } } as never), { ok: false, code: "failed" }, name);
+    assert.deepEqual(await runner.proposeRecord(SETTINGS, { kind: "task", record: "t1", base: "r", set: {} } as never), { ok: false, code: "failed" }, name);
+    assert.deepEqual(await runner.previewRoadmap(SETTINGS, '{"milestones":[],"features":[]}'), { ok: false, code: "unavailable" }, name);
+    assert.equal(h.calls.length, 0, `${name}: no child ran`);
+    assert.deepEqual(h.fs.written, {}, `${name}: no proposal file was written`);
+  }
+  // The same settings with a trusted executable do run a child, so the refusal above comes from the check.
+  const ok = harness((c) => (c.args[0] === "--version" ? { stdout: "etat-major 0.5.2\n" } : { stdout: "PATCH" }));
+  assert.deepEqual(await createRunner(ok.deps).proposeMilestone(SETTINGS, { milestone: "m1", base: "r", set: { horizon: "next" } } as never), { ok: true, patch: "PATCH" });
+  assert.ok(ok.calls.length > 0);
+});

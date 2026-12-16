@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as contracts from "../shared/contracts.ts";
+import * as viewModel from "../client/view-model.ts";
 import { makeStyles } from "../client/styles.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
@@ -18,6 +19,7 @@ function panel(reply: unknown, waitForCopy = Promise.resolve()) {
     "@getpaseo/plugin/client/ui": { copyText: async (value: string) => { copied.push(value); await waitForCopy; } },
     "../shared/contracts.ts": contracts,
     "./controls.tsx": load("controls.tsx"),
+    "./view-model.ts": viewModel,
   });
   const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), revision: "1" };
   return { calls, copied, settle: () => rt.settle(ProjectResearchBrief, props) };
@@ -57,4 +59,17 @@ test("closing a brief discards its pending clipboard notice", async () => {
   press(await p.settle(), "Generate project brief");
   finishCopy();
   assert(!texts(await p.settle()).includes("Research brief copied."));
+});
+
+test("a refused executable shows its own fixed reason, and no reason shows the general text", async () => {
+  for (const reason of ["FILE_WRITABLE", "OWNER_UNKNOWN"] as const) {
+    const p = panel({ ok: false, code: "EXE_INVALID", reason });
+    press(await p.settle(), "Generate project brief");
+    const { sentence, hint } = viewModel.errorView("EXE_INVALID", reason);
+    assert(texts(await p.settle()).includes(`${sentence} ${hint}`), reason);
+  }
+  const general = viewModel.errorView("EXE_INVALID");
+  const p = panel({ ok: false, code: "EXE_INVALID" });
+  press(await p.settle(), "Generate project brief");
+  assert(texts(await p.settle()).includes(`${general.sentence} ${general.hint}`));
 });

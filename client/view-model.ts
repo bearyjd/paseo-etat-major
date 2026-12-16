@@ -222,6 +222,7 @@ const EXE_REASON_VIEWS: Record<ExeReason, { sentence: string; hint: string }> = 
   WRONG_NAME: { sentence: "The configured file is not named etat-major.", hint: "In Settings, point at the file called etat-major itself, not a wrapper script or another program." },
   NOT_FILE_OR_MISSING: { sentence: "The executable is missing or is not a regular file.", hint: "Check that the path exists and is a file, not a directory, then tap Try again." },
   WRONG_OWNER: { sentence: "The executable is owned by another user.", hint: "It must be owned by the user the Paseo daemon runs as. Reinstall it as that user, then tap Try again." },
+  OWNER_UNKNOWN: { sentence: "The plugin could not tell which user the Paseo daemon runs as.", hint: "The executable cannot be checked without that, so it is not used. Run the Paseo daemon on a platform that reports its user, then tap Try again." },
   FILE_WRITABLE: { sentence: "The executable can be written by other users.", hint: "Remove group and world write permission from the file, then tap Try again." },
   UNTRUSTED_DIRECTORY: { sentence: "A parent directory of the executable is writable by others or owned by another user.", hint: "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it, then tap Try again." },
   INSIDE_WORKSPACE: { sentence: "The executable is inside the workspace folder.", hint: "Anyone who edits the project can change files in the workspace. Install etat-major outside it, then tap Try again." },

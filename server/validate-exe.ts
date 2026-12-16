@@ -52,8 +52,8 @@ const refuse = (reason: ExeReason): ExeDiagnosis => ({ ok: false, code: "EXE_INV
 export async function diagnoseExecutable(path: unknown, deps: { fs: FsLike; uid: number | undefined }): Promise<ExeDiagnosis> {
   if (!isCleanAbsolute(path)) return refuse("BAD_PATH");
   if (basename(path) !== EXE_BASENAME) return refuse("WRONG_NAME");
-  // Without the daemon's uid the owner cannot be checked, so nothing can be trusted.
-  if (deps.uid === undefined) return refuse("WRONG_OWNER");
+  // Without the daemon's uid the owner cannot be checked, so nothing can be trusted. Refused, with its own reason.
+  if (deps.uid === undefined) return refuse("OWNER_UNKNOWN");
   const { fs } = deps;
   let failure: ExeReason = "NOT_FILE_OR_MISSING";
   try {

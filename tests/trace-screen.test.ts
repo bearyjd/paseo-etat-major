@@ -340,6 +340,33 @@ test("an identical reload on navigation clears the banner from a failed refresh 
   assert.ok(texts(tree).includes("Back to list"), "the open task stays open");
 });
 
+test("a forced refresh that returns an identical export still replaces the vm and expires a task opened by row", async () => {
+  const stable = duplicateReply();
+  const screen = planningScreen({}, () => stable);
+  let tree = await screen.settle();
+  openTaskRow(tree, "Sketch the silent sensor rule");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+
+  press(tree, "Try again");
+  tree = await screen.settle();
+  assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."), "Try again replaces the vm even when the export is identical");
+  assert.ok(!texts(tree).includes("Back to list"));
+});
+
+test("a planning load refused for its executable shows that reason's own sentence and hint", async () => {
+  for (const reason of ["FILE_WRITABLE", "OWNER_UNKNOWN"] as const) {
+    const screen = planningScreen({}, () => ({ ok: false, code: "EXE_INVALID", reason }));
+    const all = texts(await screen.settle());
+    const { sentence, hint } = viewModel.errorView("EXE_INVALID", reason);
+    assert.ok(all.includes(sentence), reason);
+    assert.ok(all.includes(hint), reason);
+    assert.notEqual(sentence, viewModel.errorView("EXE_INVALID").sentence);
+  }
+  const general = viewModel.errorView("EXE_INVALID");
+  assert.ok(texts(await planningScreen({}, () => ({ ok: false, code: "EXE_INVALID" })).settle()).includes(general.sentence));
+});
+
 test("Planning waits for the open task's Discover export before offering refresh", async () => {
   const screen = planningScreen({ task: "harbor/0003" });
   await screen.settle();
