@@ -58,3 +58,41 @@ export function patchCreatesOnly(patch: string, project: string): boolean {
   }
   return seen.size > 0;
 }
+
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$/;
+const INDEX = /^index [0-9a-f]{7,64}\.\.[0-9a-f]{7,64}(?: 100644)?$/;
+
+/**
+ * The patch must modify exactly `path` in place: `diff --git`, an optional plain `index` line, `---`, `+++` and hunks
+ * whose line counts add up, and nothing else. Extended headers (modes, renames, deletions, symlinks) and any trailing
+ * section are refused. The path is compared whole, so a path containing spaces needs no parsing.
+ */
+export function patchModifiesOnly(patch: string, path: string): boolean {
+  if (Buffer.byteLength(patch) > PATCH_LIMIT) return false;
+  const lines = patch.split("\n");
+  if (lines.pop() !== "" || lines.length < 5) return false;
+  let at = 0;
+  if (lines[at++] !== `diff --git a/${path} b/${path}`) return false;
+  if (INDEX.test(lines[at]!)) at += 1;
+  // Git appends a tab to the file headers of paths containing spaces.
+  if (lines[at]!.replace(/\t$/, "") !== `--- a/${path}` || lines[at + 1]?.replace(/\t$/, "") !== `+++ b/${path}`) return false;
+  at += 2;
+  let hunks = 0;
+  while (at < lines.length) {
+    const hunk = HUNK.exec(lines[at++]!);
+    if (!hunk) return false;
+    let old = Number(hunk[2] ?? 1), added = Number(hunk[4] ?? 1);
+    while (old > 0 || added > 0) {
+      const line = lines[at++];
+      if (line === undefined) return false;
+      if (line.startsWith(" ")) { old -= 1; added -= 1; }
+      else if (line.startsWith("-")) old -= 1;
+      else if (line.startsWith("+")) added -= 1;
+      else return false;
+      if (old < 0 || added < 0) return false;
+    }
+    if (lines[at]?.startsWith("\\")) at += 1;
+    hunks += 1;
+  }
+  return hunks > 0;
+}
