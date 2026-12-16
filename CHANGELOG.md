@@ -4,6 +4,9 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+## 0.11.3 (2026-12-16)
+
+- A milestone proposal patch that carries git extended headers (mode change, rename, delete or symlink) is refused, and a milestone file with a space in its name is accepted. [Patch validation](https://github.com/bearyjd/paseo-etat-major/pull/100)
 - Milestone checkpoints from État-major exporter `0.6.3` or newer, which can report a checkpoint as `proven` with its recorded `proofs`, no longer make the milestone export fail validation. A proven checkpoint shows its proof refs as plain text; an unverified one still says so, and no percentage or progress count is shown. Older exporters, with `unverified` checkpoints and no `proofs`, work as before. A `proven` checkpoint without refs, an `unverified` one with refs, or an unknown state is refused as malformed. Editing a milestone's checkpoints sends only id, title and proof kind, so recorded proofs are never rewritten by the plugin.
 
 ## 0.11.2 (2026-12-16)
