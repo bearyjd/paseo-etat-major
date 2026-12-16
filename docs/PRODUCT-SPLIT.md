@@ -57,7 +57,7 @@ Steps 1 to 3 need an upstream contract that accepts a bounded, versioned proposa
 
 ## Open questions
 
-1. Answered: `etat-major milestone propose` (État-major v0.6.0) accepts a bounded `etat-major/milestone-proposal@1` file for one existing milestone and prints a patch. It can change horizon, outcome, target date and checkpoints. Milestones have no blocker or acceptance fields upstream: blockers derive from task dependencies and acceptance lives on features and tasks. Editing those needs separate upstream proposal types, which do not exist yet.
+1. Answered: `etat-major milestone propose` (État-major v0.6.0) accepts a bounded `etat-major/milestone-proposal@1` file for one existing milestone and prints a patch. It can change horizon, outcome, target date and checkpoints. Milestones have no blocker or acceptance fields upstream: blockers derive from task dependencies and acceptance lives on features and tasks. Those are edited through `etat-major record propose` (État-major v0.6.0, plugin v0.10.0): task dependencies, and task and feature acceptance items. There is no milestone-level blocker or acceptance edit, because the milestone has no such fields.
 2. Answered for milestone moves: each exported milestone carries a `revision`. The preview sends it as `base`, and État-major refuses with **stale** when the record has changed since the export. The plugin then says État-major has newer records and asks for a refresh, so no patch is built on old data. The 15-minute clock warning stays as the weaker, time-based signal. Exporters without `revision` keep the horizon-only patch path and no revision check.
 3. After a change merges, how does the plugin bring you back to the same place in the roadmap with the refreshed data?
 
