@@ -21,9 +21,10 @@ The sidebar shows the configured project name and keeps task counts and session 
 ## Switch project
 
 Tap **Switch project** on the État-major screen, then **Show** next to the project you want. The list holds the
-projects you have shown before and every Paseo project on the host whose main folder has records in `docs/etat-major`,
-`etat-major`, `pilot` or the folder itself: a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder (in the main folder itself, only a
-vision counts).
+projects you have shown before and every Paseo project on the host. Projects whose main folder has records come first: records in `docs/etat-major`,
+`etat-major`, `pilot` or the folder itself mean a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder (in the main folder itself, only a
+vision counts). A project with no records yet is listed after them as "No État-major records yet", named from its folder (for example `My App` becomes `my-app`) and
+pointing at its main folder. Showing it gives an empty board until the folder has records; add them, or enter the folder that holds them in Settings.
 From a workspace, open the Command Center and run **État-major for this workspace**.
 
 - The records of a project's main folder are read, also from one of its worktrees. To read another copy, such as a

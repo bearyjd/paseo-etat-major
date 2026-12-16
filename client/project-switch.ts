@@ -23,6 +23,6 @@ export function nextSettings(current: SwitchSettings, choice: ProjectChoice): Sw
 
 // The records for a Paseo project's folder: the current ones if they are already there, else the first found.
 export function choiceForRoot(choices: readonly ProjectChoice[], root: string, current: string | null): ProjectChoice | undefined {
-  const here = choices.filter((c) => c.root === root);
+  const here = choices.filter((c) => c.root === root && c.records !== false);
   return here.find((c) => selectionKey(c) === current) ?? here[0];
 }

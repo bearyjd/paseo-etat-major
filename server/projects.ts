@@ -1,8 +1,8 @@
-// Which records can be switched to: the selections already in settings, then the Paseo projects
-// whose folders hold État-major records. Reads directory names only; never follows a folder out
+// Which records can be switched to: the selections already in settings, then every Paseo project:
+// those whose folders hold État-major records first, the rest marked as having none yet. Reads directory names only; never follows a folder out
 // of its project, and runs nothing.
 import * as fs from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { ProjectChoice } from "../shared/projects-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import type { Settings } from "./settings.ts";
@@ -33,6 +33,12 @@ async function projectsIn(dir: string, visionOnly: boolean): Promise<string[]> {
   return [...ids].filter(isValidProject).sort();
 }
 
+// A project id from the folder's name, for a Paseo project that has no records yet; null when none fits.
+function idFromName(name: string): string | null {
+  const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64).replace(/-+$/, "");
+  return isValidProject(id) ? id : null;
+}
+
 async function discover(folder: PaseoProjectFolder): Promise<ProjectChoice[]> {
   const root = await fs.realpath(folder.rootPath).catch(() => null);
   if (root === null) return [];
@@ -46,7 +52,9 @@ async function discover(folder: PaseoProjectFolder): Promise<ProjectChoice[]> {
     const name = sanitizeText(folder.name, CAPS.title);
     return ids.map((project) => ({ project, name, workspace: dir, root: folder.rootPath }));
   }
-  return [];
+  // No records yet: still offer the folder, so a project can be started in it. The exporter says so when asked.
+  const project = idFromName(basename(root));
+  return project === null ? [] : [{ project, name: sanitizeText(folder.name, CAPS.title), workspace: root, root: folder.rootPath, records: false }];
 }
 
 export async function listProjects(folders: readonly PaseoProjectFolder[], settings: Settings): Promise<ProjectChoice[]> {
@@ -64,7 +72,7 @@ export async function listProjects(folders: readonly PaseoProjectFolder[], setti
     const extras = Object.fromEntries(Object.entries({ prs, releases, understand, editorRepository, editorWorkspacePath }).filter(([, v]) => v));
     choices.set(key, { project, workspace, name: match?.name ?? project, root: match?.root ?? null, ...extras });
   }
-  for (const c of found) {
+  for (const c of [...found.filter((f) => f.records !== false), ...found.filter((f) => f.records === false)]) {
     const key = `${c.workspace}\0${c.project}`;
     if (!choices.has(key)) choices.set(key, c);
   }
