@@ -19,7 +19,7 @@ The comparison covers documented workflows and informs product priorities. Adopt
 
 ## Current release and pilot status
 
-- **v0.11.3.** Milestone checkpoints reported as `proven` by exporter 0.7.0 or newer validate and show their recorded proofs, and milestone patches with extended git headers are refused. [Proven checkpoints](https://github.com/bearyjd/paseo-etat-major/pull/99)
+- **v0.11.3.** Milestone checkpoints reported as `proven` by exporter 0.6.3 or newer validate and show their recorded proofs, and milestone patches with extended git headers are refused. [Proven checkpoints](https://github.com/bearyjd/paseo-etat-major/pull/99)
 - **v0.11.2.** Switch project gets a filter box, name sorting and a switch to hide projects without records. [Filter and sort](https://github.com/bearyjd/paseo-etat-major/pull/95)
 - **v0.11.1.** Switch project lists every Paseo project, including ones with no records yet. [Switcher](https://github.com/bearyjd/paseo-etat-major/pull/93)
 - **v0.11.0.** Switch between projects from the screen and from a Paseo workspace. [Project switcher](https://github.com/bearyjd/paseo-etat-major/pull/92)

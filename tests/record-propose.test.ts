@@ -61,6 +61,34 @@ test("a patch must touch exactly the one record file", () => {
   assert.equal(patchTouchesOnly(patch(`tasks/${project}/0012-a.md`) + patch(`tasks/${project}/0012-b.md`), "task", project, "0012"), false);
 });
 
+test("a record patch with extended git headers or extra sections is refused, even for the right file", () => {
+  const file = `tasks/${project}/0012-pilot.md`;
+  const ok = (p: string) => patchTouchesOnly(p, "task", project, "0012");
+  const head = `diff --git a/${file} b/${file}\n`;
+  const body = patch(file).slice(head.length);
+  assert.equal(ok(patch(file)), true);
+  assert.equal(ok(`${head}index 1234567..89abcde 100644\n${body}`), true);
+  for (const extra of ["old mode 100644\nnew mode 100755\n", "new mode 100755\n", "deleted file mode 100644\n", "new file mode 100644\n", "rename from x.md\nrename to y.md\n", "similarity index 90%\n", "index 1234567..89abcde 120000\n", "GIT binary patch\n"]) {
+    assert.equal(ok(`${head}${extra}${body}`), false, extra);
+  }
+  assert.equal(ok(`${patch(file)}old mode 100644\nnew mode 100755\n`), false);
+  assert.equal(ok(`${patch(file)}--- a/other.md\n+++ b/other.md\n@@ -1 +1 @@\n-a\n+b\n`), false);
+  assert.equal(ok(patch(file).replace("@@ -1 +1 @@", "@@ -1 +1,2 @@")), false);
+  assert.equal(ok(patch(file).replace(/\n$/, "")), false);
+  assert.equal(patchTouchesOnly(`${head}index 1234567..89abcde 120000\n${body}`, "task", project, "0012"), false);
+});
+
+test("a record file with a space in its name is accepted, and only that exact path", () => {
+  const spaced = `tasks/${project}/0012-first release.md`;
+  assert.equal(patchTouchesOnly(patch(spaced), "task", project, "0012"), true);
+  assert.equal(patchTouchesOnly(patch(spaced).replace(/\n--- a\/(.*)\n\+\+\+ b\/(.*)\n/, "\n--- a/$1\t\n+++ b/$2\t\n"), "task", project, "0012"), true);
+  assert.equal(patchTouchesOnly(patch(`features/${project}/0007-a b.md`), "feature", project, "0007"), true);
+  // A header that merely starts with the real path, a different spaced path, or a path leaving the directory is refused.
+  assert.equal(patchTouchesOnly(patch(spaced).replaceAll("first release", "first release b/x"), "task", project, "0012"), false);
+  assert.equal(patchTouchesOnly(patch(spaced).replace("+++ b/", "+++ b/x"), "task", project, "0012"), false);
+  assert.equal(patchTouchesOnly(patch(`tasks/${project}/0012-a b/../c.md`), "task", project, "0012"), false);
+});
+
 test("the RPC asks État-major with the exported revision and reports stale, unsupported and no-change", async (t) => {
   const exported = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
   const roadmap = exported.roadmap!;
