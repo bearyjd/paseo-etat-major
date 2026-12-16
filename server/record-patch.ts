@@ -24,12 +24,19 @@ export function changedRecordFields(input: RecordChangeInput, row: TaskRow | Fea
   return set;
 }
 
-/** The patch must be bounded and touch exactly the one record file named by the export. */
+/**
+ * The patch must modify, in place, exactly the one record file named by the export. The file path is read whole from the
+ * `diff --git` line (`a/<path> b/<path>`, so a path with spaces needs no splitting) and the entire patch is then checked
+ * by `patchModifiesOnly`, which refuses extended git headers, extra sections and mismatched hunks.
+ */
 export function patchTouchesOnly(patch: string, kind: "task" | "feature", project: string, local: string): boolean {
-  if (Buffer.byteLength(patch) > PATCH_LIMIT) return false;
-  const files = [...patch.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)];
+  const first = patch.slice(0, patch.indexOf("\n"));
+  const lead = "diff --git a/";
+  if (!first.startsWith(lead) || (first.length - lead.length - 3) % 2 !== 0) return false;
+  const path = first.slice(lead.length, lead.length + (first.length - lead.length - 3) / 2);
   const prefix = `${kind}s/${project}/${local}-`;
-  return files.length === 1 && files[0]![1] === files[0]![2] && files[0]![1]!.startsWith(prefix) && files[0]![1]!.endsWith(".md") && !files[0]![1]!.slice(prefix.length).includes("/");
+  if (!path.startsWith(prefix) || !path.endsWith(".md") || path.slice(prefix.length).includes("/")) return false;
+  return patchModifiesOnly(patch, path);
 }
 
 const RECORD_PATH = /^(?:milestones|features)\/([^/]+)\/[A-Za-z0-9_-]+\.md$/;

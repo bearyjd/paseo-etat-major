@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- A task or feature change proposal patch that carries git extended headers (mode change, rename, delete or symlink) is refused, and a task or feature file with a space in its name is accepted. The record patch is checked with the same validator as milestone patches.
+
 ## 0.11.3 (2026-12-16)
 
 - A milestone proposal patch that carries git extended headers (mode change, rename, delete or symlink) is refused, and a milestone file with a space in its name is accepted. [Patch validation](https://github.com/bearyjd/paseo-etat-major/pull/100)
