@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { projectsList, type ProjectChoice, type ProjectList } from "../shared/projects-contract.ts";
 import { Button } from "./controls.tsx";
-import { choiceForRoot, nextSettings, selectionKey } from "./project-switch.ts";
+import { FILTER_FROM, SORTS, arrange, choiceForRoot, nextSettings, selectionKey, type SortMode } from "./project-switch.ts";
 import { clientSettings } from "./settings-def.ts";
 import type { Styles } from "./styles.ts";
 
@@ -25,6 +25,9 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<ProjectList | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const [sort, setSort] = useState<SortMode>("Records first");
   const busy = useRef(false);
 
   // Read after waiting for the list, when the settings may have moved on.
@@ -68,6 +71,8 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
   }, [request?.at, ready, disabled]);
 
   if (!values?.executable) return null;
+  // Without the filter controls there is nothing to clear a leftover filter with.
+  const shown = !list?.ok ? [] : list.choices.length >= FILTER_FROM ? arrange(list.choices, { text, hideEmpty, sort }) : list.choices;
   return (
     <View style={styles.tight}>
       <View style={styles.row}>
@@ -81,7 +86,19 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
           <View style={styles.tight}>
             {list.paseoUnavailable ? <Text style={styles.text.warning}>Paseo did not list its projects, so only saved selections are shown.</Text> : null}
             {list.choices.length === 0 ? <Text style={styles.text.muted}>No Paseo projects found.</Text> : null}
-            {list.choices.map((choice) => {
+            {list.choices.length >= FILTER_FROM ? (
+              <View style={styles.tight}>
+                <TextInput accessibilityLabel="Filter projects" placeholder="Filter by name or folder" placeholderTextColor={styles.text.muted.color}
+                  maxLength={100} value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} style={[styles.reviewInput, styles.text.body]} />
+                <View style={styles.row}>
+                  {SORTS.map((mode) => <Button key={mode} styles={styles} label={mode === sort ? `Sorted: ${mode}` : `Sort: ${mode}`} disabled={mode === sort} onPress={() => setSort(mode)} />)}
+                  <Button styles={styles} label={hideEmpty ? "Show projects without records" : "Hide projects without records"} onPress={() => setHideEmpty(!hideEmpty)} />
+                </View>
+                <Text style={styles.text.muted}>{`Listing ${shown.length} of ${list.choices.length} projects`}</Text>
+              </View>
+            ) : null}
+            {shown.length === 0 && list.choices.length > 0 ? <Text style={styles.text.muted}>No project matches. Clear the filter to see them all.</Text> : null}
+            {shown.map((choice) => {
               const selected = selectionKey(choice) === current;
               return (
                 <View key={selectionKey(choice)!} style={styles.card}>
