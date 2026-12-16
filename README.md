@@ -80,7 +80,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.7.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
@@ -204,7 +204,7 @@ shown ahead of the review controls on apps that support session navigation.
 
 Open **Milestones** from Planning. **Lanes** (the default) shows Now, Next and Later with a task progress bar per milestone, **Timeline** shows bars from the export date to each target date, and **List** browses one horizon at a time. Select a milestone to see its outcome, target date,
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
-and the authored acceptance checklist. Checkpoints appear as unverified steps that name the proof that would close them; with exporter `0.6.3` or newer, a checkpoint whose proof État-major has recorded lists those proof refs as plain text instead (no percentage and no progress count). **Open task** returns to its Planning detail.
+and the authored acceptance checklist. Checkpoints appear as unverified steps that name the proof that would close them; with exporter `0.7.0` or newer, a checkpoint whose proof État-major has recorded lists those proof refs as plain text instead (no percentage and no progress count). **Open task** returns to its Planning detail.
 
 The view reuses the Planning export and refresh action. It needs an exporter that supplies the optional
 `roadmap` object. Older exporters keep the task board and Discover available. Incomplete or stale milestone data
@@ -305,7 +305,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` and newer accept `>=0.1.0 <0.7.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; the next release accepts `>=0.1.0 <0.8.0`.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.

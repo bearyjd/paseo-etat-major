@@ -4,6 +4,10 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- Accept État-major 0.7.x exporters. The plugin accepts exporters `>=0.1.0 <0.8.0`, and the project research brief requires `>=0.5.1 <0.8.0`.
+- Correction to 0.11.3: proven checkpoints with recorded `proofs` need exporter `0.7.0` or newer, not `0.6.3`.
+- Add recordings of the real 0.7.0 exporter (Planning with and without proven checkpoints, Discover and Understand) and a test that validates them with the plugin's schemas. The 0.7.0 exporter was checked against the plugin from the release-candidate commit; no incompatibility was found.
+
 ## 0.11.3 (2026-12-16)
 
 - A milestone proposal patch that carries git extended headers (mode change, rename, delete or symlink) is refused, and a milestone file with a space in its name is accepted. [Patch validation](https://github.com/bearyjd/paseo-etat-major/pull/100)

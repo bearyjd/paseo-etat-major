@@ -1,0 +1,11 @@
+version: 1
+project: harbor
+components:
+  - id: ingest
+    label: Ingest
+    kind: module
+    paths: [src/ingest]
+  - id: ui
+    label: Dashboard
+    kind: module
+    paths: [src/ui]

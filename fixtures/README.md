@@ -42,6 +42,17 @@ recording has some; the older recordings below predate that and are kept because
     PYTHONPATH=<etat-major>/src python3 -m etat_major.cli export planning --json \
       --workspace=<repo>/fixtures/workspace --project=harbor > fixtures/exports/harbor-0.6.json
 
+## exports/harbor-0.7*.json (recorded)
+Real output of the État-major 0.7.0 exporter (release candidate commit 022e97e), not edited by hand. Exports contain no absolute paths (checked by `tests/exporter-0.7-compat.test.ts`, which also validates each with the plugin's schemas).
+`proven-workspace/` is `workspace/` plus three tasks that each name milestone `m1` and a checkpoint (`checkpoint: c1`, `c2`, `c3`); `inputs/prs-proven.json` records the merged pull requests (one with a passing check) that prove `c1` and `c2`, and task 0008's recorded acceptance proves `c3`. `inputs/harbor-components.yaml` declares two components for the Understand recording, which has no Floorplan or Trail artifact.
+
+    etat-major export planning --json --workspace=fixtures/workspace --project=harbor > fixtures/exports/harbor-0.7.json
+    etat-major export planning --json --workspace=fixtures/proven-workspace --project=harbor \
+      --prs=fixtures/inputs/prs-proven.json > fixtures/exports/harbor-0.7-proven.json
+    etat-major export discover --json --workspace=fixtures/workspace --project=harbor > fixtures/exports/harbor-discover-0.7.json
+    etat-major export understand --json --workspace=fixtures/workspace --project=harbor \
+      --components=fixtures/inputs/harbor-components.yaml > fixtures/exports/harbor-0.7-understand.json
+
 ## exports/harbor-discover.json (recorded)
 Real `export discover` output, not edited by hand. Recorded with etat-major 0.1.0 (commit 570b31d).
 
