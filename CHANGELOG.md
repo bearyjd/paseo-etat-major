@@ -2,7 +2,7 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
-## Unreleased
+## 0.11.1 (2026-12-16)
 
 - **Switch project** also lists every Paseo project that has no État-major records yet, after the ones that do, so a new project can be started from the switcher. Such a project is named from its folder and shows an empty board until it has records.
 
