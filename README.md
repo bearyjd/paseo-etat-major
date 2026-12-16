@@ -25,6 +25,8 @@ projects you have shown before and every Paseo project on the host. Projects who
 `etat-major`, `pilot` or the folder itself mean a vision in `visions/<id>.md`, or a `milestones/<id>` or `tasks/<id>` folder (in the main folder itself, only a
 vision counts). A project with no records yet is listed after them as "No État-major records yet", named from its folder (for example `My App` becomes `my-app`) and
 pointing at its main folder. Showing it gives an empty board until the folder has records; add them, or enter the folder that holds them in Settings.
+
+With four or more projects the list gets a filter box and sort buttons. The filter keeps projects that contain every word you type in their name, id or folder. **Sort: Name** puts them in alphabetical order; the default keeps projects with records first. **Hide projects without records** drops the ones that have none yet. The count shows how many are listed.
 From a workspace, open the Command Center and run **État-major for this workspace**.
 
 - The records of a project's main folder are read, also from one of its worktrees. To read another copy, such as a

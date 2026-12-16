@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_CHOICES, listProjects } from "../server/projects.ts";
 import { ProjectList } from "../shared/projects-contract.ts";
-import { choiceForRoot, nextSettings, selectionKey } from "../client/project-switch.ts";
+import { arrange, choiceForRoot, nextSettings, selectionKey } from "../client/project-switch.ts";
 
 const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), "em-projects-")));
 function records(dir: string, ...projects: string[]) {
@@ -110,4 +110,20 @@ test("the choice for a workspace stays on the current one when it already belong
   assert.equal(choiceForRoot([harbor, other], "/a", selectionKey({ workspace: "/a/pilot", project: "pier" }))?.project, "pier");
   assert.equal(choiceForRoot([harbor, other], "/a", null)?.project, "harbor");
   assert.equal(choiceForRoot([harbor], "/b", null), undefined);
+});
+
+test("arrange filters by every word in the name, id or folder, and sorts by name on request", () => {
+  const list = [
+    { project: "zeta", name: "Zeta", workspace: "/work/zeta", root: "/work/zeta" },
+    { project: "harbor", name: "Harbor app", workspace: "/work/harbor/pilot", root: "/work/harbor" },
+    { project: "bare", name: "bare", workspace: "/play/bare", root: "/play/bare", records: false as const },
+  ];
+  const ids = (v: Partial<Parameters<typeof arrange>[1]>) => arrange(list, { text: "", hideEmpty: false, sort: "Records first", ...v }).map((c) => c.project);
+  assert.deepEqual(ids({}), ["zeta", "harbor", "bare"], "the host's order is kept");
+  assert.deepEqual(ids({ sort: "Name" }), ["bare", "harbor", "zeta"]);
+  assert.deepEqual(ids({ text: "WORK pilot" }), ["harbor"]);
+  assert.deepEqual(ids({ text: "play" }), ["bare"]);
+  assert.deepEqual(ids({ hideEmpty: true }), ["zeta", "harbor"]);
+  assert.deepEqual(ids({ text: "  " }), ["zeta", "harbor", "bare"]);
+  assert.deepEqual(ids({ text: "nope" }), []);
 });

@@ -26,3 +26,20 @@ export function choiceForRoot(choices: readonly ProjectChoice[], root: string, c
   const here = choices.filter((c) => c.root === root && c.records !== false);
   return here.find((c) => selectionKey(c) === current) ?? here[0];
 }
+
+export const SORTS = ["Records first", "Name"] as const;
+export type SortMode = (typeof SORTS)[number];
+export interface ProjectView { readonly text: string; readonly hideEmpty: boolean; readonly sort: SortMode }
+// The switcher is shown with a filter once there are more than this many projects.
+export const FILTER_FROM = 4;
+
+const label = (c: ProjectChoice) => (c.name === c.project ? c.project : `${c.name} ${c.project}`);
+
+// Narrows the list by words (every word must appear in the name, id or folder) and puts it in order.
+// "Records first" keeps the order the host gave, which already has projects with records first.
+export function arrange(choices: readonly ProjectChoice[], view: ProjectView): ProjectChoice[] {
+  const words = view.text.toLowerCase().split(/\s+/).filter(Boolean);
+  const kept = choices.filter((c) => (!view.hideEmpty || c.records !== false)
+    && words.every((w) => `${label(c)} ${c.workspace}`.toLowerCase().includes(w)));
+  return view.sort === "Name" ? [...kept].sort((a, b) => label(a).localeCompare(label(b)) || a.workspace.localeCompare(b.workspace)) : kept;
+}

@@ -16,6 +16,7 @@ let rt = hookRuntime();
 let answer: Props = {};
 const Component = load("ProjectSwitcher.tsx", {
   react: Object.fromEntries(["useState", "useRef", "useEffect", "useCallback"].map((k) => [k, (...a: unknown[]) => (rt.react as unknown as Record<string, (...x: unknown[]) => unknown>)[k]!(...a)])),
+  "react-native": { Text: "Text", View: "View", TextInput: "TextInput" },
   "@getpaseo/plugin/client": { useSettings: () => answer.settings, useRpc: () => async () => answer.list },
   "../shared/projects-contract.ts": contract,
   "./controls.tsx": load("controls.tsx"),
@@ -102,4 +103,46 @@ test("an empty or failed list is said plainly", async () => {
     press(await s.settle(), "Switch project");
     assert.ok(texts(await s.settle()).includes(line));
   }
+});
+
+const many = [
+  quay, harbor,
+  { project: "zeta", name: "Zeta", workspace: "/z", root: "/z" },
+  { project: "bare-app", name: "Bare app", workspace: "/b", root: "/b", records: false },
+];
+// The project titles in the order they are drawn.
+const shownProjects = (tree: ReturnType<typeof texts>) => tree.filter((t) => ["quay", "Harbor app · harbor", "Zeta · zeta", "Bare app · bare-app"].includes(t));
+
+test("a long list can be filtered by words, sorted by name and narrowed to projects with records", async () => {
+  const s = switcher({ list: { ok: true, paseoUnavailable: false, choices: many } });
+  press(await s.settle(), "Switch project");
+  let tree = await s.settle();
+  assert.deepEqual(shownProjects(texts(tree)), ["quay", "Harbor app · harbor", "Zeta · zeta", "Bare app · bare-app"]);
+  assert.ok(texts(tree).includes("Listing 4 of 4 projects"));
+  assert.ok(texts(tree).includes("No État-major records yet. The board stays empty until this folder has some."));
+
+  press(tree, "Hide projects without records");
+  tree = await s.settle();
+  assert.deepEqual(shownProjects(texts(tree)), ["quay", "Harbor app · harbor", "Zeta · zeta"]);
+  assert.ok(texts(tree).includes("Listing 3 of 4 projects"));
+
+  press(tree, "Sort: Name");
+  tree = await s.settle();
+  assert.deepEqual(shownProjects(texts(tree)), ["Harbor app · harbor", "quay", "Zeta · zeta"]);
+
+  const filter = tree.find((n) => n.type === "TextInput" && n.props.accessibilityLabel === "Filter projects")!;
+  (filter.props.onChangeText as (t: string) => void)("HARBOR  /a");
+  tree = await s.settle();
+  assert.deepEqual(shownProjects(texts(tree)), ["Harbor app · harbor"]);
+  (tree.find((n) => n.type === "TextInput")!.props.onChangeText as (t: string) => void)("nothing");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("No project matches. Clear the filter to see them all."));
+});
+
+test("a short list shows no filter controls", async () => {
+  const s = switcher();
+  press(await s.settle(), "Switch project");
+  const tree = await s.settle();
+  assert.equal(tree.some((n) => n.type === "TextInput"), false);
+  assert.equal(texts(tree).some((t) => t.startsWith("Listing ")), false);
 });
