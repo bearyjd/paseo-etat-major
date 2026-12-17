@@ -150,3 +150,54 @@ test("a refused field name holding an apostrophe is still reported", async () =>
   assert.deepEqual(await refused("error: proposal.json: field 'features.0.it's': unsupported field\n"),
     { ok: false, code: "refused", message: "Field 'features.0.it's': unsupported field" });
 });
+
+const SCHEMA = "etat-major/roadmap-proposal@1";
+const written = (h: { fs: { written: Record<string, string> } }) => Object.values(h.fs.written)[0]!;
+
+test("the schema marker is added only for exporters 0.7.0 and newer", async () => {
+  for (const version of ["0.1.0", "0.5.1", "0.6.2"]) {
+    const { h } = await run({ stdout: "PATCH" }, PROPOSAL, version);
+    assert.equal(written(h), PROPOSAL, version);
+  }
+  for (const version of ["0.7.0", "0.7.1"]) {
+    const { result, h } = await run({ stdout: "PATCH" }, PROPOSAL, version);
+    assert.deepEqual(result, { ok: true, patch: "PATCH" });
+    assert.equal(written(h), `{"schema":"${SCHEMA}",${PROPOSAL.slice(1)}`, version);
+    assert.deepEqual(JSON.parse(written(h)), { schema: SCHEMA, ...JSON.parse(PROPOSAL) });
+  }
+});
+
+test("only the marker is added: layout, duplicate keys and line numbers are untouched", async () => {
+  const pasted = '{\n  "milestones": [],\n  "milestones": [],\n  "features": []\n}\n';
+  const { h } = await run({ stdout: "PATCH" }, pasted, "0.7.0");
+  assert.equal(written(h), `{"schema":"${SCHEMA}",${pasted.slice(1)}`);
+  assert.equal(written(h).split("\n").length, pasted.split("\n").length);
+  const lead = "  \n {}";
+  assert.equal(written((await run({ stdout: "PATCH" }, lead, "0.7.0")).h), `  \n {"schema":"${SCHEMA}"}`);
+});
+
+test("a pasted schema key passes through unchanged, whatever its value", async () => {
+  for (const pasted of ['{"schema":"etat-major/roadmap-proposal@1","features":[]}', '{"schema":"other@9","features":[]}', '{"schema":7}', '{"schema":null}', '{"features":[],"schema":""}']) {
+    for (const version of ["0.6.2", "0.7.0", "0.7.1"]) {
+      assert.equal(written((await run({ stdout: "PATCH" }, pasted, version)).h), pasted);
+    }
+  }
+});
+
+test("arrays, other JSON and invalid text are never rewritten", async () => {
+  for (const pasted of ["[]", '[{"schema":1}]', "null", "7", '"x"', "true", "", "{not json", '﻿{"features":[]}', '{"features":[]} trailing']) {
+    const { h } = await run({ stdout: "PATCH" }, pasted, "0.7.0");
+    assert.equal(written(h), pasted, JSON.stringify(pasted));
+  }
+});
+
+test("the preview result and temporary file cleanup are the same with the marker", async () => {
+  const ok = await run({ stdout: "PATCH" }, PROPOSAL, "0.7.0");
+  assert.deepEqual(ok.result, { ok: true, patch: "PATCH" });
+  assert.deepEqual(ok.h.fs.removed, ok.h.fs.made);
+  const file = Object.keys(ok.h.fs.written)[0]!;
+  assert.deepEqual(ok.h.calls.at(-1)!.args, ["research", "roadmap-preview", file, "--project=harbor", `--workspace=${WS}`]);
+  const refusal = await run({ code: 2, stderr: "error: p.json: field 'schema': unknown\n" }, PROPOSAL, "0.7.0");
+  assert.deepEqual(refusal.result, { ok: false, code: "refused", message: "Field 'schema': unknown" });
+  assert.deepEqual(refusal.h.fs.removed, refusal.h.fs.made);
+});
