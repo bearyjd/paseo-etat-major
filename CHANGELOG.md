@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **Prepare patch** now adds the optional `"schema": "etat-major/roadmap-proposal@1"` marker to the pasted proposal, but only when the detected exporter is 0.7.0 or newer. Exporters 0.1 to 0.6.x refuse unknown keys, so they get the text exactly as pasted. The marker is inserted right after the opening brace and nothing else changes (layout, key order, line numbers). A pasted object that already has a `schema` key, whatever its value, is passed through unchanged for État-major to validate and is never overwritten; arrays, other JSON and invalid text are passed through unchanged. The patch preview, copy path and temporary-file cleanup are unchanged. No new dependency, network call or write. Checked against the real exporter v0.7.0: the same proposal with and without the marker gives an identical patch, a pasted bogus `schema` is refused by État-major, and a call without the marker still works.
+
 ## 0.11.5 (2026-12-16)
 
 - When the Paseo daemon's user cannot be determined, the refusal now has its own reason, `OWNER_UNKNOWN` ("the plugin could not tell which user the Paseo daemon runs as"), instead of `WRONG_OWNER` ("owned by another user"), which was misleading. The executable is refused exactly as before; only the reason text changes. The project research brief panel now shows the same per-reason message as the other screens when the executable is refused. New tests cover the executable check before a proposal runs, the reason shown on the Planning screen, and a forced refresh that returns an identical export.

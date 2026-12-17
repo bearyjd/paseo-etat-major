@@ -96,7 +96,7 @@ Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWal
 4. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
 5. **Why this order.** Your prioritization rationale as free text.
 6. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
-7. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. You get a Git patch with **Copy Git patch**, or the field État-major refused. The notes from steps 3 to 5 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
+7. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. With exporter 0.7.0 or newer the plugin adds the optional `schema` marker when your JSON is an object without one; older exporters get your text exactly as pasted, and a `schema` you pasted is never changed. You get a Git patch with **Copy Git patch**, or the field État-major refused. The notes from steps 3 to 5 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
 
 The plugin makes no model or network call for the walk, writes nothing to the workspace and offers no draft PR for this patch. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints.
 
@@ -358,7 +358,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
 - `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
-- `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
+- `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal (with the optional `schema` marker added for exporters 0.7.0 and newer) for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.

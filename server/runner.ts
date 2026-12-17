@@ -223,6 +223,32 @@ function parseVersion(stdout: string): string | undefined {
   return major === 0 && minor >= 1 && minor <= 7 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
 }
 
+export const ROADMAP_PROPOSAL_SCHEMA = "etat-major/roadmap-proposal@1";
+
+// Exporters 0.7.0 and newer accept an optional top-level `schema` marker; older ones refuse any unknown key.
+function supportsProposalSchema(version: string): boolean {
+  const m = /^(\d+)\.(\d+)\./.exec(version);
+  return !!m && (Number(m[1]) > 0 || Number(m[2]) >= 7);
+}
+
+// Adds the marker to a pasted proposal only when it is a JSON object without its own `schema` key. The marker is
+// inserted right after the opening brace, so every other byte, key order, duplicate key and line number is unchanged.
+// A pasted `schema`, whatever its value, is left for État-major to validate. Anything else is returned as it came.
+export function withProposalSchema(text: string, version: string): string {
+  if (!supportsProposalSchema(version)) return text;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return text;
+  if (Object.prototype.hasOwnProperty.call(parsed, "schema")) return text;
+  const at = text.indexOf("{");
+  const marker = `"schema":"${ROADMAP_PROPOSAL_SCHEMA}"`;
+  return text.slice(0, at + 1) + marker + (Object.keys(parsed).length ? "," : "") + text.slice(at + 1);
+}
+
 export interface MilestoneProposal {
   // Milestone ID inside the configured project, such as `m3`.
   readonly milestone: string;
@@ -343,7 +369,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
 
   // Writes one proposal to a private temporary file, runs one command on it and removes the file.
   // Null when the settings or the exporter cannot be used.
-  async function runOnProposal(s: RunnerSettings, text: string, argsFor: (file: string, scope: readonly string[]) => readonly string[]): Promise<Outcome | null> {
+  async function runOnProposal(s: RunnerSettings, text: string | ((version: string) => string), argsFor: (file: string, scope: readonly string[]) => readonly string[]): Promise<Outcome | null> {
     if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return null;
     const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
     if (!exe.ok) return null;
@@ -354,7 +380,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
       if (!("version" in version)) return null;
       const file = join(home, "proposal.json");
-      await d.fs.writeFile(file, text, { mode: 0o600 });
+      await d.fs.writeFile(file, typeof text === "function" ? text(version.version) : text, { mode: 0o600 });
       return await runChild(d, exe.realpath, argsFor(file, [`--project=${s.project}`, `--workspace=${ws.realpath}`]), ws.realpath, home);
     } finally {
       await d.fs.rm(home, { recursive: true, force: true }).catch(() => d.log({ code: "EXPORT_FAILED", detail: "temp cleanup failed" }));
@@ -382,7 +408,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     const failed = { ok: false, code: "unavailable" } as const;
     try {
       if (Buffer.byteLength(proposal) > PROPOSAL_LIMIT) return { ok: false, code: "too-large" };
-      const o = await runOnProposal(s, proposal, (file, scope) => ["research", "roadmap-preview", file, ...scope]);
+      const o = await runOnProposal(s, (version) => withProposalSchema(proposal, version), (file, scope) => ["research", "roadmap-preview", file, ...scope]);
       if (!o) return failed;
       if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= ROADMAP_PATCH_LIMIT ? { ok: true, patch: o.stdout } : failed;
       if (o.kind !== "exit" || o.status !== 2) return failed;
