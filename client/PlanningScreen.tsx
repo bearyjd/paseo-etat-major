@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
@@ -17,6 +17,8 @@ import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
+import { buildDecisionQueue, type QueueRow } from "./decision-queue.ts";
+import { NeedsYouCard } from "./NeedsYouCard.tsx";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
 import { findOne, localId } from "./links.ts";
@@ -100,17 +102,21 @@ interface BoardProps {
   readonly open: OpenTask;
   readonly onPick: (lane: string) => void;
   readonly onOpen: (open: OpenTask) => void;
+  // The lane to start on when none was picked (Review when a task needs a human), or null.
+  readonly defaultLane: string | null;
+  // Draws the "Needs you" card; it gets a way to open a queue row with the same state a lane row uses.
+  readonly needsYou: (openRow: (row: QueueRow) => void) => ReactNode;
   readonly trace: (task: TaskRow) => ReactNode;
   readonly session: (taskId: string) => ReactNode;
 }
 
-function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: BoardProps) {
+function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou, trace, session }: BoardProps) {
   const tasks = allTasks(vm);
   const linkIdOf = (row: (typeof tasks)[number]) => row.task.linkId;
-  const projectTaskId = (task: TaskRow) => {
-    const id = task.linkId;
+  const validLink = (id: string | null) => {
     return id?.startsWith(`${vm.project}/`) && findOne(tasks, linkIdOf, id).kind === "one" ? id : null;
   };
+  const projectTaskId = (task: TaskRow) => validLink(task.linkId);
   const expired = open?.by === "key" && open.snapshot !== vm;
   const found = !open || expired || (open.by === "return" && !open.value.startsWith(`${vm.project}/`))
     ? null
@@ -125,9 +131,20 @@ function Board({ styles, vm, picked, open, onPick, onOpen, trace, session }: Boa
       review={eligible ? <TaskReviewWorkflow key={eligible} styles={styles} taskId={eligible}
         exportedAt={vm.exportedAt} canReview={lane.state === "review"} session={session(eligible)} /> : null} />;
   }
-  const lane = vm.lanes.find((l) => l.state === picked) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
+  const lane = vm.lanes.find((l) => l.state === picked)
+    ?? vm.lanes.find((l) => l.state === defaultLane) ?? vm.lanes.find((l) => l.count > 0) ?? vm.lanes[0]!;
+  // Same opening rule as a lane row. A row names its task by displayed id and title; when that is not one
+  // task and there is no valid link, nothing is guessed: the board shows the lane that holds the candidates.
+  const openRow = (row: QueueRow) => {
+    const same = tasks.filter((t) => t.task.id === row.id && t.task.title === row.title);
+    const linked = validLink(row.linkId);
+    if (linked) onOpen({ by: "link", value: linked });
+    else if (same.length === 1) onOpen({ by: "key", value: same[0]!.task.key, snapshot: vm });
+    else if (same.length > 1) { onPick(same[0]!.lane.state); onOpen(null); }
+  };
   return (
     <View style={styles.loose}>
+      {needsYou(openRow)}
       {expired ? <Text style={styles.text.warning}>Choose the task again after refreshing Planning.</Text> : null}
       {open && open.by !== "key" ? <Text style={styles.text.warning}>{found?.kind === "many" ? `More than one task has the id ${open.value}.` : `Task ${open.value} is not in this planning export.`}</Text> : null}
       <View accessibilityRole="tablist" style={styles.row}>
@@ -286,6 +303,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
+  // Discover is not loaded on this screen yet, so the queue is built from Planning alone.
+  const queue = useMemo(() => buildDecisionQueue(vm, null, []), [vm]);
   const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -357,6 +376,11 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               open={open}
               onPick={setPicked}
               onOpen={setOpen}
+              defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
+              needsYou={(openRow) => (
+                <NeedsYouCard styles={styles} queue={queue} discoverState="not-loaded" exportedAtText={fresh!.exportedAtText}
+                  onOpenRow={openRow} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+              )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
               ) : null}
