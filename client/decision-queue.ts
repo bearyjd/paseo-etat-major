@@ -169,7 +169,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
       const init = { kind: "feature" as const, id: f.id, linkId: f.linkId, title: f.title };
       const listed = f.linkId !== null && decisionFeatureIds.has(f.linkId);
       if (!listed) drafts.add(`feature:${i}`, init, 6, "Proposed feature with no decision recorded");
-      if (f.linkId !== null && approvedFor.has(f.linkId)) drafts.add(`feature:${i}`, init, 7, "Decision approved; the feature is still marked proposed");
+      if (f.linkId !== null && approvedFor.has(f.linkId)) drafts.add(`feature:${i}`, init, 7, "Decision approved; the feature record still says proposed");
     });
   }
 

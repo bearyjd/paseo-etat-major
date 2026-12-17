@@ -1,0 +1,79 @@
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { Button, Pill } from "./controls.tsx";
+import type { DecisionQueue, QueueRow } from "./decision-queue.ts";
+import type { Styles } from "./styles.ts";
+
+// The "Needs you" card on the Planning screen (spec: SPEC-needs-your-decision.md, slice 2).
+// Presentational only: it draws the queue exactly as buildDecisionQueue returned it, in that order,
+// and its only action is opening a row. It has no approve, reject, accept, mark-reviewed, dismiss,
+// snooze or seen control, and it keeps no state beyond whether the list is expanded.
+
+const SHOWN = 5;
+
+// Slice 3 feeds this once Discover is loaded. Only "failed" says anything about decisions.
+export type DiscoverState = "not-loaded" | "ok" | "failed";
+
+interface Props {
+  readonly styles: Styles;
+  readonly queue: DecisionQueue;
+  readonly discoverState: DiscoverState;
+  // "3 min ago", "just now" or "unknown", from the screen's existing freshness().
+  readonly exportedAtText: string;
+  readonly onOpenRow: (row: QueueRow) => void;
+  readonly onShowBlocked: () => void;
+  readonly onOpenSettings: () => void;
+}
+
+const checkedText = (age: string): string => (age === "unknown" ? "check time unknown" : `checked ${age}`);
+
+export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onOpenRow, onShowBlocked, onOpenSettings }: Props) {
+  const [all, setAll] = useState(false);
+  // Issue rows open nothing; a tap shows their whole message instead.
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const { rows, blockedCount, sourcesMissing } = queue;
+  const shown = all ? rows : rows.slice(0, SHOWN);
+  const unchecked = rows.length === 0 && sourcesMissing > 0;
+  const failed = discoverState === "failed";
+  return (
+    <View style={unchecked ? styles.cardWarning : styles.card}>
+      <View style={styles.tight}>
+        <Text style={styles.text.heading}>{`Needs you (${rows.length})`}</Text>
+        <Text style={styles.text.muted}>{checkedText(exportedAtText)}</Text>
+      </View>
+      {unchecked ? (
+        <View style={styles.stack}>
+          <Text style={styles.text.warningStrong}>{`${sourcesMissing} evidence ${sourcesMissing === 1 ? "source is" : "sources are"} not connected, so missing proof is not checked.`}</Text>
+          <Button styles={styles} label="Open Settings" onPress={onOpenSettings} />
+        </View>
+      ) : rows.length === 0 && !failed ? (
+        <Text style={styles.text.body}>Nothing needs a decision right now.</Text>
+      ) : null}
+      {failed ? <Text style={styles.text.warning}>Decisions and research could not be checked. Try again.</Text> : null}
+      {queue.incomplete ? <Text style={styles.text.warning}>List may be incomplete.</Text> : null}
+      {shown.length === 0 ? null : (
+        <View style={styles.stack}>
+          {shown.map((row) => {
+            const open = row.kind === "issue" ? expanded === row.key : false;
+            return (
+              <Pressable key={row.key} accessibilityRole="button" style={styles.decisionRow}
+                onPress={() => (row.kind === "issue" ? setExpanded(open ? null : row.key) : onOpenRow(row))}>
+                {row.reasons.map((reason, i) => (
+                  <Text key={i} style={styles.text.strong} numberOfLines={row.kind === "issue" && !open ? 2 : undefined}>{reason}</Text>
+                ))}
+                <Text style={styles.text.body}>{row.title}</Text>
+                <Pill styles={styles} text={row.typeLabel} />
+              </Pressable>
+            );
+          })}
+          {!all && rows.length > SHOWN ? <Button styles={styles} label={`Show all ${rows.length}`} onPress={() => setAll(true)} /> : null}
+        </View>
+      )}
+      {blockedCount > 0 ? (
+        <Pressable accessibilityRole="button" style={styles.tab} onPress={onShowBlocked}>
+          <Text style={styles.text.muted}>{blockedCount === 1 ? "1 task is blocked" : `${blockedCount} tasks are blocked`}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

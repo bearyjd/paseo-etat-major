@@ -74,7 +74,7 @@ test("the live-shaped fixture yields exactly the rows spec section 3 lists", () 
   assert.equal(r.partial, false);
   assert.equal(r.incomplete, false);
   const row7 = r.rows.find((x) => x.type === 7)!;
-  assert.deepEqual(row7.reasons, ["Decision approved; the feature is still marked proposed"]);
+  assert.deepEqual(row7.reasons, ["Decision approved; the feature record still says proposed"]);
   assert.equal(row7.linkId, "netlens/0091");
   assert.deepEqual(r.rows.find((x) => x.type === 9)!.reasons, ["Reviewed, but finding f2 has no source"]);
   assert.deepEqual(r.rows.find((x) => x.id === "0091" && x.kind === "research")!.reasons, ["Research not source-reviewed (AI-generated)"]);

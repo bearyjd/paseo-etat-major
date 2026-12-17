@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import * as decisionQueue from "../client/decision-queue.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
 // stubbed modules, then expanded into a tree of host elements. This checks what is put on screen
@@ -17,6 +18,11 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
   const stubs: Record<string, unknown> = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
+    // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
+    ...(file === "PlanningScreen.tsx" ? {
+      "./decision-queue.ts": decisionQueue,
+      "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
+    } : {}),
     ...modules,
   };
   vm.runInNewContext(js, { ...globals, module: mod, exports: mod.exports, require: (id: string) => {
@@ -61,6 +67,14 @@ export function hookRuntime() {
     },
     useRef: (init: unknown) => slot(() => ({ current: init }))[1],
     useCallback: (fn: unknown) => slot(() => fn)[1],
+    useMemo(compute: () => unknown, deps: readonly unknown[]) {
+      const [, memo] = slot(() => ({ deps: null as readonly unknown[] | null, value: undefined as unknown }));
+      if (!memo.deps || !deps.every((d, k) => Object.is(d, memo.deps![k]))) {
+        memo.deps = deps;
+        memo.value = compute();
+      }
+      return memo.value;
+    },
     useEffect(effect: () => (() => void) | void, deps: readonly unknown[]) {
       const [i, seen] = slot(() => ({ deps: null as readonly unknown[] | null }));
       if (seen.deps && deps.every((d, k) => Object.is(d, seen.deps![k]))) return;

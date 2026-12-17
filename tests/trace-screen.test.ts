@@ -152,7 +152,18 @@ function planningScreen(params: Record<string, string> = {}, answer = reply) {
     { setInterval: () => 0, clearInterval: () => {} },
   );
   const props: Props = { params, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
-  const settle = () => h.rt.settle(PlanningScreen, props);
+  // This fixture has a task in Review, so the board now opens on Review. These tests were written for the
+  // draft lane the board used to open on, so the first settle picks it as a user would.
+  let landed = false;
+  const settle = async () => {
+    const tree = await h.rt.settle(PlanningScreen, props);
+    if (landed || params.task) return tree;
+    landed = true;
+    const draft = tree.find((n) => n.props.accessibilityRole === "tab" && texts(hosts(n.props.children)).some((t) => t.startsWith("Draft ")));
+    if (!draft) return tree;
+    (draft.props.onPress as () => void)();
+    return h.rt.settle(PlanningScreen, props);
+  };
   return { seen, settle };
 }
 

@@ -29,6 +29,8 @@ function viewStyles(c: Colors, compact: boolean) {
     cardWarning: { ...card, borderColor: c.statusWarning },
     cardDanger: { ...card, borderColor: c.statusDanger },
     taskRow: { ...card, minHeight: MIN_TAP, justifyContent: "center" },
+    // A "Needs you" row: the whole row is the tap target, at least 48 high.
+    decisionRow: { ...card, minHeight: 48, justifyContent: "center" },
     rowWarning: { ...card, minHeight: MIN_TAP, justifyContent: "center", borderColor: c.statusWarning },
     rowDanger: { ...card, minHeight: MIN_TAP, justifyContent: "center", borderColor: c.statusDanger },
     button,
