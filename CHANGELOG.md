@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+## 0.11.6 (2026-12-17)
+
 - **Prepare patch** now adds the optional `"schema": "etat-major/roadmap-proposal@1"` marker to the pasted proposal, but only when the detected exporter is 0.7.0 or newer. Exporters 0.1 to 0.6.x refuse unknown keys, so they get the text exactly as pasted. The marker is inserted right after the opening brace and nothing else changes (layout, key order, line numbers). A pasted object that already has a `schema` key, whatever its value, is passed through unchanged for État-major to validate and is never overwritten; arrays, other JSON and invalid text are passed through unchanged. The patch preview, copy path and temporary-file cleanup are unchanged. No new dependency, network call or write. Checked against the real exporter v0.7.0: the same proposal with and without the marker gives an identical patch, a pasted bogus `schema` is refused by État-major, and a call without the marker still works.
 
 ## 0.11.5 (2026-12-16)
