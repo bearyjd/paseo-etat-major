@@ -12,6 +12,7 @@ import { PlanningPayload } from "../shared/planning-schema.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { fakeServer } from "./fake-server.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertNoReassurance, isPrStep, steps } from "./next-steps-check.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
 
 const config = { repository: "example/project", token: "github_pat_test", workspacePath: "pilot" };
@@ -113,6 +114,7 @@ function panel(reply: unknown) {
     },
     "../shared/milestone-contract.ts": milestone,
     "../shared/roadmap-schema.ts": { HORIZONS },
+    "./NextSteps.tsx": load("NextSteps.tsx"),
     "./controls.tsx": load("controls.tsx"),
     "./MilestoneMove.tsx": { MilestoneMove: () => ({ type: "Text", props: { children: "MOVE CONTROLS" } }) },
   });
@@ -174,10 +176,25 @@ test("moves are not offered before the first status arrives", async () => {
     "@getpaseo/plugin/client": { useRpc: () => () => new Promise(() => {}), openExternalUrl: async () => {} },
     "../shared/milestone-contract.ts": milestone,
     "../shared/roadmap-schema.ts": { HORIZONS },
+    "./NextSteps.tsx": load("NextSteps.tsx"),
     "./controls.tsx": load("controls.tsx"),
     "./MilestoneMove.tsx": { MilestoneMove: () => ({ type: "Text", props: { children: "MOVE CONTROLS" } }) },
   });
   const shown = texts(rt.render(MilestoneChange, { styles: makeStyles(sentinelTheme, { compact: true }), milestone: "project/m1", horizon: "now" } as Props));
   assert.ok(shown.includes("Checking milestone PR status."));
   assert.ok(!shown.includes("MOVE CONTROLS"));
+});
+
+test("a draft or open milestone PR says to merge it, pull the workspace on the host and tap Try again; other states add nothing", async () => {
+  for (const state of ["draft", "open"]) {
+    const shown = texts(await panel(linked(state, { milestone: "project/m1", horizon: "next" })).settle());
+    assert.equal(steps(shown).length, 1, state);
+    assert.ok(isPrStep(steps(shown)[0]!));
+    assertNoReassurance(shown);
+  }
+  for (const reply of [linked("merged", { milestone: "project/m1", horizon: "next" }), linked("merged", { milestone: "project/m1", horizon: "now" }), linked("closed"), linked("unavailable"), { kind: "none" }, { kind: "unavailable" }]) {
+    const shown = texts(await panel(reply).settle());
+    assert.deepEqual(steps(shown), []);
+    assertNoReassurance(shown);
+  }
 });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { REASON_LIMIT, REVIEWER_LIMIT, ReviewInput, reviewCreateDraft, reviewPrepare, reviewPrepareEditor, type EditorResult } from "../shared/review-contract.ts";
 import { Button } from "./controls.tsx";
+import { NextSteps } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 type Outcome = ReviewInput["outcome"];
@@ -44,6 +45,8 @@ export function TaskReview({ styles, taskId, onPublished }: {
   const [reason, setReason] = useState("");
   const [prepared, setPrepared] = useState<Preview | null>(null);
   const [pull, setPull] = useState<number | null>(null);
+  // The patch text that was copied, so the next-step block follows that patch and nothing else.
+  const [copiedPatch, setCopiedPatch] = useState<string | null>(null);
   const [editor, setEditor] = useState<Extract<EditorResult, { ok: true }> | null>(null);
   const [checkingEditor, setCheckingEditor] = useState(false);
   const patch = prepared?.patch ?? null;
@@ -129,6 +132,7 @@ export function TaskReview({ styles, taskId, onPublished }: {
   async function copy(value: string, confirmation: string) {
     try {
       await copyText(value);
+      if (value === patch) setCopiedPatch(value);
       setNotice({ text: confirmation, error: false });
     } catch {
       setNotice({ text: "Clipboard unavailable.", error: true });
@@ -138,6 +142,7 @@ export function TaskReview({ styles, taskId, onPublished }: {
   return (
     <View style={styles.card}>
       <Text style={styles.text.heading}>Review task</Text>
+      {outcome === null ? <Text style={styles.text.muted}>Each choice prepares a Git patch for review. It does not change the workspace.</Text> : null}
       {outcome === null ? (
         <View style={styles.row}>
           <Pressable accessibilityRole="button" onPress={() => setOutcome("approve")} style={styles.reviewApprove}>
@@ -183,6 +188,7 @@ export function TaskReview({ styles, taskId, onPublished }: {
                   <Text selectable style={styles.text.success}>{`https://github.com/${target.repository}/pull/${pull}`}</Text>
                   <Button styles={styles} label="View review PR" onPress={() => void openPull(target.repository, pull)} />
                   <Button styles={styles} label="Retry saving task link" disabled={busy || checkingEditor} onPress={() => void publish(prepared)} />
+                  <NextSteps styles={styles} kind="pr" />
                 </View>
               ))}
               {prepared?.editor && typeof copyText === "function" ? (editor ? (
@@ -197,10 +203,11 @@ export function TaskReview({ styles, taskId, onPublished }: {
               ) : <Button styles={styles} label={checkingEditor ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy || checkingEditor}
                 onPress={() => void checkEditor(prepared)} />) : null}
               {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch, "Git patch copied.")} /> : null}
+              {copiedPatch === patch && pull === null ? <NextSteps styles={styles} kind="copy" /> : null}
             </>
           )}
           <Button styles={styles} label="Back to review actions" disabled={busy || checkingEditor}
-            onPress={() => { setOutcome(null); setPrepared(null); setPull(null); setEditor(null); setNotice(null); setReason(""); }} />
+            onPress={() => { setOutcome(null); setPrepared(null); setPull(null); setCopiedPatch(null); setEditor(null); setNotice(null); setReason(""); }} />
         </View>
       )}
       {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}

@@ -193,6 +193,14 @@ If the workspace is a subdirectory such as this repository's pilot, add `--direc
 Git review establishes who accepted the change. Refresh Planning after the reviewed change reaches the configured
 workspace.
 
+Every screen that ends in a Git patch or a draft pull request says who does what next, in one block
+(`client/NextSteps.tsx`), and only after the action: after **Create draft PR** it says to merge the pull request on
+GitHub, pull the workspace on the host, then tap **Try again**; after **Copy Git patch** it names `git apply --check`
+and `git apply` (Brainstorm adds `etat-major workspace validate`), then the same pull and **Try again**. This covers
+task review, milestone moves and edits, and Brainstorm. The plugin cannot see the host, so the text is an instruction and
+not a status, and it does not say that a merged pull request means a person accepted the task. The **Review task** card
+also says, before its three buttons, that each choice prepares a Git patch for review and does not change the workspace.
+
 ### Open a pull request in GitHub’s editor
 
 In État-major **Settings → GitHub editor**, set **Public repository** to `owner/repo`. Set **Workspace folder**

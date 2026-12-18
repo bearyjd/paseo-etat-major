@@ -13,6 +13,7 @@ import * as previewContract from "../shared/roadmap-preview-contract.ts";
 import * as researchLinks from "../client/research-links.ts";
 import * as sanitize from "../shared/sanitize.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertNoReassurance, isBrainstormStep, isCopyStep, isPrStep, steps } from "./next-steps-check.ts";
 import { hookRuntime, hosts, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
@@ -71,6 +72,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     "./BrainstormResearch.tsx": researchSteps,
     "./research-links.ts": researchLinks,
     "./brainstorm-model.ts": brainstormModel,
+    "./NextSteps.tsx": load("NextSteps.tsx"),
     "./controls.tsx": controls,
     "./settings-def.ts": { clientSettings: {} },
     "./styles.ts": styles,
@@ -636,4 +638,33 @@ test("an import preview that returns after the answer changed is dropped, and on
   await kept.type("Proposals JSON", PROPOSALS);
   finish2(IMPORTED);
   assert.ok(has(await kept.goTo(3), "Research 0008 would be created"));
+});
+
+test("next steps follow a copied patch or a created draft PR, and appear before neither", async () => {
+  const w = walk();
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[]}");
+  await w.goTo(9);
+  const ready = await w.tap("Prepare patch");
+  assert.ok(has(ready, PATCH));
+  assert.deepEqual(steps(texts(ready)), []);
+  const copied = texts(await w.tap("Copy Git patch"));
+  assert.equal(steps(copied).length, 1);
+  assert.ok(isBrainstormStep(steps(copied)[0]!));
+  assert.ok(copied.some((line) => line.includes("close Brainstorm, then tap Try again")));
+  assertNoReassurance(copied);
+  // Changing the proposals drops the patch and its next steps.
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[],\"features\":[]}");
+  await w.goTo(9);
+  assert.deepEqual(steps(texts(await w.tap("Prepare patch"))), []);
+
+  const { w: publish, tree } = await readyToPublish();
+  assert.deepEqual(steps(texts(tree)), []);
+  const made = texts(await publish.tap("Create draft PR"));
+  assert.ok(made.includes("Draft PR #31 created in example/project."));
+  assert.equal(steps(made).length, 1);
+  assert.ok(isPrStep(steps(made)[0]!));
+  assert.ok(!isCopyStep(steps(made)[0]!));
+  assertNoReassurance(made);
 });

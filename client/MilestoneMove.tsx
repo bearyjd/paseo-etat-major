@@ -5,6 +5,7 @@ import { Text, TextInput, View } from "react-native";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, type MilestoneCheckpoint, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult } from "../shared/milestone-contract.ts";
 import { HORIZONS, PROOFS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
+import { NextSteps } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
@@ -61,6 +62,8 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
   const [newTitle, setNewTitle] = useState("");
   const [newProof, setNewProof] = useState<(typeof PROOFS)[number]>("check");
   const [pull, setPull] = useState<{ repository: string; number: number } | null>(null);
+  // The patch text that was copied, so the next-step block follows that patch and nothing else.
+  const [copiedPatch, setCopiedPatch] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const preview = patch?.text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (char) => "\r\n\t".includes(char) ? char : "�");
@@ -93,6 +96,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
     setNotice(null);
     setPatch(null);
     setPull(null);
+    setCopiedPatch(null);
     setEditor(null);
     try {
       const result = await prepare(input);
@@ -167,6 +171,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
   async function copy(text: string) {
     try {
       await copyText(text);
+      setCopiedPatch(text);
       setNotice({ text: "Git patch copied.", error: false });
     } catch {
       setNotice({ text: "Copying is unavailable here. Select the patch text instead.", error: true });
@@ -222,6 +227,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
               <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
               <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
               <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
+              <NextSteps styles={styles} kind="pr" />
             </>
           ) : patch.draft ? (
             <>
@@ -240,6 +246,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
             </View>
           ) : <Button styles={styles} label={busy ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy} onPress={() => void checkEditor(patch)} />) : null}
           {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch.text)} /> : null}
+          {copiedPatch === patch.text && !pull ? <NextSteps styles={styles} kind="copy" /> : null}
         </>
       ) : null}
       {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}

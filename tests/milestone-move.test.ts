@@ -9,6 +9,7 @@ import { prepareMilestoneMovePatch } from "../server/milestone-patch.ts";
 import * as milestone from "../shared/milestone-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertNoReassurance, isCopyStep, isPrStep, steps } from "./next-steps-check.ts";
 import { hookRuntime, hosts, load, press, textOf, texts, type Props } from "./ui-harness.ts";
 
 const project = "paseo-etat-major";
@@ -96,6 +97,7 @@ function panel(reply: unknown, draft: unknown = { ok: true, number: 21, remember
     "@getpaseo/plugin/client/ui": { copyText: async (value: string) => { copied.push(value); } },
     "../shared/milestone-contract.ts": milestone,
     "../shared/roadmap-schema.ts": { HORIZONS, PROOFS: ["commit", "pr", "check", "release", "acceptance"] },
+    "./NextSteps.tsx": load("NextSteps.tsx"),
     "./controls.tsx": load("controls.tsx"),
   });
   const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: id, horizon: "now", checkpoints, canEdit };
@@ -225,4 +227,29 @@ test("details editing is not offered when the exporter sent no milestone revisio
   const labels = texts(await panel({ ok: true, patch: "x" }, undefined, [], false).settle());
   assert.ok(labels.includes("Move to Next"));
   assert.ok(!labels.includes("Edit details"));
+});
+
+test("next steps follow a copied patch or a draft PR whose link was not saved, and appear before neither", async () => {
+  const draft = { repository: "example/project", digest: "a".repeat(64) };
+  const p = panel({ ok: true, patch: "--- a/x\n", draft });
+  press(await p.settle(), "Move to Next");
+  const preview = texts(await p.settle());
+  assert.deepEqual(steps(preview), []);
+  const copied = texts((press(await p.settle(), "Copy Git patch"), await p.settle()));
+  assert.ok(copied.includes("Git patch copied."));
+  assert.equal(steps(copied).length, 1);
+  assert.ok(isCopyStep(steps(copied)[0]!));
+  assertNoReassurance(copied);
+  // A new preview of the same patch starts without it.
+  press(await p.settle(), "Move to Later");
+  assert.deepEqual(steps(texts(await p.settle())), []);
+
+  const unsaved = panel({ ok: true, patch: "--- a/x\n", draft }, { ok: true, number: 21, remembered: false });
+  press(await unsaved.settle(), "Move to Next");
+  press(await unsaved.settle(), "Copy Git patch");
+  const made = texts((press(await unsaved.settle(), "Create draft PR"), await unsaved.settle()));
+  assert.ok(made.includes("Draft PR #21 created in example/project."));
+  assert.equal(steps(made).length, 1);
+  assert.ok(isPrStep(steps(made)[0]!));
+  assertNoReassurance(made);
 });

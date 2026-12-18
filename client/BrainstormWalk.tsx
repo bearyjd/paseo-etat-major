@@ -10,6 +10,7 @@ import { ImportStep, LinkStep, type Imported } from "./BrainstormResearch.tsx";
 import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, RationaleStep } from "./BrainstormSteps.tsx";
 import { STEPS, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
+import { NextSteps } from "./NextSteps.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links } from "./research-links.ts";
 import { clientSettings } from "./settings-def.ts";
@@ -90,6 +91,8 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const [notice, setNotice] = useState("");
   const [closing, setClosing] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  // The patch text that was copied, so the next-step block follows that patch and nothing else.
+  const [copiedPatch, setCopiedPatch] = useState<string | null>(null);
   const [imported, setImported] = useState<Imported>({ kind: "idle" });
   const [links, setLinks] = useState<Links>({});
   const [pull, setPull] = useState<{ readonly repository: string; readonly number: number } | null>(null);
@@ -115,6 +118,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
       edition.current += 1;
       setPreview({ kind: "idle" });
       setPull(null);
+      setCopiedPatch(null);
       setDraftNotice("");
       // The links belong to this proposals text and this answer's findings.
       setLinks({});
@@ -130,6 +134,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     edition.current += 1;
     setPreview({ kind: "idle" });
     setPull(null);
+    setCopiedPatch(null);
     setDraftNotice("");
     setLinks((current) => toggleLink(current, feature, finding));
   }
@@ -201,6 +206,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     const asked = edition.current;
     preparing.current = asked;
     setPreview({ kind: "busy" });
+    setCopiedPatch(null);
     setNotice("");
     let next: Preview;
     try {
@@ -222,6 +228,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   async function copy(text: string, done: string) {
     try {
       await copyText(text);
+      if (shown.kind === "patch" && text === shown.patch) setCopiedPatch(text);
       setNotice(done);
     } catch {
       setCopyFailed(true);
@@ -326,11 +333,13 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
                 <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review. New features stay proposed and checkpoints unverified.</Text>
                 <Text selectable={visible(shown.patch) === shown.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(shown.patch)}</Text>
                 {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(shown.patch, "Git patch copied.")} /> : null}
+                {canCopy && copiedPatch === shown.patch && !pull ? <NextSteps styles={styles} kind="brainstorm" /> : null}
                 {pull ? (
                   <>
                     <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
                     <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
                     <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
+                    <NextSteps styles={styles} kind="pr" />
                   </>
                 ) : shown.offer ? (
                   <>
