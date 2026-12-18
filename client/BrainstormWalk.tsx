@@ -8,7 +8,7 @@ import { PROPOSAL_LIMIT, roadmapPreview, utf8Length, type RoadmapPreviewResult }
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { ImportStep, LinkStep, type Imported } from "./BrainstormResearch.tsx";
 import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, RationaleStep } from "./BrainstormSteps.tsx";
-import { STEPS, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
+import { STEPS, STEP_LINES, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
 import { NextSteps } from "./NextSteps.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
@@ -267,6 +267,10 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const notes = notesText(project, draft);
   // A patch or refusal from earlier settings is not offered.
   const shown: Preview = changed ? { kind: "idle" } : preview;
+  // The notice is drawn beside its own control when that control is on screen. If the control is gone (the patch after a
+  // settings change, the import after an edit), it is drawn here, so a failure is never lost.
+  const noticeDrawn = step === 8 ? (noticeAt === "patch" && shown.kind === "patch") || (noticeAt === "notes" && notes !== "")
+    : step === 2 && imported.kind === "ok";
   const hint = shown.kind === "failed" && shown.message ? recordHint(shown.message) : null;
 
   return (
@@ -274,6 +278,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
       <View style={styles.tight}>
         <Text style={styles.text.heading}>Brainstorm</Text>
         <Text accessibilityLiveRegion="polite" style={styles.text.strong}>{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</Text>
+        <Text style={styles.text.muted}>{STEP_LINES[step]}</Text>
         <Text style={styles.text.muted}>Nothing is saved. This draft is gone when you close it or leave this screen.</Text>
         <View style={styles.row}>
           <Button styles={styles} label="Close brainstorm" onPress={() => (hasDraft(draft) ? setClosing(true) : onClose())} />
@@ -305,7 +310,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
         busy={planning.running || discover.running} onRetry={() => void retry()} /> : null}
       {/* Kept mounted, so that a generated brief is still there on return. */}
       <View style={step === 1 ? styles.stack : styles.hidden}><BriefStep styles={styles} revision={accepted?.revision ?? null} /></View>
-      {step === 2 ? <ImportStep styles={styles} answer={draft.answer} imported={imported} blocked={blocked} canCopy={canCopy} copyFailed={copyFailed}
+      {step === 2 ? <ImportStep styles={styles} answer={draft.answer} imported={imported} blocked={blocked} canCopy={canCopy} copyFailed={copyFailed} notice={notice}
         onAnswer={(answer) => change({ ...draft, answer })} onPreview={() => void previewFindings()} onCopy={(text) => void copy(text, "Import patch copied.")} /> : null}
       {step === 3 ? <ApproachesStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === 4 ? <QuestionsStep styles={styles} draft={draft} onChange={change} /> : null}
@@ -370,7 +375,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
           </View>
         </View>
       ) : null}
-      {notice && !(step === 8 && noticeAt !== "import") ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
+      {notice && !noticeDrawn ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
 
       <View style={styles.row}>
         <Button styles={styles} label="Back" disabled={step === 0} onPress={() => go(step - 1)} />

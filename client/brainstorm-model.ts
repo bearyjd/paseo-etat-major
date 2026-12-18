@@ -2,6 +2,21 @@
 
 export const STEPS = ["What exists", "Research brief", "Import findings", "Approaches", "Questions", "Why this order", "Proposals", "Link findings", "Patch"] as const;
 
+// What each step feeds, one line under the step title. Read against what the walk sends: only the pasted answer (once its
+// import is previewed), the proposals text and the ticked links reach the patch builder; approaches, questions and the
+// order rationale reach only notesText. tests/brainstorm-feeds.test.ts checks every line against that behaviour.
+export const STEP_LINES = [
+  "Reference only. Not in the patch or the notes.",
+  "Reference only. Not in the patch or the notes.",
+  "Goes into the patch once you preview the import. Optional.",
+  "Notes only, not in the patch. Optional.",
+  "Notes only, not in the patch. Optional.",
+  "Notes only, not in the patch. Optional.",
+  "Goes into the patch. Needed to prepare it.",
+  "Goes into the patch, as research links. Optional.",
+  "The patch is built from Import findings, Proposals and Link findings. Your notes come from Approaches, Questions and Why this order.",
+] as const;
+
 export const MIN_APPROACHES = 2;
 export const MAX_APPROACHES = 3;
 export const MAX_QUESTIONS = 5;
