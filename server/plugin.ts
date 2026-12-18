@@ -296,7 +296,7 @@ export function createPlugin(
     const asked = await withSettings(revision, async (v) => {
       const result = await runner.proposeDecision(v, decision);
       if (!result.ok) return result;
-      const parsed = parseDecisionPatch(result.patch);
+      const parsed = parseDecisionPatch(result.patch, decision);
       return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
     });
     return asked.ok ? { ...asked.value, workspace: asked.workspace } : asked;

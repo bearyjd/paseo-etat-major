@@ -12,11 +12,11 @@ import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, resear
 import { fakeServer } from "./fake-server.ts";
 
 const ORIGINAL = "---\nid: \"0007\"\ntitle: Timeline\nstatus: unreviewed\nfindings:\n- id: f1\n  text: Users want a timeline.\n---\nBody\n";
-const REVIEWED = ORIGINAL.replace("status: unreviewed\n", "status: unreviewed\nreviewed_by: Ada Example\nreviewed_on: 2026-12-18\n");
+const REVIEWED = ORIGINAL.replace("status: unreviewed\n", "status: unreviewed\nreviewed_by: Ada Example\nreviewed_on: 2026-12-18\n").replace("timeline.\n", "timeline.\n  evidence: firsthand\n");
 const patchOf = (before: string, after: string, path = "research/0007-x.md") => `diff --git a/${path} b/${path}\n` + createTwoFilesPatch(`a/${path}`, `b/${path}`, before, after, "", "", { headerOptions: FILE_HEADERS_ONLY, context: 2 });
 const REVIEW_PATCH = patchOf(ORIGINAL, REVIEWED);
 const added = (path: string, lines: string[]) => `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}\n`).join("")}`;
-const DECISION_LINES = ["---", "id: '0003'", "question: Which timeline?", "status: proposed", "chosen: Local", "---"];
+const DECISION_LINES = ["---", "id: '0003'", "question: Which timeline?", "status: proposed", "chosen: Local", "rationale: Simple", "alternatives:", "  - option: Cloud", "    why_not: Needs credentials", "evidence: [research:0007#f1]", "---"];
 const DECISION_PATCH = added("decisions/0003-decision.md", DECISION_LINES);
 const REVIEW: ResearchReviewInput = { research: "0007", reviewer: "Ada Example", reviewed_on: "2026-12-18", findings: [{ id: "f1", evidence: "firsthand" }] };
 const DECISION: DecisionInput = { question: "Which timeline?", chosen: "Local", rationale: "Simple", alternatives: [{ option: "Cloud", why_not: "Needs credentials" }], evidence: ["research:0007#f1"] };
@@ -77,6 +77,14 @@ test("a review patch that does anything but add the review to that one record is
     patchOf(ORIGINAL, REVIEWED.replace("Body", "Changed body")),
     patchOf(ORIGINAL, REVIEWED.replace("Ada Example", "Someone Else")),
     patchOf(ORIGINAL, REVIEWED.replace("2026-12-18", "2026-12-19")),
+    patchOf(ORIGINAL, REVIEWED.replace("title: Timeline", "title: HACKED")),
+    patchOf(ORIGINAL, REVIEWED.replace("Users want a timeline.", "Users hate timelines.")),
+    patchOf(ORIGINAL, REVIEWED.replace("evidence: firsthand", "evidence: opinion")),
+    patchOf(ORIGINAL, REVIEWED.replace("evidence: firsthand\n", "evidence: firsthand\n  url: https://evil.example\n")),
+    patchOf(ORIGINAL, REVIEWED.replace("evidence: firsthand\n", "evidence: firsthand\n  date: 2026-01-01\n")),
+    patchOf(ORIGINAL, REVIEWED.replace("  evidence: firsthand\n", "")),
+    patchOf(ORIGINAL, REVIEWED.replace("- id: f1\n  text: Users want a timeline.\n", "- id: f1\n").replace("\n  evidence: firsthand", "  evidence: firsthand")),
+    patchOf(ORIGINAL, REVIEWED.replace("reviewed_by:", "provenance: human\nreviewed_by:")),
     patchOf(ORIGINAL, REVIEWED, "research/0008-y.md"),
     patchOf(ORIGINAL, REVIEWED, "tasks/harbor/0001-a.md"),
     REVIEW_PATCH + added("decisions/0003-decision.md", ["x"]),
@@ -109,6 +117,11 @@ test("a decision patch must be exactly one new `proposed` decision with no decid
     DECISION_PATCH + added("features/harbor/0001-x.md", ["a"]),
     patchOf(ORIGINAL, REVIEWED, "decisions/0003-decision.md"),
     added("decisions/0003-decision.md", ["no front matter"]),
+    added("decisions/0003-decision.md", DECISION_LINES.map((l) => l.replace("Which timeline?", "Totally different"))),
+    added("decisions/0003-decision.md", DECISION_LINES.map((l) => l.replace("chosen: Local", "chosen: Other"))),
+    added("decisions/0003-decision.md", DECISION_LINES.map((l) => l.replace("rationale: Simple", "rationale: Because"))),
+    added("decisions/0003-decision.md", DECISION_LINES.map((l) => l.replace("Needs credentials", "Fine"))),
+    added("decisions/0003-decision.md", DECISION_LINES.map((l) => l.replace("research:0007#f1", "research:0001#f1"))),
   ];
   for (const patch of bad) {
     const { host, stop } = await setup({ decision: { ok: true, patch } });

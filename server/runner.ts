@@ -532,7 +532,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       const result = await withScope(s, async (scope): Promise<HumanStepResult> => {
         if (!supportsResearchReview(scope.version)) return { ok: false, code: "exporter-too-old" };
         const read = await runChild(d, scope.exe, ["research", "review", "revision", input.research, `--workspace=${scope.ws}`], scope.ws, scope.home);
-        if (read.kind !== "ok") return read.kind === "exit" && read.status === 2 ? { ok: false, code: "refused" } : failed;
+        if (read.kind !== "ok") return read.kind === "exit" && read.status === 2 ? humanStep(read) : failed;
         const base = /^([0-9a-f]{16})\n?$/.exec(read.stdout)?.[1];
         if (!base) return failed;
         const file = join(scope.home, "proposal.json");
