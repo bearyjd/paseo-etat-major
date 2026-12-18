@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { createGitHubResearchDraft, researchDigest } from "../server/github-review.ts";
+import { createGitHubDecisionDraft, createGitHubResearchDraft, newFilesDigest, researchDigest } from "../server/github-review.ts";
 
 const config = { repository: "example/project", token: "github_pat_test", workspacePath: "pilot" };
 const files = [
@@ -44,7 +44,7 @@ function mockGitHub(options: { existing?: string[]; branchTree?: string; failPul
     }
     if (path === "") return Response.json({ default_branch: "main" });
     if (path === "/git/ref/heads/main") return Response.json({ object: { sha: base } });
-    if (path.startsWith("/git/ref/heads/etat-major/research/")) return branch ? Response.json({ object: { sha: newCommit } }) : Response.json({}, { status: 404 });
+    if (path.startsWith("/git/ref/heads/etat-major/")) return branch ? Response.json({ object: { sha: newCommit } }) : Response.json({}, { status: 404 });
     if (path === `/git/commits/${base}`) return Response.json({ tree: { sha: baseTree }, parents: [] });
     if (path === `/git/commits/${newCommit}`) return Response.json({ tree: { sha: options.branchTree ?? newTree }, parents: [{ sha: base }] });
     if (path === `/git/trees/${baseTree}`) {
@@ -112,4 +112,23 @@ test("a destination or file list that cannot be published is refused without a r
   assert.deepEqual(await createGitHubResearchDraft(config, [], "0008", send), { ok: false, code: "github-failed" });
   assert.deepEqual(await createGitHubResearchDraft(config, files, "8", send), { ok: false, code: "github-failed" });
   assert.deepEqual(writes, []);
+});
+
+test("a decision draft is one new file on its own branch, with fixed text that says it is only proposed", async () => {
+  const mock = mockGitHub();
+  const decision = [{ path: "decisions/0014-decision.md", content: "---\nid: '0014'\nstatus: proposed\n---\n" }];
+  assert.deepEqual(await createGitHubDecisionDraft(config, decision, "0014", mock.send), { ok: true, number: 31, head: newCommit });
+  assert.deepEqual(mock.writes.map(({ path }) => path), ["/git/trees", "/git/commits", "/git/refs", "/pulls"]);
+  assert.match(String(mock.writes[2]!.body.ref), /^refs\/heads\/etat-major\/decision\/0014-[a-f0-9]{24}$/);
+  assert.equal(mock.writes[3]!.body.title, "Propose decision 0014");
+  assert.equal(mock.writes[3]!.body.draft, true);
+  assert.match(String(mock.writes[3]!.body.body), /proposed, not decided/);
+  const taken = mockGitHub({ existing: ["pilot/decisions/0014-decision.md"] });
+  assert.deepEqual(await createGitHubDecisionDraft(config, decision, "0014", taken.send), { ok: false, code: "base-changed" });
+  assert.deepEqual(taken.writes, []);
+});
+
+test("digests for different kinds of proposal never match", () => {
+  assert.notEqual(newFilesDigest("decision", config, "/ws", files), newFilesDigest("research", config, "/ws", files));
+  assert.equal(newFilesDigest("research", config, "/ws", files), researchDigest(config, "/ws", files));
 });

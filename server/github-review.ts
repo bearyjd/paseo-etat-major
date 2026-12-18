@@ -263,8 +263,13 @@ export interface NewFileChange {
 
 /** Binds a combined preview to its destination, the workspace it was made from and every path and content, in order. */
 export function researchDigest(config: GitHubDestination, workspace: string, files: readonly NewFileChange[]) {
+  return newFilesDigest("research", config, workspace, files);
+}
+
+/** The same binding for another kind of new-file proposal, so a digest made for one kind never opens another. */
+export function newFilesDigest(kind: string, config: GitHubDestination, workspace: string, files: readonly NewFileChange[]) {
   return createHash("sha256").update(JSON.stringify([
-    "research", config.repository, config.workspacePath, workspace, files.map((f) => [f.path, blobSha(f.content)]),
+    kind, config.repository, config.workspacePath, workspace, files.map((f) => [f.path, blobSha(f.content)]),
   ])).digest("hex");
 }
 
@@ -273,20 +278,58 @@ export function researchDigest(config: GitHubDestination, workspace: string, fil
  * file must be absent from the default branch and no file may stand where a folder is needed. The branch name is derived
  * from the files, so a retry finds the same branch and pull request instead of creating another.
  */
-export async function createGitHubResearchDraft(
+export function createGitHubResearchDraft(
   config: GitHubConfig, files: readonly NewFileChange[], researchId: string, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
+  return publishNewFiles(config, files, {
+    prefix: "etat-major/research", id: researchId, title: `Add research ${researchId} and proposed roadmap`,
+    body: "Research import and roadmap proposal. The findings are ai-generated and unreviewed, and the features are proposed. See the diff.",
+  }, send);
+}
+
+/** A proposed Decision as one new file. It is always `proposed`; a person decides it where the draft is reviewed. */
+export function createGitHubDecisionDraft(
+  config: GitHubConfig, files: readonly NewFileChange[], decisionId: string, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  return publishNewFiles(config, files, {
+    prefix: "etat-major/decision", id: decisionId, title: `Propose decision ${decisionId}`,
+    body: "Decision proposal. The decision is proposed, not decided: only a person records it. See the diff.",
+  }, send);
+}
+
+/** A person's source review of one research record, as an in-place change of that file. The status is not changed. */
+export function createGitHubResearchReviewDraft(
+  config: GitHubConfig, researchId: string, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  return publishDraft(config, {
+    prefix: "etat-major/research-review", id: researchId, title: `Record source review of research ${researchId}`,
+    body: "Source review of one research record, with the reviewer, date and evidence classes a person chose. The status is unchanged: a person sets it. See the diff.",
+    rejectClosed: true,
+  }, change, send);
+}
+
+interface NewFilesSubject {
+  readonly prefix: string;
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+}
+
+async function publishNewFiles(
+  config: GitHubConfig, files: readonly NewFileChange[], subject: NewFilesSubject, send: Network,
+): Promise<PublishedReview> {
+  const researchId = subject.id;
   if (files.length === 0 || !/^\d{4}$/.test(researchId)) return { ok: false, code: "github-failed" };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 25_000);
   const request = githubRequest(config, send, controller.signal);
   const placed = files.map((f) => ({ ...f, at: [config.workspacePath, f.path].filter(Boolean).join("/") }));
   const owner = config.repository.split("/")[0]!;
-  const title = `Add research ${researchId} and proposed roadmap`;
+  const { title } = subject;
   try {
     const { default_branch: base } = await request("", DefaultBranch);
     const hash = createHash("sha256").update(JSON.stringify([base, placed.map((f) => [f.at, blobSha(f.content)])])).digest("hex");
-    const branch = `etat-major/research/${researchId}-${hash.slice(0, 24)}`;
+    const branch = `${subject.prefix}/${researchId}-${hash.slice(0, 24)}`;
 
     async function findBranch() {
       try {
@@ -339,7 +382,7 @@ export async function createGitHubResearchDraft(
     async function findPull() {
       const query = new URLSearchParams({ head: `${owner}:${branch}`, base, state: "all", per_page: "2" });
       const pulls = await request(`pulls?${query}`, Pulls);
-      if (pulls.length > 1) throw new Error("More than one pull request matches the research branch.");
+      if (pulls.length > 1) throw new Error("More than one pull request matches the proposal branch.");
       return pulls[0];
     }
 
@@ -348,7 +391,7 @@ export async function createGitHubResearchDraft(
       try {
         pull = await request("pulls", Pull, "POST", {
           title, head: branch, base, draft: true,
-          body: "Research import and roadmap proposal. The findings are ai-generated and unreviewed, and the features are proposed. See the diff.",
+          body: subject.body,
         });
       } catch (error) {
         if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;

@@ -1,5 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROPOSAL_CHECK_LIMIT, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
+import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
+import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
 import { ReviewPullState, reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
@@ -10,12 +12,12 @@ import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./recor
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDraft, createGitHubMilestoneDraft, createGitHubResearchDraft, draftDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
+import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
 import { countChangedRecords } from "./planning-changes.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
-import { readTaskReviewDetails } from "./task-source.ts";
+import { readResearchSource, readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
@@ -41,6 +43,8 @@ interface GitHubReview {
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
   createResearchDraft?: typeof createGitHubResearchDraft;
+  createResearchReviewDraft?: typeof createGitHubResearchReviewDraft;
+  createDecisionDraft?: typeof createGitHubDecisionDraft;
   getMilestoneStatus?: typeof getGitHubMilestoneStatus;
   milestoneLinks?: ReturnType<typeof createMilestoneLinkStore>;
   getStatus?: typeof getGitHubReviewStatus;
@@ -260,6 +264,78 @@ export function createPlugin(
       return { ok: true, number: draft.number };
     }
     return { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
+  });
+
+  // A person's source review or proposed Decision, prepared by État-major and checked here. Each call reads the settings,
+  // refuses a changed settings revision, asks for the patch and checks that the settings are still the same afterwards.
+  async function withSettings<T>(revision: string, ask: (v: Configured) => Promise<T>): Promise<{ readonly ok: true; readonly value: T; readonly workspace: string } | { readonly ok: false; readonly code: "unavailable" | "settings-changed" }> {
+    const before = await settings.read();
+    const v = before.status === "ready" ? before.values : undefined;
+    if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
+    if (before.revision !== revision) return { ok: false, code: "settings-changed" };
+    const value = await ask(v as Configured);
+    const after = await settings.read();
+    if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
+    return { ok: true, value, workspace: v.workspace! };
+  }
+
+  // The checked change for one review: the patch, and the file change a draft pull request would carry.
+  async function reviewProposal(revision: string, review: ResearchReviewInput) {
+    const asked = await withSettings(revision, async (v) => {
+      // The record must be in the workspace before anything is asked of État-major.
+      if (!(await readResearchSource(v.workspace, review.research))) return { ok: false, code: "unavailable" } as const;
+      const result = await runner.proposeResearchReview(v, review);
+      if (!result.ok) return result;
+      const change = await prepareResearchReviewChange(v.workspace, review, result.patch);
+      return change ? { ok: true, change } as const : { ok: false, code: "unavailable" } as const;
+    });
+    return asked.ok ? { ...asked.value, workspace: asked.workspace } : asked;
+  }
+
+  async function decisionProposal(revision: string, decision: DecisionInput) {
+    const asked = await withSettings(revision, async (v) => {
+      const result = await runner.proposeDecision(v, decision);
+      if (!result.ok) return result;
+      const parsed = parseDecisionPatch(result.patch);
+      return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
+    });
+    return asked.ok ? { ...asked.value, workspace: asked.workspace } : asked;
+  }
+
+  // Only the code and, for a refusal, État-major's field message cross to the client.
+  const failure = (result: { readonly ok: false; readonly code: string; readonly message?: string }): ProposalPatchResult =>
+    ({ ok: false, code: result.code, ...(result.message === undefined ? {} : { message: result.message }) }) as ProposalPatchResult;
+
+  server.handle(researchReviewPrepare, async ({ review, revision }): Promise<ProposalPatchResult> => {
+    const result = await reviewProposal(revision, review);
+    if (!result.ok) return failure(result);
+    const config = await github.readConfig();
+    return { ok: true, patch: result.change.patch, ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}) };
+  });
+
+  server.handle(researchReviewCreateDraft, async ({ review, revision, digest }): Promise<ProposalDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await reviewProposal(revision, review);
+    if (!result.ok || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "changed" };
+    const draft = await (github.createResearchReviewDraft ?? createGitHubResearchReviewDraft)(config, review.research, result.change);
+    return draft.ok ? { ok: true, number: draft.number } : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
+  });
+
+  server.handle(decisionPrepare, async ({ decision, revision }): Promise<ProposalPatchResult> => {
+    const result = await decisionProposal(revision, decision);
+    if (!result.ok) return failure(result);
+    const config = await github.readConfig();
+    return { ok: true, patch: result.patch, ...(config ? { draft: { repository: config.repository, digest: newFilesDigest("decision", config, result.workspace, result.files) } } : {}) };
+  });
+
+  server.handle(decisionCreateDraft, async ({ decision, revision, digest }): Promise<ProposalDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await decisionProposal(revision, decision);
+    if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
+    const draft = await (github.createDecisionDraft ?? createGitHubDecisionDraft)(config, result.files, result.id);
+    return draft.ok ? { ok: true, number: draft.number } : { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
   });
 
   async function reviewChange(input: ReviewInput) {

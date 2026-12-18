@@ -43,6 +43,8 @@ function discoverView(reply: (name: string) => unknown) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
+    "./DecisionPropose.tsx": { DecisionPropose: (p: Props) => ({ type: "Text", props: { children: `decision form ${String(p.revision)}` } }) },
+    "./ResearchReview.tsx": { ResearchReview: (p: Props) => ({ type: "Text", props: { children: `review form ${String((p.row as { id: string }).id)} ${String(p.revision)}` } }) },
     ...h.modules,
     "./discover-view-model.ts": discoverModel,
     "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": h.modules["./controls.tsx"], "./trace-view-model.ts": traceModel }),
@@ -315,4 +317,15 @@ test("a first pick, with no project configured before, reloads the board", async
   values = { executable: "/bin/em", workspace: "/b", project: "quay" };
   await h.rt.settle(PlanningScreen, props);
   assert.equal(h.calls.filter((c) => c === "etat-major.planning.get").length, 2);
+});
+
+test("DiscoverView offers the decision form with the settings revision, and the review form under an open research record", async () => {
+  const v = discoverView(() => ok());
+  const list = await v.settle();
+  assert.ok(texts(list).includes("decision form 1"));
+  assert.ok(!texts(list).some((t) => t.startsWith("review form")));
+  const data = recorded();
+  press(list, `Research ${data.research.length}`);
+  press(await v.settle(), data.research[0]!.title);
+  assert.ok(texts(await v.settle()).includes(`review form ${data.research[0]!.id} 1`));
 });

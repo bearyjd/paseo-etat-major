@@ -4,6 +4,8 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { discoverGet, discoverRefresh } from "../shared/contracts.ts";
 import { DiscoverBoard, type DiscoverSection } from "./DiscoverBoard.tsx";
 import { DeliverySection } from "./TraceSections.tsx";
+import { DecisionPropose } from "./DecisionPropose.tsx";
+import { ResearchReview } from "./ResearchReview.tsx";
 import { ProjectResearchBrief } from "./ProjectResearchBrief.tsx";
 import { Button } from "./controls.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
@@ -114,6 +116,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
           ) : null}
           {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
           {revision && <ProjectResearchBrief styles={styles} revision={revision} />}
+          {revision && <DecisionPropose styles={styles} revision={revision} />}
           <DiscoverBoard
             styles={styles}
             vm={loaded.vm}
@@ -121,6 +124,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             selected={selected}
             onSection={(next) => { setSection(next); setSelected(null); setFocusNote(null); }}
             onSelect={(key) => { setSelected(key); setFocusNote(null); }}
+            review={revision ? (row) => <ResearchReview key={row.key} styles={styles} row={row} revision={revision} /> : undefined}
             onOpenDecision={(key) => { setSection("decisions"); setSelected(key); setFocusNote(null); }}
             delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask}
               paused={running} onRunningChange={setDeliveryRunning} />}

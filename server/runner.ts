@@ -6,11 +6,13 @@ import * as nodeFs from "node:fs/promises";
 import { tmpdir as osTmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-schema.ts";
+import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
 import { ANSWER_LIMIT, IMPORT_PATCH_LIMIT, IMPORT_FIELD_ERROR_LIMIT, supportsResearchImport, type ImportPreviewResult } from "../shared/research-import-contract.ts";
 import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
+import { PATCH_LIMIT } from "../shared/review-contract.ts";
 import { sanitizeText } from "../shared/sanitize.ts";
 import type { FsLike } from "./fs-like.ts";
 import { parseImportPatch } from "./import-patch.ts";
@@ -269,7 +271,17 @@ export type ProposalResult =
   | { readonly ok: true; readonly patch: string }
   | { readonly ok: false; readonly code: "stale" | "unsupported" | "invalid" | "failed" };
 
+// `research review propose` and `decision propose`: a patch for a person's own review or decision fields. Nothing is written.
+export type HumanStepResult =
+  | { readonly ok: true; readonly patch: string }
+  | { readonly ok: false; readonly code: "exporter-too-old" | "stale" | "unavailable" }
+  | { readonly ok: false; readonly code: "refused"; readonly message?: string };
+
 export interface Runner {
+  // Reads the record's current revision and runs `research review propose` with it as `base` (exporter 0.8.0 or newer).
+  proposeResearchReview(settings: RunnerSettings, input: ResearchReviewInput): Promise<HumanStepResult>;
+  // `decision propose` (exporter 0.8.0 or newer). The patch is always a `proposed` Decision.
+  proposeDecision(settings: RunnerSettings, input: DecisionInput): Promise<HumanStepResult>;
   // `milestone propose`: asks État-major for a patch. It writes nothing; the plugin never edits records.
   proposeMilestone(settings: RunnerSettings, proposal: MilestoneProposal): Promise<ProposalResult>;
   // `record propose` for one task or feature, with the same stale and rejection answers.
@@ -504,6 +516,52 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  // The outcome of a human-step command: the patch, a stale record, a refusal (field and reason only) or unavailable.
+  function humanStep(o: Outcome): HumanStepResult {
+    if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= PATCH_LIMIT ? { ok: true, patch: o.stdout } : { ok: false, code: "unavailable" };
+    if (o.kind !== "exit") return { ok: false, code: "unavailable" };
+    if (o.status === 1 && /^error: (?:[^\n]*: field 'base': )?stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
+    if (o.status !== 2) return { ok: false, code: "unavailable" };
+    const message = refusalOf(o.stderr, REFUSED_MESSAGE_LIMIT);
+    return message ? { ok: false, code: "refused", message } : { ok: false, code: "refused" };
+  }
+
+  async function proposeResearchReview(s: RunnerSettings, input: ResearchReviewInput): Promise<HumanStepResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      const result = await withScope(s, async (scope): Promise<HumanStepResult> => {
+        if (!supportsResearchReview(scope.version)) return { ok: false, code: "exporter-too-old" };
+        const read = await runChild(d, scope.exe, ["research", "review", "revision", input.research, `--workspace=${scope.ws}`], scope.ws, scope.home);
+        if (read.kind !== "ok") return read.kind === "exit" && read.status === 2 ? { ok: false, code: "refused" } : failed;
+        const base = /^([0-9a-f]{16})\n?$/.exec(read.stdout)?.[1];
+        if (!base) return failed;
+        const file = join(scope.home, "proposal.json");
+        const { research, reviewer, reviewed_on, findings } = input;
+        await d.fs.writeFile(file, JSON.stringify({ schema: "etat-major/research-review-proposal@1", research, base, reviewer, reviewed_on, findings }), { mode: 0o600 });
+        return humanStep(await runChild(d, scope.exe, ["research", "review", "propose", file, `--workspace=${scope.ws}`], scope.ws, scope.home));
+      });
+      return result ?? failed;
+    } catch {
+      return failed;
+    }
+  }
+
+  async function proposeDecision(s: RunnerSettings, input: DecisionInput): Promise<HumanStepResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      const result = await withScope(s, async (scope): Promise<HumanStepResult> => {
+        if (!supportsResearchReview(scope.version)) return { ok: false, code: "exporter-too-old" };
+        const file = join(scope.home, "proposal.json");
+        const { question, chosen, rationale, alternatives, evidence } = input;
+        await d.fs.writeFile(file, JSON.stringify({ schema: "etat-major/decision-proposal@1", question, chosen, rationale, alternatives, evidence }), { mode: 0o600 });
+        return humanStep(await runChild(d, scope.exe, ["decision", "propose", file, `--workspace=${scope.ws}`], scope.ws, scope.home));
+      });
+      return result ?? failed;
+    } catch {
+      return failed;
+    }
+  }
+
   async function propose(s: RunnerSettings, command: "milestone" | "record", body: Readonly<Record<string, unknown>>): Promise<ProposalResult> {
     const failed = { ok: false, code: "failed" } as const;
     try {
@@ -544,6 +602,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     propose(s, "record", { schema: "etat-major/record-proposal@1", kind: p.kind, record: p.record, base: p.base, set: p.set });
 
   return {
+    proposeResearchReview,
+    proposeDecision,
     proposeMilestone,
     proposeRecord,
     previewRoadmap,

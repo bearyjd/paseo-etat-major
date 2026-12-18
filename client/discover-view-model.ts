@@ -57,6 +57,7 @@ export interface ResearchRow {
   readonly linkId: string | null;
   readonly title: string;
   readonly statusText: string;
+  readonly status: Research["status"];
   readonly provenanceText: string;
   readonly needsCheck: boolean;
   readonly project: string;
@@ -188,6 +189,7 @@ function researchRow(r: Research, i: number): ResearchRow {
     linkId: globalId(r.id),
     title: title(r.title),
     statusText: `Status: ${RESEARCH_STATUS[r.status]}`,
+    status: r.status,
     provenanceText: `Provenance: ${PROVENANCE[r.provenance]}`,
     needsCheck: r.status !== "reviewed",
     project: project === null ? "Cross-project" : `Project ${project}`,

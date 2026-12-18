@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readGitHubConfig } from "../server/github-config.ts";
-import { createGitHubDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "../server/github-review.ts";
+import { createGitHubDraft, createGitHubResearchReviewDraft, draftDigest, getGitHubReviewStatus, prepareGitHubEditor } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
 import { createReviewLinkStore } from "../server/review-links.ts";
 import type { ReviewPatch } from "../server/review-patch.ts";
@@ -59,7 +59,7 @@ function mockGitHub(options: { fileSha?: string; branchTree?: string; failPullOn
     }
     if (path === "") return Response.json({ default_branch: "main" });
     if (path === "/git/ref/heads/main") return Response.json({ object: { sha: base } });
-    if (path.startsWith("/git/ref/heads/etat-major/review/")) {
+    if (path.startsWith("/git/ref/heads/etat-major/")) {
       return branch ? Response.json({ object: { sha: reviewCommit } }) : Response.json({}, { status: 404 });
     }
     if (path === `/git/commits/${base}`) return Response.json({ tree: { sha: originalTree }, parents: [] });
@@ -91,6 +91,20 @@ test("creates a branch with exactly the proposed file, then opens a draft PR", a
   assert.deepEqual(writes[1]!.body.parents, [base]);
   assert.equal(writes[3]!.body.draft, true);
   assert.equal(writes[3]!.body.base, "main");
+});
+
+test("a research review draft changes only that file, on its own branch, with fixed text that leaves the status to a person", async () => {
+  const { send, writes } = mockGitHub();
+  const research: ReviewPatch = { ...change, path: "tasks/project/0012-test.md" };
+  assert.deepEqual(await createGitHubResearchReviewDraft(config, "0012", research, send), { ok: true, number: 17, head: reviewCommit });
+  assert.deepEqual(writes[0]!.body.tree, [{ path: `pilot/${research.path}`, type: "blob", mode: "100644", content: research.proposed }]);
+  assert.match(String(writes[2]!.body.ref), /^refs\/heads\/etat-major\/research-review\/0012-[a-f0-9]{24}$/);
+  assert.equal(writes[3]!.body.title, "Record source review of research 0012");
+  assert.equal(writes[3]!.body.draft, true);
+  assert.match(String(writes[3]!.body.body), /status is unchanged/);
+  const stale = mockGitHub({ fileSha: "e".repeat(40) });
+  assert.deepEqual(await createGitHubResearchReviewDraft(config, "0012", research, stale.send), { ok: false, code: "base-changed" });
+  assert.deepEqual(stale.writes, []);
 });
 
 test("rejects a stale source without sending the proposed contents", async () => {
@@ -145,7 +159,7 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
-    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { published++; return { ok: true, number: 17, head: reviewCommit }; },
@@ -263,7 +277,7 @@ test("the configured browser destination is bound to the exact preview", async (
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
-    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => undefined,
     createDraft: async () => { throw new Error("Browser handoff must not publish."); },
