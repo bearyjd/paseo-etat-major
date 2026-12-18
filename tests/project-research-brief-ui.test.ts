@@ -46,7 +46,7 @@ test("an older exporter gives a fixed version message and no Copy action", async
   const p = panel({ ok: false, code: "VERSION_UNSUPPORTED" });
   press(await p.settle(), "Generate project brief");
   const failed = await p.settle();
-  assert(texts(failed).includes("Project research briefs require État-major v0.5.1 or newer."));
+  assert(texts(failed).includes("Project research briefs require État-major v0.5.1 or newer. This is fixed on the host: check etat-major --version."));
   assert(!texts(failed).includes("Copy brief"));
 });
 

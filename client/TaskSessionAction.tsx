@@ -2,7 +2,7 @@ import { usePaseo, type PluginHostNavigationActions } from "@getpaseo/plugin/cli
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Button } from "./controls.tsx";
-import { findTaskSession, setSessionReturn } from "./session-handoff.ts";
+import { findTaskSession, sessionMissMessage, setSessionReturn } from "./session-handoff.ts";
 import type { Styles } from "./styles.ts";
 
 interface Props {
@@ -32,9 +32,7 @@ export function TaskSessionAction({ hostId, taskId, styles, openAgent }: Props) 
         openAgent({ agentId: result.agentId, serverId: hostId });
         setSessionReturn(hostId, taskId);
       } else {
-        setMessage(result.kind === "ambiguous"
-          ? "Multiple sessions are linked to this task."
-          : "No accessible session is linked to this task.");
+        setMessage(sessionMissMessage(result.kind, taskId));
       }
     } catch {
       if (operation.current === id) setMessage("Could not open the linked session. Try again.");

@@ -165,7 +165,7 @@ test("hostile payload: every string in the view model is clean and bounded", () 
 test("error views: fixed update hint for an old exporter, discover wording where planning would mislead", () => {
   const old = discoverErrorView("DISCOVER_UNSUPPORTED");
   assert.equal(old.sentence, "This etat-major version has no Discover export.");
-  assert.match(old.hint, /^Update etat-major/);
+  assert.match(old.hint, /Update etat-major to a version that has export discover/);
   for (const code of ERROR_CODES) {
     const view = discoverErrorView(code);
     assert.ok(view.sentence.length > 10 && view.hint.length > 10, code);

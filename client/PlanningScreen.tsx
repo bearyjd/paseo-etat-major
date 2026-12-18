@@ -492,7 +492,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
           <View style={styles.cardDanger}>
             <Text style={styles.text.dangerStrong}>{loaded.view.sentence}</Text>
             <Text style={styles.text.body}>{loaded.view.hint}</Text>
-            {loaded.code === "NOT_CONFIGURED" ? <Button styles={styles} label="Open Settings" onPress={() => setPage("settings")} /> : null}
+            {loaded.view.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={() => setPage("settings")} /> : null}
           </View>
         ) : (
           <>

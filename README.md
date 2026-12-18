@@ -169,10 +169,10 @@ For example, use Paseo CLI to label an existing session in the pilot:
     paseo agent update <agent-id> --label etat-major-task=paseo-etat-major/0012
 
 Open that task in Planning and choose **Open linked session**. Paseo searches the selected host and opens the
-session when exactly one visible, unarchived match is available. An empty or ambiguous result stays on the task.
+session when exactly one visible, unarchived match is available. An empty or ambiguous result stays on the task and says how to label a session.
 The action appears on apps with plugin agent navigation.
 
-In the sidebar, choose the project entry ending in **Return to task** to reopen the originating task. The return is available in the
+In the sidebar, choose the project entry ending in **Return to task** and the task number (for example **Return to task 0012**) to reopen the originating task. The return is available in the
 same app and host until you use it or close the app. The handoff reads Paseo session labels and opens the existing
 session. Session controls stay in Paseo.
 

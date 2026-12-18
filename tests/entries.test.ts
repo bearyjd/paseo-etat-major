@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as links from "../client/links.ts";
 import * as sessionHandoff from "../client/session-handoff.ts";
 import vm from "node:vm";
 import ts from "typescript";
@@ -107,6 +108,7 @@ function loadClientEntry(
     "@getpaseo/plugin/client/ui": { SidebarRow: () => null },
     "./client/PlanningScreen.tsx": { PlanningScreen: () => null },
     "./client/session-handoff.ts": sessionHandoff,
+    "./client/links.ts": links,
     "./client/settings-def.ts": { clientSettings: {} },
     "./client/summary-store.ts": {
       getSummary: (hostId: string, project: string) => hostId === "test-host" && project === "netlens" ? summary : null,
@@ -163,7 +165,7 @@ test("the sidebar opens a pending task once and uses the normal entry on other h
   const props = { ...hostProps, openScreen: (input: unknown) => opened.push(input), currentScreen: null };
   assert.equal(components.footer!({ ...props, host: { ...host, id: "another" } }).props.label, "État-major · harbor");
   const row = components.footer!(props);
-  assert.equal(row.props.label, "État-major · harbor · Return to task");
+  assert.equal(row.props.label, "État-major · harbor · Return to task 0003");
   row.props.onPress();
   assert.equal(JSON.stringify(opened), JSON.stringify([{ screenId: ids.PLANNING_SCREEN_ID, params: { task: "harbor/0003" } }]));
   assert.equal(components.footer!(props).props.label, "État-major · harbor");
@@ -198,7 +200,7 @@ test("sidebar keeps the project name in a configured return label", (t) => {
   sessionHandoff.setSessionReturn(hostProps.host.id, "netlens/0042");
   t.after(() => sessionHandoff.setSessionReturn(hostProps.host.id, null));
   const row = components.footer!({ ...hostProps, openScreen: () => {}, currentScreen: null });
-  assert.equal(row.props.label, "État-major · netlens · Return to task");
+  assert.equal(row.props.label, "État-major · netlens · Return to task 0042");
 });
 
 
