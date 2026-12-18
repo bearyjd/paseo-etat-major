@@ -12,7 +12,7 @@ import { supportsProjectBrief } from "../shared/project-brief.ts";
 import { SETTINGS, WS, goodEntries, harness, type Script } from "./runner-harness.ts";
 
 // Real output of a DEVELOPMENT build of the État-major exporter, not a tagged release (see fixtures/README.md). It was
-// recorded from État-major's default branch before 0.8.0 was tagged, so that build still reported 0.7.0 itself. The
+// recorded from a development build of État-major that precedes any 0.8.0 tag, so that build still reported 0.7.0 itself. The
 // plugin's own tests below fake only the version string.
 const load = (name: string): string => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), "utf8");
 const PATCHES = ["import", "roadmap-with-import", "review", "decision"].map((k) => `exports/0.8-dev-${k}.patch`);
