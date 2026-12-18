@@ -377,12 +377,12 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         let r = await attempt();
         if (r !== null && !r.ok && r.code === "BUSY") {
           if (current()) await new Promise<void>((done) => setTimeout(done, BUSY_RETRY_MS));
-          r = current() ? await attempt() : null;
+          r = await attempt();
         }
-        if (r === null || !current()) return;
+        if (r === null) return;
         slot = r.ok ? { for: vmNow, reload, state: "ok", vm: buildDiscoverVm(r) } : { for: vmNow, reload, state: "failed", vm: null };
       } catch {
-        if (current()) slot = { for: vmNow, reload, state: "failed", vm: null };
+        slot = { for: vmNow, reload, state: "failed", vm: null };
       } finally {
         discoverJobs.current -= 1;
         if (mounted.current) setDiscoverBusy(discoverJobs.current > 0);

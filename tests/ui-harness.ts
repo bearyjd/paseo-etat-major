@@ -103,5 +103,9 @@ export function hookRuntime() {
     await new Promise((r) => setImmediate(r));
     return render(component, props);
   }
-  return { react, render, settle };
+  // Runs every effect's cleanup, as the host does when the screen goes away.
+  function unmount(): void {
+    cleanups.forEach((clean, i) => { clean?.(); cleanups[i] = undefined; });
+  }
+  return { react, render, settle, unmount };
 }
