@@ -5,6 +5,7 @@ import { makeStyles } from "../client/styles.ts";
 import * as contract from "../shared/discover-proposal-contract.ts";
 import * as sanitize from "../shared/sanitize.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertActionsBeforePatch, assertOnlyCopy, assertPatchSelectable } from "./patch-layout-check.ts";
 import { hookRuntime, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
 const DIGEST = "a".repeat(64);
@@ -264,4 +265,31 @@ test("neither screen fills in a name or a date, and neither imports a clock", ()
     assert.doesNotMatch(src, /new Date|Date\.now|toISOString|username|hostname|process\.env/, file);
     assert.doesNotMatch(src, /\bstatus:\s*["']reviewed|decided_by|decided_on/, file);
   }
+});
+
+test("the review patch screen puts Create draft PR, Copy and the confirmation before the patch, and only Copy without publishing", async () => {
+  const p = review();
+  await fill(p);
+  press(await p.settle(), "Preview patch");
+  const shown = await p.settle();
+  assertActionsBeforePatch(shown, { primary: "Create draft PR", patch: PATCH, before: ["Copy Git patch"] });
+  assert.ok(texts(shown).indexOf("Create draft PR") < texts(shown).indexOf("Copy Git patch"));
+  assertPatchSelectable(shown, PATCH);
+  press(shown, "Copy Git patch");
+  const copied = await p.settle();
+  const confirmation = texts(copied)[texts(copied).indexOf("Copy Git patch") + 1]!;
+  assert.ok(/copied/i.test(confirmation), confirmation);
+  assertActionsBeforePatch(copied, { primary: "Create draft PR", lastAction: "Copy Git patch", confirmation, patch: PATCH });
+
+  const q = review({ "etat-major.research.review-prepare": { ok: true, patch: PATCH } });
+  await fill(q);
+  press(await q.settle(), "Preview patch");
+  const plain = await q.settle();
+  assertOnlyCopy(plain);
+  assertActionsBeforePatch(plain, { primary: "Copy Git patch", patch: PATCH });
+  press(plain, "Copy Git patch");
+  const after = await q.settle();
+  const line = texts(after)[texts(after).indexOf("Copy Git patch") + 1]!;
+  assertActionsBeforePatch(after, { primary: "Copy Git patch", confirmation: line, patch: PATCH });
+  assertPatchSelectable(after, PATCH);
 });

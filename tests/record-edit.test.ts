@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { makeStyles } from "../client/styles.ts";
 import * as record from "../shared/record-contract.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertActionsBeforePatch, assertOnlyCopy, assertPatchSelectable } from "./patch-layout-check.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
 
 const project = "paseo-etat-major";
@@ -92,4 +93,20 @@ test("a stale answer shows its own sentence and no patch", async () => {
   const shown = await p.settle();
   assert.ok(texts(shown).some((line) => line.startsWith("État-major has newer records")));
   assert.ok(!texts(shown).includes("Copy Git patch"));
+});
+
+test("record edit: Copy Git patch and its confirmation come before the patch, which stays selectable", async () => {
+  const patch = "--- a/x\n+++ b/x\n@@\n-a\n+b\n";
+  const p = panel(task, { ok: true, patch });
+  press(await p.settle(), "Edit task acceptance and dependencies");
+  field(await p.settle(), "New acceptance item")("Second");
+  press(await p.settle(), "Add acceptance item");
+  press(await p.settle(), "Preview changes");
+  const shown = await p.settle();
+  assertOnlyCopy(shown);
+  assertActionsBeforePatch(shown, { primary: "Copy Git patch", patch });
+  press(shown, "Copy Git patch");
+  const copied = await p.settle();
+  assertActionsBeforePatch(copied, { primary: "Copy Git patch", confirmation: "Git patch copied.", patch });
+  assertPatchSelectable(copied, patch);
 });

@@ -14,6 +14,7 @@ import * as researchLinks from "../client/research-links.ts";
 import * as sanitize from "../shared/sanitize.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { assertNoReassurance, isBrainstormStep, isCopyStep, isPrStep, steps } from "./next-steps-check.ts";
+import { assertActionsBeforePatch, assertPatchSelectable } from "./patch-layout-check.ts";
 import { hookRuntime, hosts, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
@@ -573,9 +574,9 @@ const readyToPublish = async (w = withResearch()) => {
   return { w, tree: await w.tap("Prepare patch") };
 };
 
-test("publishing is offered only with the offer from the preview, after the full diff, and sends the same inputs and digest", async () => {
+test("publishing is offered only with the offer from the preview, before the diff it sends, and sends the same inputs and digest", async () => {
   const { w, tree } = await readyToPublish();
-  assert.ok(has(tree, "Publishing sends 3 new files to example/project as a draft pull request. The diff above is what is sent."));
+  assert.ok(has(tree, "Publishing sends 3 new files to example/project as a draft pull request. The diff below is what is sent."));
   const done = await w.tap("Create draft PR");
   assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.research.create-draft", { answer: "### F1\nClaim: x\n", proposal: PROPOSALS, researchId: "0008", revision: "1", digest: DIGEST }]);
   assert.ok(has(done, "Draft PR #31 created in example/project."));
@@ -667,4 +668,45 @@ test("next steps follow a copied patch or a created draft PR, and appear before 
   assert.ok(isPrStep(steps(made)[0]!));
   assert.ok(!isCopyStep(steps(made)[0]!));
   assertNoReassurance(made);
+});
+
+test("brainstorm patch step: Create draft PR then Copy come before the patch, each confirmation sits under its button, not below Your notes", async () => {
+  const { w, tree } = await readyToPublish();
+  const patch = IMPORT_PATCH + PATCH;
+  assertActionsBeforePatch(tree, { primary: "Create draft PR", patch, before: ["Copy Git patch"] });
+  assert.ok(texts(tree).indexOf("Create draft PR") < texts(tree).indexOf("Copy Git patch"));
+  assertPatchSelectable(tree, patch);
+  const copied = await w.tap("Copy Git patch");
+  assertActionsBeforePatch(copied, { primary: "Create draft PR", lastAction: "Copy Git patch", confirmation: "Git patch copied.", patch });
+  const lines = texts(copied);
+  assert.ok(lines.indexOf("Git patch copied.") < lines.indexOf("Your notes"), "confirmation is not below the notes card");
+  const next = lines.filter(isBrainstormStep);
+  assert.equal(next.length, 1);
+  assert.ok(lines.indexOf(next[0]!) > lines.indexOf("Git patch copied.") && lines.indexOf(next[0]!) < lines.indexOf(patch));
+  assert.equal(lines.filter((line) => line === "Git patch copied.").length, 1);
+});
+
+test("brainstorm without publishing: Copy is the only action, before the patch, with its confirmation under it", async () => {
+  const w = walk((input) => ((input as { importAnswer?: string }).importAnswer ? { ok: true, patch: PATCH, importPatch: IMPORT_PATCH } : { ok: true, patch: PATCH }), undefined, true, ((name: string) => (name.endsWith("import-preview") ? IMPORTED : undefined)) as Research);
+  const { tree } = await readyToPublish(w);
+  const patch = IMPORT_PATCH + PATCH;
+  assert.equal(button(tree, "Create draft PR"), undefined);
+  assertActionsBeforePatch(tree, { primary: "Copy Git patch", patch });
+  const copied = await w.tap("Copy Git patch");
+  assertActionsBeforePatch(copied, { primary: "Copy Git patch", confirmation: "Git patch copied.", patch });
+  assertPatchSelectable(copied, patch);
+});
+
+test("brainstorm: the notes confirmation sits under Copy notes, and a copy failure sits under the control that failed", async () => {
+  const w = walk();
+  await w.goTo(4);
+  await w.type("Approach 1 name", "Notify by push");
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[]}");
+  await w.goTo(9);
+  await w.tap("Prepare patch");
+  const copied = await w.tap("Copy notes");
+  const lines = texts(copied);
+  assert.equal(lines[lines.indexOf("Copy notes") + 1], "Notes copied.");
+  assert.ok(!lines.slice(0, lines.indexOf("Your notes")).includes("Notes copied."));
 });

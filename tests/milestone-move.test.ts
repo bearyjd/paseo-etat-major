@@ -9,6 +9,7 @@ import { prepareMilestoneMovePatch } from "../server/milestone-patch.ts";
 import * as milestone from "../shared/milestone-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
+import { assertActionsBeforePatch, assertOnlyCopy, assertPatchSelectable } from "./patch-layout-check.ts";
 import { assertNoReassurance, isCopyStep, isPrStep, steps } from "./next-steps-check.ts";
 import { hookRuntime, hosts, load, press, textOf, texts, type Props } from "./ui-harness.ts";
 
@@ -252,4 +253,40 @@ test("next steps follow a copied patch or a draft PR whose link was not saved, a
   assert.equal(steps(made).length, 1);
   assert.ok(isPrStep(steps(made)[0]!));
   assertNoReassurance(made);
+});
+
+test("milestone move: the primary action and its confirmation come before the patch, which stays selectable", async () => {
+  const patch = "--- a/x\n+++ b/x\n@@\n-horizon: now\n+horizon: next\n";
+  const draft = { repository: "example/project", digest: "a".repeat(64) };
+  const configured = panel({ ok: true, patch, draft });
+  press(await configured.settle(), "Move to Next");
+  const shown = await configured.settle();
+  assertActionsBeforePatch(shown, { primary: "Create draft PR", patch, before: ["Copy Git patch"] });
+  assert.ok(texts(shown).indexOf("Create draft PR") < texts(shown).indexOf("Copy Git patch"));
+  assertPatchSelectable(shown, patch);
+  press(shown, "Copy Git patch");
+  const copied = await configured.settle();
+  assertActionsBeforePatch(copied, { primary: "Create draft PR", lastAction: "Copy Git patch", confirmation: "Git patch copied.", patch });
+  const lines = texts(copied);
+  assert.equal(lines.filter(isCopyStep).length, 1);
+  assert.ok(lines.findIndex(isCopyStep) > lines.indexOf("Git patch copied.") && lines.findIndex(isCopyStep) < lines.indexOf(patch));
+  press(copied, "Create draft PR");
+  const done = await configured.settle();
+  assertActionsBeforePatch(done, { primary: "Draft PR #21 created in example/project.", patch });
+  assert.equal(texts(done).filter(isPrStep).length, 1);
+  assert.ok(texts(done).findIndex(isPrStep) < texts(done).indexOf(patch));
+});
+
+test("milestone move without GitHub: only Copy Git patch, before the patch, with its confirmation under it", async () => {
+  const patch = "--- a/x\n+++ b/x\n@@\n-horizon: now\n+horizon: next\n";
+  const p = panel({ ok: true, patch });
+  press(await p.settle(), "Move to Next");
+  const shown = await p.settle();
+  assertOnlyCopy(shown);
+  assertActionsBeforePatch(shown, { primary: "Copy Git patch", patch });
+  press(shown, "Copy Git patch");
+  const copied = await p.settle();
+  assertOnlyCopy(copied);
+  assertActionsBeforePatch(copied, { primary: "Copy Git patch", confirmation: "Git patch copied.", patch });
+  assertPatchSelectable(copied, patch);
 });

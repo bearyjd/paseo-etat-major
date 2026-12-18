@@ -89,6 +89,8 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [preview, setPreview] = useState<Preview>({ kind: "idle" });
   const [notice, setNotice] = useState("");
+  // Which control the notice answers, so it can be drawn next to that control: the patch, the notes, or the import patch.
+  const [noticeAt, setNoticeAt] = useState<"patch" | "notes" | "import">("import");
   const [closing, setClosing] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   // The patch text that was copied, so the next-step block follows that patch and nothing else.
@@ -229,9 +231,11 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     try {
       await copyText(text);
       if (shown.kind === "patch" && text === shown.patch) setCopiedPatch(text);
+      setNoticeAt(step === 8 ? (shown.kind === "patch" && text === shown.patch ? "patch" : "notes") : "import");
       setNotice(done);
     } catch {
       setCopyFailed(true);
+      setNoticeAt(step === 8 ? (shown.kind === "patch" && text === shown.patch ? "patch" : "notes") : "import");
       setNotice("Copying is unavailable here. Select the text instead.");
     }
   }
@@ -331,9 +335,6 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
               <>
                 {shown.research !== undefined ? <Text style={styles.text.strong}>{`Includes research ${shown.research}: its findings stay ai-generated and unreviewed.`}</Text> : null}
                 <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review. New features stay proposed and checkpoints unverified.</Text>
-                <Text selectable={visible(shown.patch) === shown.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(shown.patch)}</Text>
-                {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(shown.patch, "Git patch copied.")} /> : null}
-                {canCopy && copiedPatch === shown.patch && !pull ? <NextSteps styles={styles} kind="brainstorm" /> : null}
                 {pull ? (
                   <>
                     <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
@@ -343,11 +344,15 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
                   </>
                 ) : shown.offer ? (
                   <>
-                    <Text style={styles.text.body}>{`Publishing sends ${shown.offer.files} new files to ${shown.offer.repository} as a draft pull request. The diff above is what is sent.`}</Text>
+                    <Text style={styles.text.body}>{`Publishing sends ${shown.offer.files} new files to ${shown.offer.repository} as a draft pull request. The diff below is what is sent.`}</Text>
                     <Button styles={styles} label={publishing ? "Publishing draft PR" : "Create draft PR"} disabled={publishing} onPress={() => void publish(shown)} />
                   </>
                 ) : null}
+                {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(shown.patch, "Git patch copied.")} /> : null}
                 {draftNotice ? <Text accessibilityRole="alert" style={styles.text.warning}>{draftNotice}</Text> : null}
+                {notice && noticeAt === "patch" ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
+                {canCopy && copiedPatch === shown.patch && !pull ? <NextSteps styles={styles} kind="brainstorm" /> : null}
+                <Text selectable={visible(shown.patch) === shown.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(shown.patch)}</Text>
               </>
             ) : null}
           </View>
@@ -359,12 +364,13 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
               <>
                 <Text selectable style={styles.text.body}>{visible(notes)}</Text>
                 {canCopy ? <Button styles={styles} label="Copy notes" onPress={() => void copy(notes, "Notes copied.")} /> : null}
+                {notice && noticeAt === "notes" ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
               </>
             )}
           </View>
         </View>
       ) : null}
-      {notice ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
+      {notice && !(step === 8 && noticeAt !== "import") ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
 
       <View style={styles.row}>
         <Button styles={styles} label="Back" disabled={step === 0} onPress={() => go(step - 1)} />

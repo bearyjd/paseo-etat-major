@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **Patch screens: action first, answer beside it.** On the task review, milestone move and edit, record edit, Brainstorm, source review and Decision patch screens, the action (**Create draft PR** when publishing is configured, else **Copy Git patch**) now comes before the patch text, with **Copy Git patch** after it, and the answer (for example **Git patch copied.**) and the next-step text sit directly under the buttons instead of below a long patch. In Brainstorm the copy confirmation is now under **Copy Git patch** (or **Copy notes**), not below the **Your notes** card. The patch stays visible and selectable by default. Layout only: no action, wording of the patch or text of the notes changed, except that Brainstorm's draft PR sentence now says the diff is below. No new control, RPC or stored state.
+
 - **Next-step text after a patch or a draft PR.** After **Create draft PR** (task review, milestone, Brainstorm) the screen says to merge the pull request on GitHub, pull the workspace on the host, then tap **Try again**. After **Copy Git patch** it names `git apply --check` and `git apply` (Brainstorm adds `etat-major workspace validate`) and the same pull and **Try again**. Nothing is shown before the action, and the text states no result: it does not say a merged pull request is human acceptance, and it does not claim to know whether the host pulled. The **Review task** card now says that each choice only prepares a Git patch and does not change the workspace. No new control, RPC or stored state.
 
 ## 0.11.9 (2026-12-18)

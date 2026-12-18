@@ -122,11 +122,11 @@ export function RecordEdit({ styles, data }: { styles: Styles; data: RecordEditD
           {patch && preview_ !== undefined ? (
             <>
               <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review.</Text>
-              <Text selectable={preview_ === patch} style={styles.text.patch}>{preview_}</Text>
               {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch)} /> : null}
+              {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
+              <Text selectable={preview_ === patch} style={styles.text.patch}>{preview_}</Text>
             </>
-          ) : null}
-          {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
+          ) : notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
         </View>
       ) : null}
     </View>
