@@ -42,15 +42,15 @@ export function ProposalPreview({ styles, patch, note, repository, busy, canCopy
   return (
     <View style={styles.stack}>
       <Text style={styles.text.body}>{note}</Text>
-      <Text selectable={shown === patch} style={styles.text.patch}>{shown}</Text>
-      {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={onCopy} /> : null}
       {repository ? (
         <>
           <Text style={styles.text.muted}>{`Create draft PR writes a branch and a draft pull request with exactly this patch to ${repository}. It never merges anything.`}</Text>
           <Button styles={styles} label={busy ? "Creating draft PR" : "Create draft PR"} disabled={busy} onPress={onDraft} />
         </>
       ) : null}
+      {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={onCopy} /> : null}
       {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{sanitizeText(notice.text, CAPS.prose)}</Text> : null}
+      <Text selectable={shown === patch} style={styles.text.patch}>{shown}</Text>
     </View>
   );
 }

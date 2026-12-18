@@ -221,7 +221,6 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
         <>
           <Text style={styles.text.body}>{`${patch.summary} Apply this patch on a branch and open a pull request for review${patch.draft ? ", or create a draft PR" : ""}.`}</Text>
           {preview !== patch.text ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
-          <Text selectable={preview === patch.text} style={styles.text.patch}>{preview}</Text>
           {pull ? (
             <>
               <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
@@ -246,10 +245,12 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
             </View>
           ) : <Button styles={styles} label={busy ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy} onPress={() => void checkEditor(patch)} />) : null}
           {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch.text)} /> : null}
+          {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
           {copiedPatch === patch.text && !pull ? <NextSteps styles={styles} kind="copy" /> : null}
+          <Text selectable={preview === patch.text} style={styles.text.patch}>{preview}</Text>
         </>
       ) : null}
-      {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
+      {patch && preview !== undefined ? null : notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
     </View>
   );
 }

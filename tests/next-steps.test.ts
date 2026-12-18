@@ -6,6 +6,7 @@ import { assertNoReassurance, isCopyStep, isPrStep, steps } from "./next-steps-c
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, load, press, type Node, type Props } from "./ui-harness.ts";
 import { texts } from "./ui-harness.ts";
+import { assertActionsBeforePatch, assertOnlyCopy, assertPatchSelectable } from "./patch-layout-check.ts";
 
 const DRAFT = { repository: "example/project", digest: "a".repeat(64) };
 const PATCH = "--- a/x\n+++ b/x\n@@\n-status: review\n+status: doing\n";
@@ -126,4 +127,31 @@ test("a PR that exists but whose task link was not saved still gets the PR text,
   const shown = steps(lines);
   assert.equal(shown.length, 1);
   assert.ok(isPrStep(shown[0]!));
+});
+
+test("task review: the action and its confirmation come before the patch, which stays selectable", async () => {
+  const b = board({ draft: DRAFT });
+  const preview = await b.toPreview();
+  assertActionsBeforePatch(preview, { primary: "Create draft PR", patch: PATCH, before: ["Copy Git patch"] });
+  assertPatchSelectable(preview, PATCH);
+  const lines = texts(preview);
+  assert.ok(lines.indexOf("Create draft PR") < lines.indexOf("Copy Git patch"), "draft PR is primary, Copy secondary");
+  const copied = await b.tap("Copy Git patch");
+  assertActionsBeforePatch(copied, { primary: "Create draft PR", lastAction: "Copy Git patch", confirmation: "Git patch copied.", patch: PATCH });
+  const after = texts(copied);
+  const next = after.findIndex(isCopyStep);
+  assert.equal(after.filter(isCopyStep).length, 1);
+  assert.ok(next > after.indexOf("Git patch copied.") && next < after.indexOf(PATCH), "next steps sit under the confirmation");
+  assertPatchSelectable(copied, PATCH);
+});
+
+test("task review without GitHub: Copy Git patch is the only action, before the patch, with its confirmation under it", async () => {
+  const b = board();
+  const preview = await b.toPreview();
+  assertOnlyCopy(preview);
+  assertActionsBeforePatch(preview, { primary: "Copy Git patch", patch: PATCH });
+  const copied = await b.tap("Copy Git patch");
+  assertOnlyCopy(copied);
+  assertActionsBeforePatch(copied, { primary: "Copy Git patch", confirmation: "Git patch copied.", patch: PATCH });
+  assertPatchSelectable(copied, PATCH);
 });

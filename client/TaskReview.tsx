@@ -179,7 +179,6 @@ export function TaskReview({ styles, taskId, onPublished }: {
               {prepared?.editor ? <Text style={styles.text.body}>{`GitHub editor: ${prepared.editor.repository}`}</Text> : null}
               {!target && !prepared?.editor ? <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review.</Text> : null}
               {patchPreview !== patch ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
-              <Text selectable={patchPreview === patch} style={styles.text.patch}>{patchPreview}</Text>
               {prepared && target && (pull === null ? (
                 <Button styles={styles} disabled={busy || checkingEditor} label={busy ? "Creating draft PR" : "Create draft PR"}
                   onPress={() => void publish(prepared)} />
@@ -203,14 +202,16 @@ export function TaskReview({ styles, taskId, onPublished }: {
               ) : <Button styles={styles} label={checkingEditor ? "Checking GitHub file" : "Prepare GitHub edit"} disabled={busy || checkingEditor}
                 onPress={() => void checkEditor(prepared)} />) : null}
               {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch, "Git patch copied.")} /> : null}
+              {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
               {copiedPatch === patch && pull === null ? <NextSteps styles={styles} kind="copy" /> : null}
+              <Text selectable={patchPreview === patch} style={styles.text.patch}>{patchPreview}</Text>
             </>
           )}
           <Button styles={styles} label="Back to review actions" disabled={busy || checkingEditor}
             onPress={() => { setOutcome(null); setPrepared(null); setPull(null); setCopiedPatch(null); setEditor(null); setNotice(null); setReason(""); }} />
         </View>
       )}
-      {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
+      {outcome !== null && patch !== null ? null : notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
     </View>
   );
 }
