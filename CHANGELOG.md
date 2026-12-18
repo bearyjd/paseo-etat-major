@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **Next-step text after a patch or a draft PR.** After **Create draft PR** (task review, milestone, Brainstorm) the screen says to merge the pull request on GitHub, pull the workspace on the host, then tap **Try again**. After **Copy Git patch** it names `git apply --check` and `git apply` (Brainstorm adds `etat-major workspace validate`) and the same pull and **Try again**. Nothing is shown before the action, and the text states no result: it does not say a merged pull request is human acceptance, and it does not claim to know whether the host pulled. The **Review task** card now says that each choice only prepares a Git patch and does not change the workspace. No new control, RPC or stored state.
+
 ## 0.11.9 (2026-12-18)
 
 - Checked the plugin against État-major's default branch (a development build at commit `211bdea`, which still reported `0.7.0`; only the version string was faked): the exact commands the runner runs for Import findings, Link findings, source review and Decision proposal all produced patches that the plugin accepts. Added recordings of those patches (labelled as a development build, not a tagged release) and `tests/exporter-0.8-compat.test.ts`, which also checks that 0.8.0 exporters run every 0.8.0 feature, 0.7.x ones get the plain message, and 0.9.0 and 1.0.0 are refused. The accepted range was already `>=0.1.0 <0.9.0` (brief `>=0.5.1 <0.9.0`); corrected two stale range lines in the README and the exporter code map. No behaviour change, no version bump. The tagged État-major v0.8.0 is the same source: the only change under `src/` between that commit and the tag is the `__version__` line.

@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { reviewStatus, type ReviewPullState, type ReviewStatus } from "../shared/review-contract.ts";
 import { Button } from "./controls.tsx";
 import type { Styles } from "./styles.ts";
+import { NextSteps } from "./NextSteps.tsx";
 import { TaskReview } from "./TaskReview.tsx";
 
 const states: Record<ReviewPullState, string> = {
@@ -88,6 +89,7 @@ export function TaskReviewWorkflow({ styles, taskId, canReview, exportedAt, sess
             <Button styles={styles} label="View review PR" onPress={() => void open(url)} />
             <Button styles={styles} label="Refresh review status" disabled={refreshing} onPress={() => void refresh()} />
           </View>
+          {link.state === "draft" || link.state === "open" ? <NextSteps styles={styles} kind="pr" /> : null}
           {openingError ? <Text accessibilityRole="alert" style={styles.text.warning}>Could not open GitHub. Use the PR link above.</Text> : null}
         </View>
       ) : status?.kind === "unavailable" ? (
