@@ -2,7 +2,7 @@ import type { DiscoverPayload } from "../shared/discover-schema.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { findingId, globalId, localId, researchTarget, type ResearchTarget } from "./links.ts";
-import { errorView, freshness, type ErrorView, type PlanningVm, type RecordRef } from "./view-model.ts";
+import { HOST_FIX, errorView, freshness, type ErrorView, type PlanningVm, type RecordRef } from "./view-model.ts";
 
 // Pure mapping from the validated Discover payload to view rows. Every payload string goes
 // through sanitizeText here, so the screen only ever renders already-clean plain text.
@@ -237,11 +237,13 @@ export function buildDiscoverVm(input: DiscoverInput, now: () => number = Date.n
 const DISCOVER_ERRORS: Partial<Record<ErrorCode, ErrorView>> = {
   EXPORT_FAILED: {
     sentence: "The export did not finish.",
-    hint: "Check that the project has planning records, then run etat-major export discover --json by hand to see the error and tap Try again.",
+    hint: `${HOST_FIX} Check that the project has planning records, then run etat-major export discover --json by hand there to see the error and tap Try again.`,
+    fix: "host",
   },
   SCHEMA_MISMATCH: {
     sentence: "The export has an unexpected shape.",
-    hint: "Update the plugin or etat-major so their Discover schema versions match.",
+    hint: `${HOST_FIX} Update the plugin or etat-major so their Discover schema versions match (check etat-major --version).`,
+    fix: "host",
   },
 };
 

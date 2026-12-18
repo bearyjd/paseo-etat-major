@@ -46,7 +46,7 @@ test("the action stays on the task after a failed lookup and remembers a return 
   const props = { hostId, taskId: TASK, styles: makeStyles(sentinelTheme, { compact: true }), openAgent: (input: Record<string, string>) => opens.push(input) };
   t.after(() => handoff.setSessionReturn(hostId, null));
   press(rt.render(TaskSessionAction, props), "Open linked session");
-  assert.ok(texts(await rt.settle(TaskSessionAction, props)).includes("No accessible session is linked to this task."));
+  assert.ok(texts(await rt.settle(TaskSessionAction, props)).includes(handoff.sessionMissMessage("missing", TASK)));
   assert.equal(opens.length, 0);
   assert.equal(handoff.getSessionReturn(hostId), null);
 

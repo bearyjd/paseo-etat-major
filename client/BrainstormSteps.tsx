@@ -5,7 +5,7 @@ import { Button } from "./controls.tsx";
 import { MAX_APPROACHES, MAX_QUESTIONS, MIN_APPROACHES, addApproach, addQuestion, removeApproach, type Approach, type Draft, type Question } from "./brainstorm-model.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import type { WalkStyles } from "./styles.ts";
-import type { Loaded, PlanningVm } from "./view-model.ts";
+import type { ErrorView, Loaded, PlanningVm } from "./view-model.ts";
 
 // One view per step of the brainstorm walk. None holds state: BrainstormWalk owns the draft.
 
@@ -27,11 +27,11 @@ function Field({ styles, label, value, onChangeText, multiline }: {
   );
 }
 
-function Failed({ styles, view }: { styles: WalkStyles; view: { sentence: string; hint: string } }) {
+function Failed({ styles, view }: { styles: WalkStyles; view: ErrorView }) {
   return (
     <View accessibilityRole="alert" style={styles.cardDanger}>
       <Text style={styles.text.dangerStrong}>{view.sentence}</Text>
-      <Text style={styles.text.body}>{view.hint}</Text>
+      <Text style={styles.text.body}>{view.fix === "settings" ? `${view.hint} Close the brainstorm to open Settings.` : view.hint}</Text>
     </View>
   );
 }

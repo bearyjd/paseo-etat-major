@@ -19,29 +19,31 @@ interface StatusProps {
   readonly paused: boolean;
   readonly nowMs: number;
   readonly onRetry: () => void;
+  readonly onOpenSettings: () => void;
 }
 
-function ErrorCard({ styles, view, extra }: { styles: Styles; view: ErrorView; extra: string }) {
+function ErrorCard({ styles, view, extra, onOpenSettings }: { styles: Styles; view: ErrorView; extra: string; onOpenSettings: () => void }) {
   return (
     <View accessibilityRole="alert" style={styles.cardDanger}>
       <Text style={styles.text.dangerStrong}>{view.sentence}</Text>
       <Text style={styles.text.body}>{`${view.hint} ${extra}`}</Text>
+      {view.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
     </View>
   );
 }
 
-function ExportStatus({ styles, name, loaded, running, paused, nowMs, onRetry }: StatusProps) {
+function ExportStatus({ styles, name, loaded, running, paused, nowMs, onRetry, onOpenSettings }: StatusProps) {
   if (loaded.kind === "loading") return <Text style={styles.text.muted}>{`Loading the ${name} export.`}</Text>;
   const fresh = loaded.kind === "vm" ? freshness(loaded.vm.exportedAt, nowMs) : null;
   return (
     <View style={styles.tight}>
       {loaded.kind === "error" ? (
-        <ErrorCard styles={styles} view={loaded.view} extra="The links that need this export are unknown, not absent." />
+        <ErrorCard styles={styles} view={loaded.view} extra="The links that need this export are unknown, not absent." onOpenSettings={onOpenSettings} />
       ) : (
         <Text style={styles.text.muted}>{`${name} exported ${fresh!.exportedAtText} · ${loaded.vm.version}`}</Text>
       )}
       {loaded.kind === "vm" && loaded.refreshError ? (
-        <ErrorCard styles={styles} view={loaded.refreshError} extra="The links below are from the last export that loaded." />
+        <ErrorCard styles={styles} view={loaded.refreshError} extra="The links below are from the last export that loaded." onOpenSettings={onOpenSettings} />
       ) : null}
       {fresh?.stale ? <Text style={styles.text.warningStrong}>{fresh.stale.sentence}</Text> : null}
       <View style={styles.row}>
@@ -56,29 +58,29 @@ interface TraceActivity {
   readonly onRunningChange?: (running: boolean) => void;
 }
 
-export function TaskTraceSection({ styles, nowMs, planning, task, onOpenDecision, paused = false, onRunningChange }:
-  TraceActivity & { styles: Styles; nowMs: number; planning: PlanningVm; task: TaskRow; onOpenDecision: (decisionId: string) => void }) {
+export function TaskTraceSection({ styles, nowMs, planning, task, onOpenDecision, onOpenSettings, paused = false, onRunningChange }:
+  TraceActivity & { styles: Styles; nowMs: number; planning: PlanningVm; task: TaskRow; onOpenDecision: (decisionId: string) => void; onOpenSettings: () => void }) {
   const get = useRpc(discoverGet);
   const refresh = useRpc(discoverRefresh);
   const { loaded, running, run } = useExport({ get: () => get({}), refresh: () => refresh({}), build: buildDiscoverVm, errorFor: discoverErrorView, onRunningChange }, paused);
   return (
     <View style={styles.stack}>
       <Text style={styles.text.heading}>Why this task</Text>
-      <ExportStatus styles={styles} name="Discover" loaded={loaded} running={running} paused={paused} nowMs={nowMs} onRetry={() => void run(true)} />
+      <ExportStatus styles={styles} name="Discover" loaded={loaded} running={running} paused={paused} nowMs={nowMs} onRetry={() => void run(true)} onOpenSettings={onOpenSettings} />
       <TaskTraceBoard styles={styles} trace={taskTrace(planning, task, loaded.kind === "vm" ? loaded.vm : null)} onOpenDecision={onOpenDecision} />
     </View>
   );
 }
 
-export function DeliverySection({ styles, nowMs, decision, onOpenTask, paused = false, onRunningChange }:
-  TraceActivity & { styles: Styles; nowMs: number; decision: DecisionRow; onOpenTask: (taskId: string) => void }) {
+export function DeliverySection({ styles, nowMs, decision, onOpenTask, onOpenSettings, paused = false, onRunningChange }:
+  TraceActivity & { styles: Styles; nowMs: number; decision: DecisionRow; onOpenTask: (taskId: string) => void; onOpenSettings: () => void }) {
   const get = useRpc(planningGet);
   const refresh = useRpc(planningRefresh);
   const { loaded, running, run } = useExport({ get: () => get({}), refresh: () => refresh({}), build: buildPlanningVm, errorFor: errorView, onRunningChange }, paused);
   return (
     <View style={styles.stack}>
       <Text style={styles.text.heading}>Delivery</Text>
-      <ExportStatus styles={styles} name="Planning" loaded={loaded} running={running} paused={paused} nowMs={nowMs} onRetry={() => void run(true)} />
+      <ExportStatus styles={styles} name="Planning" loaded={loaded} running={running} paused={paused} nowMs={nowMs} onRetry={() => void run(true)} onOpenSettings={onOpenSettings} />
       {loaded.kind === "vm" ? <DeliveryBoard styles={styles} delivery={decisionDelivery(decision, loaded.vm)} onOpenTask={onOpenTask} /> : null}
     </View>
   );

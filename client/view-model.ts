@@ -204,45 +204,51 @@ export function footerSummary(vm: PlanningVm | null, needYou = 0): { short: stri
   };
 }
 
-const ERROR_VIEWS: Record<ErrorCode, { sentence: string; hint: string }> = {
-  NOT_CONFIGURED: { sentence: "État-major is not set up yet.", hint: "Open Settings and set the executable, workspace and project." },
-  EXE_INVALID: { sentence: "The configured executable cannot be used.", hint: "Set an absolute path to etat-major in Settings. It must be a regular file that only its owner can write, in a directory others cannot write to. Install it with its dependencies together, for example in a venv (user-site packages are not loaded)." },
-  VERSION_UNSUPPORTED: { sentence: "This etat-major version is not supported.", hint: "Install a version in the range this plugin supports in a venv (user-site packages are not loaded), then tap Try again." },
-  DISCOVER_UNSUPPORTED: { sentence: "This etat-major version has no Discover export.", hint: "Update etat-major to a version that has export discover, then tap Try again." },
-  WORKSPACE_INVALID: { sentence: "The workspace folder cannot be read.", hint: "Set an absolute path to an existing workspace directory in Settings." },
-  INPUT_INVALID: { sentence: "A recorded input file cannot be used.", hint: "Set absolute paths to readable JSON files of at most 4 MiB in Settings, or clear the field." },
-  TIMEOUT: { sentence: "The export took too long and was stopped.", hint: "Check the workspace size, then tap Try again." },
-  OUTPUT_TOO_LARGE: { sentence: "The export was larger than this plugin accepts.", hint: "Reduce the project size or run the export by hand to inspect it." },
-  EXPORT_FAILED: { sentence: "The export did not finish.", hint: "Run etat-major export planning --json by hand to see the error, then tap Try again." },
-  BAD_JSON: { sentence: "The export was not valid JSON.", hint: "Check that the executable is etat-major and not a wrapper that prints extra text." },
-  SCHEMA_MISMATCH: { sentence: "The export has an unexpected shape.", hint: "Update the plugin or etat-major so their planning schema versions match." },
-  BUSY: { sentence: "Another export is already running.", hint: "Wait a moment, then tap Try again." },
+// Who can fix a problem. "settings": a field on the plugin Settings screen can (the card offers Open Settings).
+// "host": only someone with a shell on the host can (the hint opens with HOST_FIX and there is no Settings button).
+// "none": it clears by itself.
+export type Fix = "settings" | "host" | "none";
+export const HOST_FIX = "This is fixed on the host.";
+type View = { readonly sentence: string; readonly hint: string; readonly fix: Fix };
+const settings = (sentence: string, hint: string): View => ({ sentence, hint, fix: "settings" });
+const host = (sentence: string, hint: string): View => ({ sentence, hint: `${HOST_FIX} ${hint}`, fix: "host" });
+
+const ERROR_VIEWS: Record<ErrorCode, View> = {
+  NOT_CONFIGURED: settings("État-major is not set up yet.", "Open Settings and set the executable, workspace and project."),
+  EXE_INVALID: settings("The configured executable cannot be used.", "Set an absolute path to etat-major in Settings. If the path is right, the file itself is fixed on the host: it must be a regular file that only its owner can write, in a directory others cannot write to. Install it with its dependencies together, for example in a venv (user-site packages are not loaded)."),
+  VERSION_UNSUPPORTED: host("This etat-major version is not supported.", "Run etat-major --version there and install a version in the range this plugin supports in a venv (user-site packages are not loaded), then tap Try again."),
+  DISCOVER_UNSUPPORTED: host("This etat-major version has no Discover export.", "Update etat-major to a version that has export discover (check it with etat-major --version), then tap Try again."),
+  WORKSPACE_INVALID: settings("The workspace folder cannot be read.", "Set an absolute path to an existing workspace directory in Settings. If the path is right, the workspace is fixed on the host: run git pull in it there."),
+  INPUT_INVALID: settings("A recorded input file cannot be used.", "In Settings, set absolute paths to readable JSON files of at most 4 MiB in Pull requests file, Releases file or Understand recording, or clear the field."),
+  TIMEOUT: host("The export took too long and was stopped.", "Check the workspace size there, then tap Try again."),
+  OUTPUT_TOO_LARGE: host("The export was larger than this plugin accepts.", "Reduce the project size or run the export by hand to inspect it."),
+  EXPORT_FAILED: host("The export did not finish.", "Run etat-major export planning --json by hand there to see the error, then tap Try again."),
+  BAD_JSON: settings("The export was not valid JSON.", "In Settings, check that the executable is etat-major and not a wrapper that prints extra text."),
+  SCHEMA_MISMATCH: host("The export has an unexpected shape.", "Update the plugin or etat-major so their planning schema versions match (check etat-major --version)."),
+  BUSY: { sentence: "Another export is already running.", hint: "Wait a moment, then tap Try again.", fix: "none" },
 };
 
 // One sentence and hint per refusal reason. Fixed text only: it never names a path, user or id.
-const EXE_REASON_VIEWS: Record<ExeReason, { sentence: string; hint: string }> = {
-  BAD_PATH: { sentence: "The executable path is not a clean absolute path.", hint: "In Settings, set a full path that starts with / and has no .. parts, at most 4096 characters." },
-  WRONG_NAME: { sentence: "The configured file is not named etat-major.", hint: "In Settings, point at the file called etat-major itself, not a wrapper script or another program." },
-  NOT_FILE_OR_MISSING: { sentence: "The executable is missing or is not a regular file.", hint: "Check that the path exists and is a file, not a directory, then tap Try again." },
-  WRONG_OWNER: { sentence: "The executable is owned by another user.", hint: "It must be owned by the user the Paseo daemon runs as. Reinstall it as that user, then tap Try again." },
-  OWNER_UNKNOWN: { sentence: "The plugin could not tell which user the Paseo daemon runs as.", hint: "The executable cannot be checked without that, so it is not used. Run the Paseo daemon on a platform that reports its user, then tap Try again." },
-  FILE_WRITABLE: { sentence: "The executable can be written by other users.", hint: "Remove group and world write permission from the file, then tap Try again." },
-  UNTRUSTED_DIRECTORY: { sentence: "A parent directory of the executable is writable by others or owned by another user.", hint: "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it, then tap Try again." },
-  INSIDE_WORKSPACE: { sentence: "The executable is inside the workspace folder.", hint: "Anyone who edits the project can change files in the workspace. Install etat-major outside it, then tap Try again." },
-  WILL_NOT_START: { sentence: "The executable passed the checks but did not start.", hint: "Run it by hand with --version as the daemon user. Its interpreter or dependencies may be missing: user-site packages are not loaded, so install them with it, for example in a venv." },
+const EXE_REASON_VIEWS: Record<ExeReason, View> = {
+  BAD_PATH: settings("The executable path is not a clean absolute path.", "In Settings, set a full path that starts with / and has no .. parts, at most 4096 characters."),
+  WRONG_NAME: settings("The configured file is not named etat-major.", "In Settings, point at the file called etat-major itself, not a wrapper script or another program."),
+  NOT_FILE_OR_MISSING: settings("The executable is missing or is not a regular file.", "In Settings, check that the path exists and is a file, not a directory, then tap Try again. If it was never installed, that is fixed on the host."),
+  WRONG_OWNER: host("The executable is owned by another user.", "It must be owned by the user the Paseo daemon runs as. Reinstall it as that user, then tap Try again."),
+  OWNER_UNKNOWN: host("The plugin could not tell which user the Paseo daemon runs as.", "The executable cannot be checked without that, so it is not used. Run the Paseo daemon on a platform that reports its user, then tap Try again."),
+  FILE_WRITABLE: host("The executable can be written by other users.", "Remove group and world write permission from the file, then tap Try again."),
+  UNTRUSTED_DIRECTORY: host("A parent directory of the executable is writable by others or owned by another user.", "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it, then tap Try again."),
+  INSIDE_WORKSPACE: host("The executable is inside the workspace folder.", "Anyone who edits the project can change files in the workspace. Install etat-major outside it, then tap Try again."),
+  WILL_NOT_START: host("The executable passed the checks but did not start.", "Run etat-major --version there as the daemon user. Its interpreter or dependencies may be missing: user-site packages are not loaded, so install them with it, for example in a venv."),
 };
 
 // A reason this plugin does not know (for example from a newer host) shows the general state.
-export const errorView = (code: ErrorCode, reason?: string): { sentence: string; hint: string } =>
+export const errorView = (code: ErrorCode, reason?: string): ErrorView =>
   code === "EXE_INVALID" && reason !== undefined && Object.prototype.hasOwnProperty.call(EXE_REASON_VIEWS, reason) ? EXE_REASON_VIEWS[reason as ExeReason] : ERROR_VIEWS[code];
 
 // Shown when the call to the plugin host itself fails (not an export error code).
-export const LOAD_ERROR_VIEW = {
-  sentence: "Could not reach the plugin host.",
-  hint: "Check that the plugin is running on the host, then tap Try again.",
-} as const;
+export const LOAD_ERROR_VIEW: View = host("Could not reach the plugin host.", "Check that the plugin is running on the host, then tap Try again.");
 
-export type ErrorView = { readonly sentence: string; readonly hint: string };
+export type ErrorView = View;
 export type Loaded<T = PlanningVm> =
   | { readonly kind: "loading" }
   | { readonly kind: "vm"; readonly vm: T; readonly refreshError?: ErrorView }

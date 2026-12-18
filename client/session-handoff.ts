@@ -4,6 +4,15 @@ import { localId } from "./links.ts";
 type Agents = ReturnType<typeof usePaseo>["agents"];
 const TASK_LABEL = "etat-major-task";
 
+// What a miss tells the person. The command is the README's "Open a linked session" instruction with this
+// task's own id; an id that is not in the exporter's format is never printed.
+export function sessionMissMessage(kind: "missing" | "ambiguous", taskId: string): string {
+  const label = `${TASK_LABEL}=${localId(taskId) ?? "<task id>"}`;
+  return kind === "ambiguous"
+    ? `Multiple sessions are linked to this task. Keep the label ${label} on one session only. This screen stays on the task.`
+    : `No accessible session is linked to this task. On the same Paseo host, label an existing session: paseo agent update <agent-id> --label ${label}. This screen stays on the task.`;
+}
+
 export async function findTaskSession(agents: Pick<Agents, "list">, taskId: string) {
   if (localId(taskId) === null) return { kind: "missing" } as const;
   const { entries, pageInfo } = await agents.list({

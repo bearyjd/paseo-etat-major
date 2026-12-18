@@ -12,9 +12,9 @@ import type { Styles } from "./styles.ts";
 type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode; reason?: string };
 
 const errors: Partial<Record<ErrorCode, string>> = {
-  VERSION_UNSUPPORTED: "Project research briefs require État-major v0.5.1 or newer.",
+  VERSION_UNSUPPORTED: "Project research briefs require État-major v0.5.1 or newer. This is fixed on the host: check etat-major --version.",
   BUSY: "The exporter is busy or the project settings changed. Try again.",
-  OUTPUT_TOO_LARGE: "The brief is too large to show here. Generate it in the terminal.",
+  OUTPUT_TOO_LARGE: "The brief is too large to show here. This is fixed on the host: generate it in the terminal there.",
 };
 // A refused executable says which rule failed, with the same fixed text as the other screens.
 function message(brief: { code: ErrorCode; reason?: string }): string {

@@ -4,6 +4,7 @@ import { Text } from "react-native";
 import { useSyncExternalStore } from "react";
 import { PlanningScreen } from "./client/PlanningScreen.tsx";
 import { getSessionReturn, setSessionReturn, subscribeSessionReturn } from "./client/session-handoff.ts";
+import { localId } from "./client/links.ts";
 import { clientSettings } from "./client/settings-def.ts";
 import { makeStyles } from "./client/styles.ts";
 import { getSummary, subscribeSummary } from "./client/summary-store.ts";
@@ -19,7 +20,9 @@ function PlanningEntry({ theme, layout, host, openScreen, currentScreen }: Plugi
   const canReturn = !currentScreen && values?.executable && values.workspace && project;
   const returnTask = canReturn && pendingTask?.startsWith(`${project}/`) ? pendingTask : null;
   const summary = useSyncExternalStore(subscribeSummary, () => getSummary(host.id, project));
-  const label = ["État-major", project, returnTask && "Return to task"].filter(Boolean).join(" · ");
+  // The label names the task it returns to, by its number; an id in an unexpected format gets the plain label.
+  const returnNumber = returnTask && localId(returnTask) ? returnTask.slice(returnTask.indexOf("/") + 1) : null;
+  const label = ["État-major", project, returnTask && (returnNumber ? `Return to task ${returnNumber}` : "Return to task")].filter(Boolean).join(" · ");
   const styles = makeStyles(theme, layout);
   return (
     <SidebarRow
