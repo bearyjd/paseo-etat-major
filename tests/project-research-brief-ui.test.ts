@@ -6,7 +6,7 @@ import { makeStyles } from "../client/styles.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
 
-function panel(reply: unknown, waitForCopy = Promise.resolve()) {
+function panel(reply: unknown, waitForCopy = Promise.resolve(), send: Props | null = null) {
   const rt = hookRuntime();
   const calls: string[][] = [];
   const copied: string[] = [];
@@ -20,8 +20,9 @@ function panel(reply: unknown, waitForCopy = Promise.resolve()) {
     "../shared/contracts.ts": contracts,
     "./controls.tsx": load("controls.tsx"),
     "./view-model.ts": viewModel,
+    "./BriefSend.tsx": { BriefSend: (p: Props) => ({ type: "SendStub", props: { project: p.project, text: p.text, host: p.hostId } }) },
   });
-  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), revision: "1" };
+  const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), revision: "1", send };
   return { calls, copied, settle: () => rt.settle(ProjectResearchBrief, props) };
 }
 
@@ -72,4 +73,20 @@ test("a refused executable shows its own fixed reason, and no reason shows the g
   const p = panel({ ok: false, code: "EXE_INVALID" });
   press(await p.settle(), "Generate project brief");
   assert(texts(await p.settle()).includes(`${general.sentence} ${general.hint}`));
+});
+
+test("Send to session is offered only beside a ready brief and only when a project and host navigation are known", async () => {
+  const target = { hostId: "host-1", project: "harbor", openAgent: () => {} };
+  for (const [send, shown] of [[target, true], [null, false], [{ ...target, project: "" }, false]] as const) {
+    const p = panel({ ok: true, data: "brief text" }, Promise.resolve(), send);
+    const idle = await p.settle();
+    assert(!idle.some(node => node.type === "SendStub"), "not before a brief exists");
+    press(idle, "Generate project brief");
+    const preview = await p.settle();
+    const stub = preview.find(node => node.type === "SendStub");
+    assert.equal(Boolean(stub), shown);
+    if (stub) assert.deepEqual({ ...stub.props }, { project: "harbor", text: "brief text", host: "host-1" });
+    press(preview, "Close brief");
+    assert(!(await p.settle()).some(node => node.type === "SendStub"));
+  }
 });

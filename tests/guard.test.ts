@@ -18,6 +18,14 @@ function sources(dir: string): string[] {
 
 const files = sources(root).map((p) => ({ rel: relative(root, p), text: readFileSync(p, "utf8") }));
 
+// The only files allowed to hold a pattern that is otherwise forbidden everywhere.
+const SEND_MODULE = "client/research-send.ts";
+const ALLOWED: Readonly<Record<string, string>> = {
+  "network fetch outside the GitHub review adapter": "server/github-review.ts",
+  "message send outside the research send module": SEND_MODULE,
+  "session handle outside the research send module": SEND_MODULE,
+};
+
 const CHILD = /(?:from\s*|import\s*\(?\s*|require\s*\(\s*)["'](?:node:)?child_process["']/;
 
 // [name, pattern, sample that must match]
@@ -31,6 +39,8 @@ const FORBIDDEN: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["node:dgram", /["'](?:node:)?dgram["']/, 'import d from "node:dgram"'],
   ["node:worker_threads", /["'](?:node:)?worker_threads["']/, 'import w from "node:worker_threads"'],
   ["network fetch outside the GitHub review adapter", /\bfetch\s*\(|\bglobalThis\.fetch\b/, "await fetch(url)"],
+  ["message send outside the research send module", /\.send\s*\(/, "agents.ref(id).send(text)"],
+  ["session handle outside the research send module", /\bagents\.ref\s*\(/, "agents.ref(id)"],
   ["WebSocket", /\bWebSocket\b/, "new WebSocket(u)"],
   ["XMLHttpRequest", /\bXMLHttpRequest\b/, "new XMLHttpRequest()"],
   ["process.binding", /\bprocess\.binding\b/, "process.binding('tcp_wrap')"],
@@ -58,7 +68,7 @@ test("child_process is imported only from server/runner.ts", () => {
 
 for (const [name, re] of FORBIDDEN) {
   test(`no source uses ${name}`, () => {
-    const allowed = name === "network fetch outside the GitHub review adapter" ? "server/github-review.ts" : null;
+    const allowed = ALLOWED[name] ?? null;
     const offenders = files.filter((f) => f.rel !== allowed && re.test(f.text)).map((f) => f.rel);
     assert.deepEqual(offenders, []);
   });
@@ -73,4 +83,23 @@ test("child_process pattern catches ESM, CJS and .mjs-style requires", () => {
   assert.ok(CHILD.test("const c = require('child_process')"));
   assert.ok(CHILD.test('const { spawn } = require("node:child_process");'));
   assert.ok(SOURCE.test("evil.mjs") && SOURCE.test("evil.cjs") && SOURCE.test("evil.js"));
+});
+
+test("the research send module is the one allowed place that sends, and it only queues", () => {
+  const module = files.find((f) => f.rel === SEND_MODULE);
+  assert.ok(module, "the send module must exist at its allow-listed path");
+  assert.equal(module.text.match(/\.send\s*\(/g)?.length, 1, "exactly one send call");
+  assert.equal(module.text.match(/\bagents\.ref\s*\(/g)?.length, 1, "exactly one session handle");
+  assert.match(module.text, /\.send\([^)]*\{\s*activeTurnBehavior:\s*"queue"\s*\}\s*\)/);
+  assert.doesNotMatch(module.text, /\bsteer\b|\binterrupt\b|\benv\b|\.create\s*\(|\.run\s*\(/);
+});
+
+test("the allow-list names exactly the send module, and its patterns still catch a send elsewhere", () => {
+  assert.deepEqual([...new Set(Object.values(ALLOWED))].sort(), ["client/research-send.ts", "server/github-review.ts"]);
+  for (const sample of ["await agents.ref(id).send(text)", "handle.send(text, { activeTurnBehavior: \"queue\" })", "agents.ref (id)"]) {
+    assert.ok(FORBIDDEN.some(([name, re]) => ALLOWED[name] === SEND_MODULE && re.test(sample)), sample);
+  }
+  // A copy of the module under any other path would be reported.
+  const elsewhere = files.filter((f) => f.rel !== SEND_MODULE && /\.send\s*\(/.test(f.text));
+  assert.deepEqual(elsewhere, []);
 });

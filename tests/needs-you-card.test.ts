@@ -72,7 +72,7 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
   };
   const modules = {
     react: rt.react,
-    "@getpaseo/plugin/client": { useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1" }), useRpc },
+    "@getpaseo/plugin/client": { useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1", values: {} }), useRpc },
     "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
     "../shared/contracts.ts": contracts,
     "./settings-def.ts": { clientSettings: {} },
@@ -503,7 +503,7 @@ test("a decision opened from a task trace and left with Planning still shows tha
   assert.equal((s.seen.trace!.task as { id: string }).id, `${P}/0002`);
 });
 
-test("the Discover tab is opened exactly as before: same props, no queue data, and it is never opened while the queue loads", async () => {
+test("the Discover tab is opened exactly as before: same props plus the optional send target, no queue data, and it is never opened while the queue loads", async () => {
   const held = hold();
   const s = screen(() => exportOf([task({ n: "0010", state: "ready" })]), {}, { discover: () => held.promise });
   let tree = await s.settle();
@@ -513,7 +513,7 @@ test("the Discover tab is opened exactly as before: same props, no queue data, a
   tree = await s.settle();
   press(tree, "Discover");
   tree = await s.settle();
-  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["focusDecision", "nowMs", "onOpenSettings", "onOpenTask", "styles"]);
+  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["focusDecision", "nowMs", "onOpenSettings", "onOpenTask", "send", "styles"]);
   assert.equal(s.seen.discover!.focusDecision, null);
   assert.ok(!texts(tree).some((t) => t.startsWith("Needs you")), "the card belongs to Planning");
 });

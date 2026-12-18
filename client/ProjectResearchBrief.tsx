@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { useRpc } from "@getpaseo/plugin/client";
+import { useRpc, type PluginHostNavigationActions } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { errorView } from "./view-model.ts";
 import { Button } from "./controls.tsx";
+import { BriefSend } from "./BriefSend.tsx";
 import type { Styles } from "./styles.ts";
 
 type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode; reason?: string };
@@ -25,7 +26,14 @@ function message(brief: { code: ErrorCode; reason?: string }): string {
 }
 const FAILED = "Could not generate the brief. Check the project's vision and run the CLI for details.";
 
-export function ProjectResearchBrief({ styles, revision }: { styles: Styles; revision: string }) {
+// Send to session needs all three of these; without them the brief is copy-only.
+export interface SendTarget {
+  readonly hostId: string;
+  readonly project: string;
+  readonly openAgent: PluginHostNavigationActions["openAgent"];
+}
+
+export function ProjectResearchBrief({ styles, revision, send }: { styles: Styles; revision: string; send?: SendTarget | null }) {
   const generate = useRpc(projectBriefGenerate);
   const pending = useRef(false);
   const preview = useRef(0);
@@ -77,6 +85,10 @@ export function ProjectResearchBrief({ styles, revision }: { styles: Styles; rev
             <Button styles={styles} label="Close brief" onPress={close} />
           </View>
           {notice ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
+          {send && send.project ? (
+            <BriefSend key={`${send.hostId}/${send.project}`} styles={styles} hostId={send.hostId} project={send.project}
+              text={brief.text} copy={copyText} openAgent={send.openAgent} />
+          ) : null}
         </>
       ) : (
         <>
