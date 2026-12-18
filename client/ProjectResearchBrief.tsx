@@ -4,7 +4,7 @@ import { useRpc, type PluginHostNavigationActions } from "@getpaseo/plugin/clien
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
-import { errorView } from "./view-model.ts";
+import { errorView, HOST_FIX, type Fix } from "./view-model.ts";
 import { Button } from "./controls.tsx";
 import { BriefSend } from "./BriefSend.tsx";
 import type { Styles } from "./styles.ts";
@@ -12,19 +12,17 @@ import type { Styles } from "./styles.ts";
 type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode; reason?: string };
 
 const errors: Partial<Record<ErrorCode, string>> = {
-  VERSION_UNSUPPORTED: "Project research briefs require État-major v0.5.1 or newer. This is fixed on the host: check etat-major --version.",
+  VERSION_UNSUPPORTED: `Project research briefs require État-major v0.5.1 or newer. ${HOST_FIX} Check etat-major --version.`,
   BUSY: "The exporter is busy or the project settings changed. Try again.",
-  OUTPUT_TOO_LARGE: "The brief is too large to show here. This is fixed on the host: generate it in the terminal there.",
+  OUTPUT_TOO_LARGE: `The brief is too large to show here. ${HOST_FIX} Generate it in the terminal there.`,
 };
-// A refused executable says which rule failed, with the same fixed text as the other screens.
-function message(brief: { code: ErrorCode; reason?: string }): string {
-  if (brief.code === "EXE_INVALID") {
-    const v = errorView(brief.code, brief.reason);
-    return `${v.sentence} ${v.hint}`;
-  }
-  return errors[brief.code] ?? FAILED;
+// Who fixes it comes from the shared views. The card has no Try again button: its Generate button is the retry.
+function view(brief: { code: ErrorCode; reason?: string }): { text: string; fix: Fix } {
+  const own = errors[brief.code];
+  if (own) return { text: own, fix: brief.code === "BUSY" ? "none" : "host" };
+  const v = errorView(brief.code, brief.reason);
+  return { text: `${v.sentence} ${v.hint.replace(/tap Try again/g, "tap Generate project brief again")}`, fix: v.fix };
 }
-const FAILED = "Could not generate the brief. Check the project's vision and run the CLI for details.";
 
 // Send to session needs all three of these; without them the brief is copy-only.
 export interface SendTarget {
@@ -33,7 +31,7 @@ export interface SendTarget {
   readonly openAgent: PluginHostNavigationActions["openAgent"];
 }
 
-export function ProjectResearchBrief({ styles, revision, send }: { styles: Styles; revision: string; send?: SendTarget | null }) {
+export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }: { styles: Styles; revision: string; send?: SendTarget | null; onOpenSettings?: () => void }) {
   const generate = useRpc(projectBriefGenerate);
   const pending = useRef(false);
   const preview = useRef(0);
@@ -94,9 +92,21 @@ export function ProjectResearchBrief({ styles, revision, send }: { styles: Style
         <>
           <Button styles={styles} label={brief.kind === "loading" ? "Generating brief" : "Generate project brief"}
             disabled={brief.kind === "loading"} onPress={() => void run()} />
-          {brief.kind === "error" ? <Text accessibilityRole="alert" style={styles.text.danger}>{message(brief)}</Text> : null}
+          {brief.kind === "error" ? <BriefError styles={styles} brief={brief} onOpenSettings={onOpenSettings} /> : null}
         </>
       )}
     </View>
+  );
+}
+
+// Open Settings only where the screen has a way there and Settings can fix the problem; the brainstorm has none, so it says to close it.
+function BriefError({ styles, brief, onOpenSettings }: { styles: Styles; brief: { code: ErrorCode; reason?: string }; onOpenSettings?: () => void }) {
+  const v = view(brief);
+  const text = v.fix === "settings" && !onOpenSettings ? `${v.text} Close the brainstorm to open Settings.` : v.text;
+  return (
+    <>
+      <Text accessibilityRole="alert" style={styles.text.danger}>{text}</Text>
+      {v.fix === "settings" && onOpenSettings ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
+    </>
   );
 }

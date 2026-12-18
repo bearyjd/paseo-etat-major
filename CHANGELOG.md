@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **The project brief failure card says who fixes the error.** When **Generate project brief** fails, the card now says whether Settings or the host fixes it, with the same sentences as the other error cards. **Open Settings** shows on Discover only for problems a Settings field can fix (not set up, executable path, workspace path, the recorded-file fields, an executable that is not etat-major); host-only problems say "This is fixed on the host." with a documented check and show no button. In the Brainstorm research brief step, which has no path to Settings so a draft is not lost, a Settings-fixable error says to close the brainstorm to open Settings. The old "Check the project's vision and run the CLI for details." line is gone. Wording and one existing button: no new RPC, stored state or control; no path, user id or system error is shown.
+
 ## 0.11.10 (2026-12-18)
 
 - This build changes wording and layout only: what happens next after a patch or draft PR, patch screens that put the action first, Brainstorm saying what each step feeds, and setup errors saying who fixes them. It does not change which records or rows appear.
