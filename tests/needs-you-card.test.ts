@@ -37,11 +37,14 @@ const discoverExport = (i: { decisions?: object[]; research?: object[]; omitted_
     omitted_research: i.omitted_research ?? 0, omitted_decisions: 0, issue_count: 0, query: "" }),
 });
 const CHANGES = { ok: true, changed: 0 };
+const NOT_CONFIGURED = { kind: "not-configured" };
 
 interface Wiring {
   // What each export call answers; a promise lets a test hold the call open.
   discover?: () => unknown;
   changes?: () => unknown;
+  // What the proposal PR call answers; GitHub is not configured by default.
+  proposals?: () => unknown;
   // Every call, in order, as "start name" and "end name".
   log?: string[];
   // Delays asked of setTimeout, run at once.
@@ -59,7 +62,8 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
     state.active += 1;
     state.maxActive = Math.max(state.maxActive, state.active);
     try {
-      return await (name.startsWith("planning.changes") ? (wiring.changes ?? (() => CHANGES))()
+      return await (name.startsWith("proposals") ? (wiring.proposals ?? (() => NOT_CONFIGURED))()
+        : name.startsWith("planning.changes") ? (wiring.changes ?? (() => CHANGES))()
         : name.startsWith("discover") ? (wiring.discover ?? (() => discoverExport()))() : answer());
     } finally {
       state.active -= 1;
@@ -408,7 +412,7 @@ test("exporters run one at a time: Discover starts after Planning has settled an
   assert.deepEqual(log, ["start planning.get", "end planning.get", "start planning.changes"], "not while the changes check runs");
   changes.release(CHANGES);
   await s.settle();
-  assert.deepEqual(log.slice(3), ["end planning.changes", "start discover.get", "end discover.get"]);
+  assert.deepEqual(log.slice(3), ["end planning.changes", "start discover.get", "end discover.get", "start proposals.pending", "end proposals.pending"]);
   assert.equal(s.state.maxActive, 1);
 });
 
@@ -560,4 +564,156 @@ test("the card's secondary controls are at least 48 high, like its rows", async 
   }
   const b = await screen(() => exportOf([task({ n: "1", state: "draft" })], 6)).settle();
   assert.ok(minHeight(b.find((n) => n.type === "Pressable" && texts(hosts(n.props.children)).includes("Open Settings"))!) >= 48);
+});
+
+// Slice 4: proposal PR rows (type 4), the proposals check state, and the sidebar label.
+const PROPOSAL_FAILED = "Proposal PR status could not be checked.";
+const pending = (...proposals: object[]) => ({ kind: "ok", complete: true, proposals });
+const reviewPr = (n: number, task: string, state = "open") => ({ kind: "review", subject: `${P}/${task}`, number: n, state });
+const milestonePr = (n: number, id: string, state = "open") => ({ kind: "milestone", subject: `${P}/${id}`, number: n, state });
+const ready = (n: string) => task({ n, state: "ready" });
+
+test("a pending review proposal PR is a row that opens its task, and only after Discover has loaded", async () => {
+  const log: string[] = [];
+  const s = screen(() => exportOf([ready("0003")]), {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  let tree = await s.settle();
+  assert.ok(log.indexOf("start proposals.pending") > log.indexOf("end discover.get"), log.join(","));
+  assert.equal(log.filter((l) => l === "start proposals.pending").length, 1);
+  assert.deepEqual([...titles(tree)], ["Task 0003"]);
+  const lines = texts(hosts(cardRows(tree)[0]!.props.children));
+  assert.deepEqual([...lines], ["Your proposal PR #17 is open. Merge it on GitHub, then pull the workspace on the host", "Task 0003", "Proposal waiting"]);
+  pressRow(tree, "Task 0003");
+  tree = await s.settle();
+  assert.ok(texts(tree).includes("Back to list"));
+  assert.equal((s.seen.trace!.task as { id: string }).id, `${P}/0003`);
+  assert.equal(s.state.maxActive, 1);
+});
+
+test("a pending milestone proposal PR is a row that opens that milestone", async () => {
+  const seen: { milestone: Props | null } = { milestone: null };
+  const s = screen(() => exportOf([ready("0003")]), { "./MilestoneView.tsx": { MilestoneView: (p: Props) => ((seen.milestone = p), { type: "MilestoneStub", props: {} }) } },
+    { proposals: () => pending(milestonePr(21, "m1", "draft")) });
+  let tree = await s.settle();
+  assert.deepEqual([...chips(tree)], ["Proposal waiting"]);
+  assert.match(texts(hosts(cardRows(tree)[0]!.props.children))[0]!, /^Your proposal PR #21 is a draft\./);
+  pressRow(tree, `${P}/m1`);
+  tree = await s.settle();
+  assert.ok(tree.some((n) => n.type === "MilestoneStub"));
+  assert.equal(seen.milestone!.focus, `${P}/m1`);
+  // The plain Milestones button carries no focus.
+  press(tree, "Planning");
+  tree = await s.settle();
+  press(tree, "Milestones");
+  tree = await s.settle();
+  assert.equal(seen.milestone!.focus, null);
+});
+
+test("merged, closed and unavailable proposal PRs make no row", async () => {
+  for (const state of ["merged", "closed"]) {
+    const tree = await screen(() => exportOf([ready("0003")]), {}, { proposals: () => pending(reviewPr(17, "0003", state), milestonePr(21, "m1", state)) }).settle();
+    assert.deepEqual([...titles(tree)], [], state);
+    assert.ok(texts(tree).includes(CALM), state);
+  }
+});
+
+test("GitHub not configured: no type 4 rows, no error line, and the calm text can show", async () => {
+  const tree = await screen(() => exportOf([ready("0003")]), {}, { proposals: () => ({ kind: "not-configured" }) }).settle();
+  const all = texts(tree);
+  assert.ok(all.includes(CALM));
+  assert.ok(!all.includes(PROPOSAL_FAILED));
+  assert.deepEqual([...titles(tree)], []);
+});
+
+test("a failed proposal check shows the muted line, keeps the other rows and never shows the calm text; one retry only", async () => {
+  for (const [name, answer] of [["unavailable", () => ({ kind: "unavailable" })], ["throws", () => { throw new Error("rpc down"); }], ["garbage", () => ({ nope: 1 })], ["a hostile subject", () => pending({ kind: "review", subject: "<script>alert(1)</script>", number: 1, state: "open" })], ["a PR that could not be read", () => pending(reviewPr(17, "0003", "unavailable"))]] as const) {
+    const log: string[] = [];
+    const s = screen(() => exportOf([ready("0003")]), {}, { log, delays: [], proposals: answer });
+    const tree = await s.settle();
+    assert.ok(texts(tree).includes(PROPOSAL_FAILED), name);
+    assert.ok(!texts(tree).includes(CALM), name);
+    assert.equal(log.filter((l) => l === "start proposals.pending").length, 2, `${name}: one retry, not more`);
+  }
+  const review2 = await screen(() => exportOf(review(2).map(task)), {}, { proposals: () => ({ kind: "unavailable" }) }).settle();
+  assert.deepEqual([...titles(review2)], ["Task 0001", "Task 0002"]);
+  assert.ok(texts(review2).includes(PROPOSAL_FAILED));
+  // The muted line is not the warning style.
+  const line = review2.find((n) => n.type === "Text" && texts([n])[0] === PROPOSAL_FAILED)!;
+  assert.deepEqual(line.props.style, styles.makeStyles(sentinelTheme, { compact: true }).text.muted);
+});
+
+test("a retry that succeeds is used", async () => {
+  let n = 0;
+  const tree = await screen(() => exportOf([ready("0003")]), {}, { proposals: () => (++n === 1 ? { kind: "unavailable" } : pending(reviewPr(17, "0003"))) }).settle();
+  assert.deepEqual([...titles(tree)], ["Task 0003"]);
+  assert.ok(!texts(tree).includes(PROPOSAL_FAILED));
+});
+
+test("while the proposal check has not answered there is no calm text; an incomplete answer says the list may be incomplete", async () => {
+  const wait = hold();
+  const s = screen(() => exportOf([ready("0003")]), {}, { proposals: () => wait.promise });
+  let tree = await s.settle();
+  assert.ok(!texts(tree).includes(CALM));
+  assert.ok(texts(tree).includes("Checking proposal pull requests."));
+  wait.release({ kind: "ok", complete: false, proposals: [] });
+  tree = await s.settle();
+  assert.ok(!texts(tree).includes(CALM));
+  assert.ok(texts(tree).includes("List may be incomplete."));
+});
+
+test("a proposal answer that arrives after a project switch is dropped", async () => {
+  let values: Record<string, string> = { executable: "/bin/em", workspace: "/a", project: P };
+  const old = hold();
+  let asked = 0;
+  const fresh = hold();
+  const s = screen(() => exportOf([ready("0003")]), {}, { values: () => values, proposals: () => (++asked === 1 ? old.promise : fresh.promise) });
+  let tree = await s.settle();
+  assert.equal(asked, 1);
+  values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  await s.settle();
+  old.release(pending(reviewPr(17, "0003")));
+  tree = await s.settle();
+  assert.equal(asked, 2, "the new project asks for its own");
+  assert.deepEqual([...titles(tree)], [], "the old project's proposal never shows, even while the new project's answer is pending");
+  assert.ok(!texts(tree).some((t) => t.includes("#17")));
+  assert.ok(!texts(tree).includes(CALM), "and the new project is not checked yet");
+  fresh.release(pending());
+  tree = await s.settle();
+  assert.ok(texts(tree).includes(CALM));
+});
+
+test("the card keeps its order with a proposal row between the planning rows and the Discover rows, and offers no new control", async () => {
+  const s = screen(() => exportOf([...review(1).map(task), ready("0003")]), {}, {
+    discover: () => discoverExport({ decisions: [decision("0050", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
+  });
+  const tree = await s.settle();
+  assert.deepEqual([...chips(tree)], ["In review", "Proposal waiting", "Decision open"]);
+  const buttons = tree.filter((n) => n.type === "Pressable").flatMap((n) => texts(hosts(n.props.children)));
+  for (const word of ["Approve", "Accept", "Dismiss", "Snooze", "Seen", "Reject", "Mark"]) assert.ok(!buttons.some((b) => b.includes(word)), word);
+});
+
+test("the sidebar label counts only planning-derived rows, matches the card's types 1 to 3, and clears on project switch", async () => {
+  summaryStore.publishSummary("test-host", null, null);
+  let values: Record<string, string> = { executable: "/bin/em", workspace: "/a", project: P };
+  const later = hold();
+  const s = screen(() => (values.project === P ? exportOf([...review(2).map(task), task({ n: "0009", state: "done", refs: { merged: ["PR #9"] } }), ready("0003")]) : later.promise), {}, {
+    values: () => values, discover: () => discoverExport({ decisions: [decision("0050", "proposed"), decision("0051", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
+  });
+  const tree = await s.settle();
+  const cardCount = cardRows(tree).filter((r) => ["In review", "Merged, not accepted", "Records error"].includes(texts(hosts(r.props.children)).at(-1)!)).length;
+  assert.equal(cardCount, 3);
+  assert.ok(texts(tree).includes("Needs you (6)"), "Discover and the PR rows are in the card");
+  const summary = summaryStore.getSummary("test-host", P)!;
+  assert.equal(summary.short, `${cardCount} need you`);
+  assert.match(summary.label, new RegExp(`^État-major: ${cardCount} need you, `));
+  values = { executable: "/bin/em", workspace: "/b", project: "quay" };
+  await s.settle();
+  assert.equal(summaryStore.getSummary("test-host", P), null);
+});
+
+test("with no planning-derived rows the sidebar keeps the task count, even when Discover and PR rows exist", async () => {
+  summaryStore.publishSummary("test-host", null, null);
+  await screen(() => exportOf([ready("0003")]), {}, { discover: () => discoverExport({ decisions: [decision("0050", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")) }).settle();
+  const summary = summaryStore.getSummary("test-host", P)!;
+  assert.equal(summary.short, "1 task");
+  assert.ok(!summary.label.includes("need you"));
 });

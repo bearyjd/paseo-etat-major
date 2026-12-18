@@ -92,12 +92,7 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
       try {
         await privateDirectory(root);
         await privateDirectory(target);
-        let count = 0;
-        for await (const entry of await opendir(target)) {
-          if (++count > MAX_LINKS) throw new Error("Too many review links.");
-          const number = Number(/^([1-9][0-9]*)\.json$/.exec(entry.name)?.[1]);
-          if (entry.isFile() && Number.isSafeInteger(number) && number > newest) newest = number;
-        }
+        newest = await newestNumber(target);
       } catch (error) {
         if (missing(error)) return;
         throw error;
@@ -107,7 +102,49 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
       if (result.number !== newest || subjectOf(result.proposal) !== task) throw new Error("Review link does not match task.");
       return result;
     },
+
+    /**
+     * The newest saved link of every subject saved for this repository and workspace path, newest first.
+     * A folder whose record does not hash back to its own name for this destination, or that cannot be read,
+     * is skipped: it is another destination's link, a stale one or a forged one.
+     */
+    async list(config: GitHubConfig): Promise<Record[]> {
+      const found: Record[] = [];
+      try {
+        await privateDirectory(root);
+        let folders = 0;
+        for await (const entry of await opendir(root)) {
+          if (!entry.isDirectory() || !/^[a-f0-9]{64}$/.test(entry.name)) continue;
+          if (++folders > MAX_LINKS) throw new Error("Too many review links.");
+          const target = join(root, entry.name);
+          try {
+            await privateDirectory(target);
+            const newest = await newestNumber(target);
+            if (!newest) continue;
+            const result = await readRecord(join(target, `${newest}.json`), Record);
+            if (result.number === newest && directory(config, subjectOf(result.proposal)) === target) found.push(result);
+          } catch {
+            continue;
+          }
+        }
+      } catch (error) {
+        if (missing(error)) return [];
+        throw error;
+      }
+      return found.sort((a, b) => b.number - a.number);
+    },
   };
+}
+
+async function newestNumber(target: string): Promise<number> {
+  let newest = 0;
+  let count = 0;
+  for await (const entry of await opendir(target)) {
+    if (++count > MAX_LINKS) throw new Error("Too many review links.");
+    const number = Number(/^([1-9][0-9]*)\.json$/.exec(entry.name)?.[1]);
+    if (entry.isFile() && Number.isSafeInteger(number) && number > newest) newest = number;
+  }
+  return newest;
 }
 
 export const createReviewLinkStore = (root = defaultRoot("reviews")) => createLinkStore(root, ReviewInput, (proposal) => proposal.task);

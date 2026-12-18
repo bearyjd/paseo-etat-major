@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { CAPS } from "../shared/sanitize.ts";
-import { buildDecisionQueue, type ProposalState, type QueueRow } from "../client/decision-queue.ts";
+import { buildDecisionQueue, planningNeedCount, type ProposalState, type QueueRow } from "../client/decision-queue.ts";
 import { buildDiscoverVm, type DiscoverVm } from "../client/discover-view-model.ts";
 import { buildPlanningVm, EVIDENCE_KEYS, type PlanningVm } from "../client/view-model.ts";
 
@@ -83,7 +83,7 @@ test("the live-shaped fixture yields exactly the rows spec section 3 lists", () 
 test("the queue carries no action, verdict, score, dismiss or seen field", () => {
   const r = q(LIVE_PLAN, LIVE_DISC);
   assert.deepEqual(Object.keys(r).sort(), ["blockedCount", "incomplete", "partial", "rows", "sourcesMissing"]);
-  const allowed = ["id", "key", "kind", "linkId", "reasons", "title", "type", "typeLabel", "types"];
+  const allowed = ["id", "key", "kind", "linkId", "proposal", "reasons", "title", "type", "typeLabel", "types"];
   for (const row of r.rows) assert.deepEqual(Object.keys(row).sort(), allowed);
 });
 
@@ -286,4 +286,39 @@ test("the module stays pure: no React, no server, no component imports", async (
   const src = readFileSync(new URL("../client/decision-queue.ts", import.meta.url), "utf8");
   const specs = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(specs.sort(), ["../shared/sanitize.ts", "./discover-view-model.ts", "./links.ts", "./view-model.ts"]);
+});
+
+// Slice 4: which detail a proposal row opens, and the planning-only count the sidebar uses.
+test("4 proposal rows say which record they open; a subject that is not a plain scoped id opens nothing", () => {
+  const p = (o: Partial<ProposalState>): ProposalState => ({ state: "open", number: 7, title: "Add milestone", ...o });
+  const review = q({}, null, [p({ kind: "review", subject: `${P}/0012` })]).rows[0]!;
+  assert.deepEqual([review.proposal, review.linkId], ["review", `${P}/0012`]);
+  const move = q({}, null, [p({ kind: "milestone", subject: `${P}/m1` })]).rows[0]!;
+  assert.deepEqual([move.proposal, move.linkId], ["milestone", `${P}/m1`]);
+  for (const subject of ["../../etc/passwd", "<script>alert(1)</script>", "a/b c", "x".repeat(300), "‮/1", ""]) {
+    const hostile = q({}, null, [p({ kind: "review", subject, title: `‮evil\u0007 ${subject}` })]).rows[0]!;
+    assert.equal(hostile.linkId, null, subject);
+    assert.equal(hostile.proposal, null, subject);
+    assert.doesNotMatch(hostile.title, /[‮\u0007]/);
+  }
+  assert.equal(q({}, null, [p({})]).rows[0]!.proposal, null);
+  assert.equal(q({ tasks: [task("0001", "ready")] }, null).rows.length, 0);
+});
+
+test("merged, closed and unavailable proposals never become rows, whatever record they name", () => {
+  for (const state of ["merged", "closed", "unavailable"] as const) {
+    assert.equal(q({}, null, [{ state, number: 3, title: "x", kind: "review", subject: `${P}/0012` }]).rows.length, 0, state);
+  }
+});
+
+test("planningNeedCount counts rows of types 1 to 3 only, from the Planning export alone", () => {
+  const issue = { path: "tasks/0001.yaml", field: "state", message: "bad", severity: "error", blocking: true };
+  const plan = planning({ tasks: [task("0001", "review"), task("0002", "done", merged), task("0003", "ready")], issues: [issue], features: [feature("0092")] });
+  assert.equal(planningNeedCount(plan), 3);
+  assert.equal(planningNeedCount(null), 0);
+  // The same number as the card's types 1 to 3, with Discover rows and a proposal PR added.
+  const full = buildDecisionQueue(plan, discover({ decisions: [decision("0050", "proposed")], research: [research("0091", "unreviewed")] }),
+    [{ state: "open", number: 4, title: "t", kind: "review", subject: `${P}/0003` }]);
+  assert.equal(full.rows.length, 3 + 1 + 1 + 1 + 1);
+  assert.equal(full.rows.filter((r) => r.type <= 3).length, planningNeedCount(plan));
 });

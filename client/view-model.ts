@@ -191,13 +191,16 @@ export function buildPlanningVm(input: PlanningInput, now: () => number = Date.n
 }
 
 // Sidebar summary: nothing until data exists, then a short visible text and a spoken label.
-export function footerSummary(vm: PlanningVm | null): { short: string; label: string } | null {
+// needYou is the number of "Needs you" rows that come from the Planning export alone (planningNeedCount).
+// When it is above zero the short text says so in place of the task count; otherwise nothing changes.
+export function footerSummary(vm: PlanningVm | null, needYou = 0): { short: string; label: string } | null {
   if (vm === null) return null;
   const count = (state: TaskState): number => vm.lanes.find((l) => l.state === state)?.count ?? 0;
   const issueText = vm.issueCount === 0 ? "no issues" : plural(vm.issueCount, "issue");
+  const need = Number.isSafeInteger(needYou) && needYou > 0 ? needYou : 0;
   return {
-    short: plural(vm.taskCount, "task"),
-    label: `État-major: ${plural(vm.taskCount, "task")}, ${count("blocked")} blocked, ${count("ready")} ready, ${issueText}`,
+    short: need > 0 ? `${need} need you` : plural(vm.taskCount, "task"),
+    label: `État-major: ${need > 0 ? `${need} need you, ` : ""}${plural(vm.taskCount, "task")}, ${count("blocked")} blocked, ${count("ready")} ready, ${issueText}`,
   };
 }
 

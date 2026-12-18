@@ -247,3 +247,17 @@ test("task rows have unique keys even when different ids sanitize to the same st
   assert.equal(rows[0]!.id, rows[1]!.id, "precondition: displayed ids collide");
   assert.equal(new Set(rows.map((r) => r.key)).size, 2);
 });
+
+test("footer summary: with planning-derived rows the short label says how many need you; without them it is unchanged", () => {
+  const v = vm(parse("harbor.json"));
+  const plain = footerSummary(v)!;
+  assert.deepEqual(footerSummary(v, 0), plain);
+  assert.match(plain.short, /^7 tasks$/);
+  const need = footerSummary(v, 3)!;
+  assert.equal(need.short, "3 need you");
+  assert.match(need.label, /^État-major: 3 need you, 7 tasks, 2 blocked/);
+  assert.equal(footerSummary(v, 1)!.short, "1 need you");
+  // Anything that is not a positive whole number leaves the label alone.
+  for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(footerSummary(v, bad), plain, String(bad));
+  assert.equal(footerSummary(null, 5), null);
+});
