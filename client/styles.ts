@@ -34,6 +34,8 @@ function viewStyles(c: Colors, compact: boolean) {
     rowWarning: { ...card, minHeight: MIN_TAP, justifyContent: "center", borderColor: c.statusWarning },
     rowDanger: { ...card, minHeight: MIN_TAP, justifyContent: "center", borderColor: c.statusDanger },
     button,
+    buttonTall: { ...button, minHeight: 48 },
+    cardLink: { ...tab, minHeight: 48 },
     buttonDisabled: { ...button, borderColor: c.border, backgroundColor: c.surface2 },
     tab,
     tabSelected: { ...tab, borderColor: c.accent, backgroundColor: c.accent },

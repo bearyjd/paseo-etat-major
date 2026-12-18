@@ -274,9 +274,11 @@ test("switching project reloads the planning export and drops an answer for the 
   assert.equal(waiting.length, 1);
   values = { executable: "/bin/em", workspace: "/b", project: "quay" };
   await h.rt.settle(PlanningScreen, props);
-  assert.equal(waiting.length, 2, "the other project is asked for");
+  // Exporters run one at a time: the other project is asked for once the export still running has answered.
+  assert.equal(waiting.length, 1, "the other project waits for the running export");
   waiting[0]!(exported());
   let tree = await h.rt.settle(PlanningScreen, props);
+  assert.equal(waiting.length, 2, "the other project is asked for");
   assert.ok(texts(tree).includes("Loading the planning export."), "the late answer for the old project is not shown");
   waiting[1]!({ ok: false, code: "NOT_CONFIGURED" });
   tree = await h.rt.settle(PlanningScreen, props);

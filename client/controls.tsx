@@ -3,14 +3,15 @@ import type { Styles } from "./styles.ts";
 
 // Small themed pieces shared by the Planning and Discover screens.
 
-export function Button({ styles, label, onPress, disabled }: { styles: Styles; label: string; onPress: () => void; disabled?: boolean }) {
+// tall: the 48 high target the "Needs you" card uses for its secondary controls.
+export function Button({ styles, label, onPress, disabled, tall }: { styles: Styles; label: string; onPress: () => void; disabled?: boolean; tall?: boolean }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled) }}
       disabled={disabled}
       onPress={onPress}
-      style={disabled ? styles.buttonDisabled : styles.button}
+      style={disabled ? styles.buttonDisabled : tall ? styles.buttonTall : styles.button}
     >
       <Text style={disabled ? styles.text.buttonDisabled : styles.text.button}>{label}</Text>
     </Pressable>

@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { discoverGet, planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
@@ -18,7 +18,8 @@ import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { buildDecisionQueue, type QueueRow } from "./decision-queue.ts";
-import { NeedsYouCard } from "./NeedsYouCard.tsx";
+import { NeedsYouCard, type DiscoverState } from "./NeedsYouCard.tsx";
+import { buildDiscoverVm, type DiscoverVm } from "./discover-view-model.ts";
 import { makeStyles, type Styles } from "./styles.ts";
 import { publishSummary } from "./summary-store.ts";
 import { findOne, localId } from "./links.ts";
@@ -40,6 +41,27 @@ import {
 // and is rendered as plain Text: no Markdown, no links, no images.
 
 const TICK_MS = 60_000;
+// The server answers BUSY while another export runs. The queue's Discover load tries once more after this.
+const BUSY_RETRY_MS = 1500;
+
+// Exporters run one at a time. Every export call on this screen goes through one lane, so the Planning
+// export, the changes check and the queue's Discover load never overlap.
+function makeLane() {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T,>(job: () => Promise<T>): Promise<T> => {
+    const next = tail.then(job, job);
+    tail = next.then(() => undefined, () => undefined);
+    return next;
+  };
+}
+
+// The Discover export loaded for the queue, tied to the Planning export it was loaded after.
+interface DiscoverSlot {
+  readonly for: PlanningVm;
+  readonly reload: number;
+  readonly state: "ok" | "failed";
+  readonly vm: DiscoverVm | null;
+}
 
 function Section({ styles, title, children }: { styles: Styles; title: string; children: ReactNode }) {
   return (
@@ -199,9 +221,20 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const getRpc = useRpc(planningGet);
   const refreshRpc = useRpc(planningRefresh);
   const changesRpc = useRpc(planningChanges);
-  const rpcs = useRef({ getRpc, refreshRpc, changesRpc });
-  rpcs.current = { getRpc, refreshRpc, changesRpc };
+  const discoverRpc = useRpc(discoverGet);
+  const rpcs = useRef({ getRpc, refreshRpc, changesRpc, discoverRpc });
+  rpcs.current = { getRpc, refreshRpc, changesRpc, discoverRpc };
   const alive = useRef(true);
+  const mounted = useRef(true);
+  const lane = useRef<ReturnType<typeof makeLane> | null>(null);
+  lane.current ??= makeLane();
+  const exclusive = lane.current;
+  const [discover, setDiscover] = useState<DiscoverSlot | null>(null);
+  const discoverRef = useRef<DiscoverSlot | null>(null);
+  const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+  const discoverToken = useRef(0);
+  const discoverJobs = useRef(0);
   const returnTask = localId(params.task ?? "");
   const [page, setPage] = useState<"planning" | "discover" | "milestones" | "brainstorm" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
   // The page the brainstorm was opened from, to return to on close.
@@ -239,7 +272,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setRunning(true);
     let next: Loaded;
     try {
-      const r = await (force ? rpcs.current.refreshRpc({}) : rpcs.current.getRpc({}));
+      const r = await exclusive(() => (force ? rpcs.current.refreshRpc({}) : rpcs.current.getRpc({})));
       next = r.ok
         ? { kind: "vm", vm: buildPlanningVm(r) }
         : { kind: "error", view: errorView(r.code, r.reason), code: r.code };
@@ -258,7 +291,12 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     publishSummary(host.id, vm?.project ?? null, footerSummary(vm));
     setLoaded(settled);
     setRunning(false);
-  }, [host.id]);
+  }, [host.id, exclusive]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     alive.current = true;
@@ -284,6 +322,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setPicked(null);
     setOpen(null);
     setFocusDecision(null);
+    discoverRef.current = null;
+    setDiscover(null);
     publishSummary(host.id, null, null);
     if (page === "planning" || page === "milestones") void run(false);
   }, [loadedSelection]);
@@ -296,15 +336,58 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     // The brainstorm loads its own exports, and one exporter runs at a time.
     if (shownExport === null || page === "settings" || page === "discover" || page === "brainstorm") return;
     let live = true;
-    void rpcs.current.changesRpc({}).then((r) => { if (live) setNewer(r.ok ? r.changed : 0); }, () => undefined);
+    void exclusive(async () => (live ? rpcs.current.changesRpc({}) : null)).then((r) => { if (live && r) setNewer(r.ok ? r.changed : 0); }, () => undefined);
     return () => { live = false; };
-  }, [shownExport, page, nowMs]);
+  }, [shownExport, page, nowMs, exclusive]);
+
+  // The queue's Discover export: loaded once, after the Planning export has settled and the changes check
+  // above has been queued ahead of it, never forced here. BUSY is retried once; any other failure, or a
+  // second BUSY, is "failed" and takes nothing away from the rows Planning already gave. A result is
+  // dropped if the project changed, another load started, or the screen is gone.
+  const vmNow = loaded.kind === "vm" ? loaded.vm : null;
+  useEffect(() => {
+    if (vmNow === null || page !== "planning") return;
+    if (discoverRef.current?.for === vmNow && discoverRef.current.reload === reload) return;
+    const token = ++discoverToken.current;
+    const asked = generation.current;
+    const current = () => mounted.current && discoverToken.current === token && generation.current === asked;
+    const attempt = () => exclusive(async () => (current() ? rpcs.current.discoverRpc({}) : null));
+    discoverJobs.current += 1;
+    setDiscoverBusy(true);
+    void (async () => {
+      let slot: DiscoverSlot | null = null;
+      try {
+        let r = await attempt();
+        if (r !== null && !r.ok && r.code === "BUSY") {
+          if (current()) await new Promise<void>((done) => setTimeout(done, BUSY_RETRY_MS));
+          r = current() ? await attempt() : null;
+        }
+        if (r === null || !current()) return;
+        slot = r.ok ? { for: vmNow, reload, state: "ok", vm: buildDiscoverVm(r) } : { for: vmNow, reload, state: "failed", vm: null };
+      } catch {
+        if (current()) slot = { for: vmNow, reload, state: "failed", vm: null };
+      } finally {
+        discoverJobs.current -= 1;
+        if (mounted.current) setDiscoverBusy(discoverJobs.current > 0);
+      }
+      if (slot !== null && current()) { discoverRef.current = slot; setDiscover(slot); }
+    })();
+    return () => { discoverToken.current += 1; };
+  }, [vmNow, reload, page, exclusive]);
 
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
-  // Discover is not loaded on this screen yet, so the queue is built from Planning alone.
-  const queue = useMemo(() => buildDecisionQueue(vm, null, []), [vm]);
+  // Rows 5 to 9 need the Discover export; until it is loaded the queue is built from Planning alone.
+  const slot = vm !== null && discover?.for === vm && discover.reload === reload ? discover : null;
+  const discoverState: DiscoverState = vm === null ? "not-loaded" : slot === null ? "loading" : slot.state;
+  const queue = useMemo(() => buildDecisionQueue(vm, slot?.vm ?? null, []), [vm, slot]);
+  // The trace and the Discover tab load their own exports; they wait while the queue's load is under way.
+  const exportsBusy = running || discoverBusy || (page === "planning" && discoverState === "loading");
+  const openRecord = (row: QueueRow) => {
+    setFocusDecision(row.kind === "decision" ? row.linkId : null);
+    setPage("discover");
+  };
   const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -315,14 +398,21 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
           {/* The brainstorm has its own Close, so that one tap here cannot discard its draft. */}
           {page === "brainstorm" ? null : <View style={styles.row}>
             {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : traceRunning ? "Waiting for Discover" : "Try again"}
-              disabled={running || traceRunning || page === "settings"} onPress={() => void run(true)} />}
-            <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
+              disabled={running || traceRunning || page === "settings"} onPress={() => {
+                const before = loadedRef.current;
+                // A forced Planning export re-runs first; Discover then loads again (not forced).
+                // A new export does that by itself; when the export did not change, ask for it here.
+                void run(true).then(() => {
+                  if (before.kind === "vm" && loadedRef.current.kind === "vm" && loadedRef.current.vm === before.vm) setReload((n) => n + 1);
+                });
+              }} />}
+            <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} disabled={page === "planning" && discoverBusy} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
             {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => setPage("milestones")} /> : null}
-            {page === "settings" ? null : <Button styles={styles} label="Brainstorm" onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
+            {page === "settings" ? null : <Button styles={styles} label="Brainstorm" disabled={discoverBusy} onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
           </View>}
           {page === "settings" || page === "brainstorm" ? null : (
-            <ProjectSwitcher styles={styles} disabled={running || traceRunning}
+            <ProjectSwitcher styles={styles} disabled={running || traceRunning || discoverBusy}
               request={params.root && params.at ? { root: params.root, at: params.at } : null} />
           )}
         </View>
@@ -378,8 +468,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               onOpen={setOpen}
               defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
               needsYou={(openRow) => (
-                <NeedsYouCard styles={styles} queue={queue} discoverState="not-loaded" exportedAtText={fresh!.exportedAtText}
-                  onOpenRow={openRow} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+                <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} exportedAtText={fresh!.exportedAtText}
+                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : openRow(row))} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
               )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
@@ -390,7 +480,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                   styles={styles}
                   nowMs={nowMs}
                   planning={loaded.vm}
-                  paused={running}
+                  paused={exportsBusy}
                   onRunningChange={setTraceRunning}
                   task={task}
                   onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
