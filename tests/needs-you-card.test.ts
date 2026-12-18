@@ -98,7 +98,7 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
   const setTimeout = (fn: () => void, ms: number) => { wiring.delays?.push(ms); globalThis.setTimeout(fn, 0); return 0; };
   const { PlanningScreen } = load("PlanningScreen.tsx", modules, { setInterval: () => 0, clearInterval: () => {}, setTimeout });
   const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
-  return { seen, state, // Each round renders, lets the calls finish and renders again; Discover starts only after Planning has
+  return { seen, state, rt, step: () => rt.render(PlanningScreen, props), flush: () => new Promise((r) => setImmediate(r)), // Each round renders, lets the calls finish and renders again; Discover starts only after Planning has
     // settled, so it takes a few rounds.
     settle: async (params: Record<string, string> = {}) => {
       let tree: Node[] = [];
@@ -624,14 +624,16 @@ test("GitHub not configured: no type 4 rows, no error line, and the calm text ca
   assert.deepEqual([...titles(tree)], []);
 });
 
-test("a failed proposal check shows the muted line, keeps the other rows and never shows the calm text; one retry only", async () => {
+test("a failed proposal check shows the muted line, keeps the other rows and never shows the calm text; no retry", async () => {
   for (const [name, answer] of [["unavailable", () => ({ kind: "unavailable" })], ["throws", () => { throw new Error("rpc down"); }], ["garbage", () => ({ nope: 1 })], ["a hostile subject", () => pending({ kind: "review", subject: "<script>alert(1)</script>", number: 1, state: "open" })], ["a PR that could not be read", () => pending(reviewPr(17, "0003", "unavailable"))]] as const) {
     const log: string[] = [];
-    const s = screen(() => exportOf([ready("0003")]), {}, { log, delays: [], proposals: answer });
+    const delays: number[] = [];
+    const s = screen(() => exportOf([ready("0003")]), {}, { log, delays, proposals: answer });
     const tree = await s.settle();
     assert.ok(texts(tree).includes(PROPOSAL_FAILED), name);
     assert.ok(!texts(tree).includes(CALM), name);
-    assert.equal(log.filter((l) => l === "start proposals.pending").length, 2, `${name}: one retry, not more`);
+    assert.equal(log.filter((l) => l === "start proposals.pending").length, 1, `${name}: asked once, no retry (the server keeps an unreadable PR for 30 seconds)`);
+    assert.deepEqual(delays, [], `${name}: no wait for a retry`);
   }
   const review2 = await screen(() => exportOf(review(2).map(task)), {}, { proposals: () => ({ kind: "unavailable" }) }).settle();
   assert.deepEqual([...titles(review2)], ["Task 0001", "Task 0002"]);
@@ -641,11 +643,80 @@ test("a failed proposal check shows the muted line, keeps the other rows and nev
   assert.deepEqual(line.props.style, styles.makeStyles(sentinelTheme, { compact: true }).text.muted);
 });
 
-test("a retry that succeeds is used", async () => {
+test("a failed proposal check stays failed until Try again, which asks once more", async () => {
+  const log: string[] = [];
   let n = 0;
-  const tree = await screen(() => exportOf([ready("0003")]), {}, { proposals: () => (++n === 1 ? { kind: "unavailable" } : pending(reviewPr(17, "0003"))) }).settle();
+  const s = screen(() => exportOf([ready("0003")]), {}, { log, proposals: () => (++n === 1 ? { kind: "unavailable" } : pending(reviewPr(17, "0003"))) });
+  let tree = await s.settle();
+  assert.ok(texts(tree).includes(PROPOSAL_FAILED));
+  assert.deepEqual([...titles(tree)], []);
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.equal(log.filter((l) => l === "start proposals.pending").length, 2);
   assert.deepEqual([...titles(tree)], ["Task 0003"]);
   assert.ok(!texts(tree).includes(PROPOSAL_FAILED));
+});
+
+const count = (log: string[], name: string) => log.filter((l) => l === `start ${name}`).length;
+
+test("the proposals are asked once per Planning export: not again for another tab, a task or the list coming back into view", async () => {
+  const log: string[] = [];
+  const same = exportOf([ready("0003")]); // one export, as the server's cache gives it, so coming back to Planning keeps the same vm
+  const s = screen(() => same, {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  let tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1);
+  pressRow(tree, "Task 0003");
+  tree = await s.settle();
+  press(tree, "Back to list");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1, "a task opened and closed");
+  press(tree, "Discover");
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  press(tree, "Milestones");
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1, "another tab and back");
+  assert.equal(count(log, "discover.get"), 1);
+  assert.deepEqual([...titles(tree)], ["Task 0003"], "the row is still there");
+  // A forced Try again replaces the export on screen and asks once more.
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 2);
+});
+
+test("a forced Try again that fails keeps the board, and Discover and the proposals are loaded again", async () => {
+  const log: string[] = [];
+  let fail = false;
+  const s = screen(() => (fail ? { ok: false, code: "EXPORT_FAILED" } : exportOf([ready("0003")])), {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  let tree = await s.settle();
+  assert.equal(count(log, "discover.get"), 1);
+  assert.equal(count(log, "proposals.pending"), 1);
+  fail = true;
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.ok(log.includes("end planning.refresh"));
+  assert.deepEqual([...titles(tree)], ["Task 0003"], "the last export that loaded is still on screen");
+  assert.equal(count(log, "discover.get"), 2, "the export did not change, so Discover is asked for here");
+  assert.equal(count(log, "proposals.pending"), 2);
+  assert.equal(s.state.maxActive, 1);
+});
+
+test("the task trace is paused from the first render of the export until the queue's Discover load has settled", async () => {
+  const wait = hold();
+  const history: unknown[] = [];
+  const stub = { "./TraceSections.tsx": { TaskTraceSection: (p: Props) => (history.push(p.paused), { type: "TraceStub", props: {} }) } };
+  const s = screen(() => exportOf([ready("0003")]), stub, { discover: () => wait.promise });
+  let tree = await s.settle({ task: `${P}/0003` });
+  assert.ok(texts(tree).includes("Back to list"));
+  assert.ok(history.length > 0);
+  assert.ok(history.every((paused) => paused === true), `every render while Discover loads: ${history.join(",")}`);
+  wait.release(discoverExport());
+  history.length = 0;
+  tree = await s.settle({ task: `${P}/0003` });
+  assert.equal(history.at(-1), false);
 });
 
 test("while the proposal check has not answered there is no calm text; an incomplete answer says the list may be incomplete", async () => {
@@ -716,4 +787,106 @@ test("with no planning-derived rows the sidebar keeps the task count, even when 
   const summary = summaryStore.getSummary("test-host", P)!;
   assert.equal(summary.short, "1 task");
   assert.ok(!summary.label.includes("need you"));
+});
+
+// Each guard on a late answer of the queue's two loads, pinned on the screen itself: a load that is no longer
+// current must not start its call, must not wait for a retry, and must not store its answer.
+async function until(s: ReturnType<typeof screen>, log: string[], line: string) {
+  for (let i = 0; i < 10 && !log.includes(line); i += 1) { s.step(); await s.flush(); }
+  assert.ok(log.includes(line), `${line} in ${log.join(",")}`);
+}
+
+test("a Discover load still queued when the screen goes away never starts its call", async () => {
+  const log: string[] = [];
+  const s = screen(() => exportOf(review(1).map(task)), {}, { log });
+  await until(s, log, "end planning.get");
+  s.step(); // starts the Discover load: queued behind the changes check
+  s.rt.unmount();
+  await s.flush();
+  assert.equal(count(log, "discover.get"), 0, log.join(","));
+});
+
+test("a Discover load told BUSY after the screen went away waits for nothing and does not ask again", async () => {
+  const log: string[] = [];
+  const delays: number[] = [];
+  const busy = hold();
+  const s = screen(() => exportOf(review(1).map(task)), {}, { log, delays, discover: () => busy.promise });
+  await until(s, log, "start discover.get");
+  s.rt.unmount();
+  busy.release({ ok: false, code: "BUSY" });
+  await s.flush();
+  await s.flush();
+  assert.equal(count(log, "discover.get"), 1, "no retry");
+  assert.deepEqual(delays, [], "and no wait before one");
+});
+
+test("a Discover answer that arrives after the screen went away is not stored", async () => {
+  const log: string[] = [];
+  const held = hold();
+  const s = screen(() => exportOf(review(1).map(task)), {}, { log, discover: () => held.promise, proposals: () => pending() });
+  await until(s, log, "start discover.get");
+  s.rt.unmount();
+  held.release(discoverExport({ decisions: [decision("0050", "proposed")] }));
+  await s.flush();
+  const tree = await s.settle();
+  assert.deepEqual([...titles(tree)], ["Task 0001"], "no Discover row");
+  assert.ok(texts(tree).includes(LOADING));
+  assert.equal(count(log, "proposals.pending"), 0, "nothing was settled, so nothing follows");
+});
+
+test("a Discover answer that arrives while Planning is not on screen is dropped; coming back loads it again", async () => {
+  const log: string[] = [];
+  const held = hold();
+  let asked = 0;
+  const same = exportOf(review(1).map(task)); // one export, so coming back keeps the same vm
+  const s = screen(() => same, {}, { log, discover: () => (++asked === 1 ? held.promise : discoverExport({ decisions: [decision("0050", "proposed")] })) });
+  await until(s, log, "start discover.get");
+  let tree = await s.settle();
+  press(tree, "Milestones");
+  held.release(discoverExport());
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  assert.equal(count(log, "discover.get"), 2, "the answer given while away was not kept");
+  assert.deepEqual([...titles(tree)], ["Task 0001", "Decision 0050"]);
+});
+
+test("a proposals load still queued when the screen goes away never starts its call", async () => {
+  const log: string[] = [];
+  const s = screen(() => exportOf([ready("0003")]), {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  await until(s, log, "end discover.get");
+  s.step(); // the Discover answer is stored; the proposals load is queued
+  s.rt.unmount();
+  await s.flush();
+  assert.equal(count(log, "proposals.pending"), 0, log.join(","));
+});
+
+test("a proposals answer that arrives after the screen went away is not stored", async () => {
+  const log: string[] = [];
+  const held = hold();
+  const s = screen(() => exportOf([ready("0003")]), {}, { log, proposals: () => held.promise });
+  await until(s, log, "start proposals.pending");
+  s.rt.unmount();
+  held.release(pending(reviewPr(17, "0003")));
+  await s.flush();
+  const tree = await s.settle();
+  assert.deepEqual([...titles(tree)], [], "no proposal row");
+  assert.ok(!texts(tree).includes(CALM), "and the check does not read as done");
+});
+
+test("a proposals answer that arrives while Planning is not on screen is dropped; coming back asks again", async () => {
+  const log: string[] = [];
+  const held = hold();
+  let asked = 0;
+  const same = exportOf([ready("0003")]);
+  const s = screen(() => same, {}, { log, proposals: () => (++asked === 1 ? held.promise : pending(reviewPr(17, "0003"))) });
+  await until(s, log, "start proposals.pending");
+  let tree = await s.settle();
+  press(tree, "Milestones");
+  held.release(pending());
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 2, "the answer given while away was not kept");
+  assert.deepEqual([...titles(tree)], ["Task 0003"]);
 });

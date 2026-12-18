@@ -15,14 +15,18 @@ const head = "d".repeat(40);
 type State = "draft" | "open" | "merged" | "closed" | "unavailable";
 
 // A pilot export with `extra` more tasks, so there are enough records for more links than one call may check.
-async function setup(t: { after: (callback: () => Promise<void>) => void }, extra = 0) {
+async function setup(t: { after: (callback: () => Promise<void>) => void }, extra = 0, foreign = false) {
   const directory = await mkdtemp(join(tmpdir(), "etat-major-proposals-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await cp(new URL("../fixtures/milestone-workspace/", import.meta.url), directory, { recursive: true });
+  await cp(new URL("../fixtures/task-workspace/", import.meta.url), directory, { recursive: true });
   const base = PlanningPayload.parse(JSON.parse(await readFile(new URL("../fixtures/exports/pilot-roadmap.json", import.meta.url), "utf8")));
   const project = base.project;
   const tasks = [...base.tasks, ...Array.from({ length: extra }, (_, i) => ({ ...base.tasks[0]!, id: `${project}/9${String(i).padStart(3, "0")}` }))];
-  const source = { ...base, tasks };
+  // `foreign` puts a task and a milestone of another project into the export, so that the project check on a link
+  // is tested on its own and not only through the record lookup.
+  const other = foreign ? { tasks: [...tasks, { ...base.tasks[0]!, id: "other-project/0012" }], roadmap: base.roadmap ? { ...base.roadmap, milestones: [...base.roadmap.milestones, { ...base.roadmap.milestones[0]!, id: "other-project/m1" }] } : base.roadmap } : { tasks, roadmap: base.roadmap };
+  const source = { ...base, ...other };
   const host = fakeServer({ executable: "/test/etat-major", workspace: directory, project });
   const reviews = createReviewLinkStore(join(directory, "review-links"));
   const milestones = createMilestoneLinkStore(join(directory, "milestone-links"));
@@ -95,8 +99,11 @@ test("an unavailable PR is reported as unavailable, not dropped, and is asked ag
   assert.deepEqual(await s.ask(), { kind: "ok", complete: true, proposals: [{ kind: "review", subject: `${s.project}/0012`, number: 17, state: "unavailable" }] });
   await s.ask();
   assert.equal(s.state.asked.length, 1, "not asked again inside the short window");
-  s.state.clock += PROPOSAL_FAILED_TTL_MS + 1;
   s.state.states.set(17, "open");
+  s.state.clock += 29_999;
+  assert.equal(((await s.ask()) as { proposals: { state: string }[] }).proposals[0]!.state, "unavailable", "30 seconds, not longer or shorter: still the cached answer one millisecond early");
+  assert.equal(s.state.asked.length, 1);
+  s.state.clock += 2;
   assert.equal(((await s.ask()) as { proposals: { state: string }[] }).proposals[0]!.state, "open");
 });
 
@@ -120,12 +127,15 @@ test("at most 10 checks per call, newest first; the rest make the answer incompl
 });
 
 test("a PR state is cached for five minutes and a new proposal PR clears the cache", async (t) => {
+  // The numbers are written out so that changing a constant in the server cannot change the test with it.
+  assert.equal(PROPOSAL_TTL_MS, 300_000);
+  assert.equal(PROPOSAL_FAILED_TTL_MS, 30_000);
   const s = await setup(t);
   await s.milestone(21);
   await s.ask();
   await s.ask();
   assert.equal(s.state.asked.length, 1);
-  s.state.clock += PROPOSAL_TTL_MS - 1;
+  s.state.clock += 299_999;
   await s.ask();
   assert.equal(s.state.asked.length, 1);
   s.state.clock += 2;
@@ -207,4 +217,30 @@ test("two calls at once ask GitHub once per PR", async (t) => {
   const [a, b] = await calls;
   assert.deepEqual(a, b);
   assert.equal(s.state.asked.length, 1);
+});
+
+test("a new review proposal PR clears the cache, so the next call asks GitHub again", async (t) => {
+  const s = await setup(t);
+  await s.review(17, `${s.project}/0013`);
+  await s.ask();
+  await s.ask();
+  assert.equal(s.state.asked.length, 1, "cached");
+  const input = { task: `${s.project}/0012`, reviewer: "Reviewer", outcome: "approve" } as const;
+  const prepared = await s.host.call("etat-major.review.prepare", input);
+  assert.ok(prepared.ok && prepared.draft);
+  const made = await s.host.call("etat-major.review.create-draft", { review: input, digest: (prepared.draft as { digest: string }).digest });
+  assert.deepEqual(made, { ok: true, number: 99, remembered: true });
+  const result = await s.ask() as { proposals: { number: number }[] };
+  assert.deepEqual(result.proposals.map((p) => p.number), [99, 17]);
+  assert.equal(s.state.asked.length, 3, "both PRs were read again, not served from the cache");
+});
+
+test("a link for another project is skipped even when the export holds a record with that id", async (t) => {
+  const s = await setup(t, 0, true);
+  await s.review(7, "other-project/0012");
+  await s.milestone(8, "other-project/m1");
+  assert.deepEqual(await s.ask(), { kind: "ok", complete: true, proposals: [] });
+  assert.deepEqual(s.state.asked, []);
+  await s.review(9);
+  assert.equal(((await s.ask()) as { proposals: unknown[] }).proposals.length, 1, "the same export still lists this project's own link");
 });
