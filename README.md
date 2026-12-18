@@ -88,6 +88,15 @@ The project research brief is available starting with plugin v0.9.0. It requires
 3. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
 
 ## Brainstorm
+### Record a source review and propose a decision
+
+Both need exporter `0.8.0` or newer; an older one gets a plain message and everything else works as before. Neither step sets a record to `reviewed`, writes who decided or when, or approves anything. You do that where you apply the patch.
+
+- **Record a source review.** Open a research record in Discover and choose **Record a source review**. Open every source link yourself first. Type your name as you want it recorded and the review date (nothing is filled in for you). For each finding with a source URL choose the evidence class you found (`firsthand`, `author`, `secondhand`, `opinion` or `unverified`); choosing the same class again removes the finding from the review. If the source has no recorded date you also type the publication date you found. A finding with no source URL stays unsourced and cannot be reviewed here. **Preview patch** runs `etat-major research review propose` and shows the patch and **Copy Git patch**. The record stays `unreviewed` until you change its `status` yourself. État-major refuses a stale record, a date for a source that is already dated, and a superseded record.
+- **Propose a decision.** On the Discover screen choose **Propose a decision**, then type the question, the chosen option, the rationale, at least one alternative you did not take with why, and at least one research reference such as `research:0007#f1`. **Preview patch** runs `etat-major decision propose`. The result is a new `proposed` Decision; État-major refuses evidence that is not a finding of reviewed research. To record the decision you edit the file and set its status and who decided and when.
+
+When [draft publishing](#create-a-github-draft-pr) is configured, each preview also offers **Create draft PR**, which publishes exactly the previewed patch as a draft pull request after its own tap (the plugin prepares it again and refuses if the workspace, the settings or the destination changed). It never merges. Without publishing you copy the patch instead.
+
 
 Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWalk.tsx`). One step shows per screen, with a step counter, **Back** and **Next**.
 
@@ -366,6 +375,8 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal (with the optional `schema` marker added for exporters 0.7.0 and newer) for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.research.import-preview`: runs `research import --preview` on a pasted answer (exporter 0.8.0 or newer) for the configured workspace, using the current settings revision, and returns the patch, the research id and the findings it lists, or the refused field. It writes nothing.
 - `etat-major.research.create-draft`: publishes the combined import and roadmap patches as one draft pull request of new files, only when draft publishing is configured and the preview digest still matches a fresh preview.
+- `etat-major.research.review-prepare` and `etat-major.decision.prepare` (exporter 0.8.0 or newer): run `research review propose` (after reading the record's current revision with `research review revision`) or `decision propose` on the typed fields for the configured workspace, using the current settings revision, check that the patch is the one change asked for, and return it, a draft offer when publishing is configured, or the refused field. They write nothing.
+- `etat-major.research.review-create-draft` and `etat-major.decision.create-draft`: publish the previewed review or Decision patch as a draft pull request, only when draft publishing is configured and the digest still matches a fresh preview.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.

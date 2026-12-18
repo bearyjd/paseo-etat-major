@@ -43,9 +43,10 @@ async function readTaskFile(path: string) {
   }
 }
 
-async function readRecordSource(workspace: string, kind: "tasks" | "milestones", project: string, id: string) {
+async function readRecordSource(workspace: string, kind: "tasks" | "milestones" | "research", project: string, id: string) {
   try {
-    const directory = join(await realpath(workspace), kind, project);
+    // Research records sit directly in `research/`; they belong to no project folder.
+    const directory = kind === "research" ? join(await realpath(workspace), kind) : join(await realpath(workspace), kind, project);
     if (await realpath(directory) !== directory) return;
     const name = await findTaskFile(directory, id);
     if (!name) return;
@@ -58,7 +59,7 @@ async function readRecordSource(workspace: string, kind: "tasks" | "milestones",
     const doc = parseDocument(yaml, { schema: "failsafe", strict: true });
     if (doc.errors.length || doc.warnings.length || !isMap(doc.contents) || doc.get("id") !== id) return;
     if (kind === "tasks" && doc.get("project") !== project) return;
-    return { original, path: `${kind}/${project}/${name}`, opening, yaml, doc, mapping: doc.contents };
+    return { original, path: kind === "research" ? `research/${name}` : `${kind}/${project}/${name}`, opening, yaml, doc, mapping: doc.contents };
   } catch {
     return;
   }
@@ -74,6 +75,11 @@ export async function readMilestoneSource(workspace: string, project: string, mi
   const [milestoneProject, id] = milestone.split("/");
   if (milestoneProject !== project || !id) return;
   return readRecordSource(workspace, "milestones", project, id);
+}
+
+/** One research record by its four-digit id, for rebuilding a proposed review. Read only. */
+export async function readResearchSource(workspace: string, id: string) {
+  return /^\d{4}$/.test(id) ? readRecordSource(workspace, "research", "", id) : undefined;
 }
 
 export async function readTaskReviewDetails(

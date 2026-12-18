@@ -94,7 +94,7 @@ function CitedBy({ styles, vm, row, onOpen }: { styles: Styles; vm: DiscoverVm; 
   );
 }
 
-function ResearchDetail({ styles, row, citedBy }: { styles: Styles; row: ResearchRow; citedBy: ReactNode }) {
+function ResearchDetail({ styles, row, citedBy, review }: { styles: Styles; row: ResearchRow; citedBy: ReactNode; review: ReactNode }) {
   return (
     <View style={styles.stack}>
       <View style={row.needsCheck ? styles.cardWarning : styles.card}>
@@ -113,6 +113,7 @@ function ResearchDetail({ styles, row, citedBy }: { styles: Styles; row: Researc
         </View>
       ))}
       <Notes styles={styles} features={row.features} omitted={row.omitted} />
+      {review}
       {citedBy}
     </View>
   );
@@ -158,9 +159,11 @@ export interface DiscoverBoardProps {
   readonly onOpenDecision: (key: string) => void;
   // Drawn under an open decision: where its features stand in delivery.
   readonly delivery?: (row: DecisionRow) => ReactNode;
+  // Drawn under an open research record: where a person records their own source review.
+  readonly review?: (row: ResearchRow) => ReactNode;
 }
 
-export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery }: DiscoverBoardProps) {
+export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery, review }: DiscoverBoardProps) {
   const decision = section === "decisions" ? vm.decisions.find((d) => d.key === selected) : undefined;
   const research = section === "research" ? vm.research.find((r) => r.key === selected) : undefined;
   if (decision || research) {
@@ -170,7 +173,7 @@ export function DiscoverBoard({ styles, vm, section, selected, onSection, onSele
         {decision ? (
           <DecisionDetail styles={styles} row={decision} delivery={delivery?.(decision)} />
         ) : (
-          <ResearchDetail styles={styles} row={research!} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
+          <ResearchDetail styles={styles} row={research!} review={review?.(research!)} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
         )}
       </View>
     );

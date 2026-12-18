@@ -61,6 +61,8 @@ test("server entry default-exports contribute() returning cleanup, registers onl
   assert.equal(typeof cleanup, "function");
   assert.deepEqual(registered, ["settings"]);
   assert.deepEqual(handled.sort(), [
+    "etat-major.decision.create-draft",
+    "etat-major.decision.prepare",
     "etat-major.discover.get",
     "etat-major.discover.refresh",
     "etat-major.milestone.create-draft",
@@ -76,6 +78,8 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.research-brief.generate",
     "etat-major.research.create-draft",
     "etat-major.research.import-preview",
+    "etat-major.research.review-create-draft",
+    "etat-major.research.review-prepare",
     "etat-major.review.create-draft",
     "etat-major.review.details",
     "etat-major.review.prepare",

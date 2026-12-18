@@ -407,6 +407,8 @@ function discoverViewWith(focusDecision: string | null, answer = reply) {
   const h = host(answer);
   const { DiscoverView } = load("DiscoverView.tsx", {
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
+    "./DecisionPropose.tsx": { DecisionPropose: () => null },
+    "./ResearchReview.tsx": { ResearchReview: () => null },
     ...h.modules,
     "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": controls, "./trace-view-model.ts": traceModel }),
     "./TraceSections.tsx": { DeliverySection: (props: Props) => ((delivery = props), { type: "DeliveryStub", props: {} }) },
