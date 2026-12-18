@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- The **Needs you** card now checks your proposal pull requests once per Planning export, and once more after **Try again**; it no longer asks again each time you come back to the list from a task, Discover or Milestones. The one automatic retry of a failed proposal check is gone: the server keeps a PR it could not read for 30 seconds, so the retry read the same answer. A failed check now says "Proposal PR status could not be checked." until you tap Try again (which can read the same answer if it comes within 30 seconds). A proposal PR made on a task screen shows on the list after the next Try again. Known limit: after Try again on the Discover tab, the card keeps the Discover result it loaded earlier until Planning's own Try again.
+
 ## 0.11.7 (2026-12-18)
 
 - **Summary of what you get.** Planning opens with a **Needs you** card at the top: one row per thing that needs a person (records errors, tasks in Review, merged tasks with no human acceptance, open or postponed decisions, research to review, proposal pull requests that are still open), each with the reason first. If an evidence source is missing the card is a warning, not "nothing to do". There is nothing to approve or dismiss from the card. The sidebar reads "{n} need you" and the board starts on the Review lane when a task is in review. Exporters older than 0.7.0 still work; the accepted range is unchanged (`>=0.1.0 <0.8.0`).

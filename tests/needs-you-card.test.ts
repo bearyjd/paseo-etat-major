@@ -624,14 +624,16 @@ test("GitHub not configured: no type 4 rows, no error line, and the calm text ca
   assert.deepEqual([...titles(tree)], []);
 });
 
-test("a failed proposal check shows the muted line, keeps the other rows and never shows the calm text; one retry only", async () => {
+test("a failed proposal check shows the muted line, keeps the other rows and never shows the calm text; no retry", async () => {
   for (const [name, answer] of [["unavailable", () => ({ kind: "unavailable" })], ["throws", () => { throw new Error("rpc down"); }], ["garbage", () => ({ nope: 1 })], ["a hostile subject", () => pending({ kind: "review", subject: "<script>alert(1)</script>", number: 1, state: "open" })], ["a PR that could not be read", () => pending(reviewPr(17, "0003", "unavailable"))]] as const) {
     const log: string[] = [];
-    const s = screen(() => exportOf([ready("0003")]), {}, { log, delays: [], proposals: answer });
+    const delays: number[] = [];
+    const s = screen(() => exportOf([ready("0003")]), {}, { log, delays, proposals: answer });
     const tree = await s.settle();
     assert.ok(texts(tree).includes(PROPOSAL_FAILED), name);
     assert.ok(!texts(tree).includes(CALM), name);
-    assert.equal(log.filter((l) => l === "start proposals.pending").length, 2, `${name}: one retry, not more`);
+    assert.equal(log.filter((l) => l === "start proposals.pending").length, 1, `${name}: asked once, no retry (the server keeps an unreadable PR for 30 seconds)`);
+    assert.deepEqual(delays, [], `${name}: no wait for a retry`);
   }
   const review2 = await screen(() => exportOf(review(2).map(task)), {}, { proposals: () => ({ kind: "unavailable" }) }).settle();
   assert.deepEqual([...titles(review2)], ["Task 0001", "Task 0002"]);
@@ -641,11 +643,80 @@ test("a failed proposal check shows the muted line, keeps the other rows and nev
   assert.deepEqual(line.props.style, styles.makeStyles(sentinelTheme, { compact: true }).text.muted);
 });
 
-test("a retry that succeeds is used", async () => {
+test("a failed proposal check stays failed until Try again, which asks once more", async () => {
+  const log: string[] = [];
   let n = 0;
-  const tree = await screen(() => exportOf([ready("0003")]), {}, { proposals: () => (++n === 1 ? { kind: "unavailable" } : pending(reviewPr(17, "0003"))) }).settle();
+  const s = screen(() => exportOf([ready("0003")]), {}, { log, proposals: () => (++n === 1 ? { kind: "unavailable" } : pending(reviewPr(17, "0003"))) });
+  let tree = await s.settle();
+  assert.ok(texts(tree).includes(PROPOSAL_FAILED));
+  assert.deepEqual([...titles(tree)], []);
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.equal(log.filter((l) => l === "start proposals.pending").length, 2);
   assert.deepEqual([...titles(tree)], ["Task 0003"]);
   assert.ok(!texts(tree).includes(PROPOSAL_FAILED));
+});
+
+const count = (log: string[], name: string) => log.filter((l) => l === `start ${name}`).length;
+
+test("the proposals are asked once per Planning export: not again for another tab, a task or the list coming back into view", async () => {
+  const log: string[] = [];
+  const same = exportOf([ready("0003")]); // one export, as the server's cache gives it, so coming back to Planning keeps the same vm
+  const s = screen(() => same, {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  let tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1);
+  pressRow(tree, "Task 0003");
+  tree = await s.settle();
+  press(tree, "Back to list");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1, "a task opened and closed");
+  press(tree, "Discover");
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  press(tree, "Milestones");
+  tree = await s.settle();
+  press(tree, "Planning");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 1, "another tab and back");
+  assert.equal(count(log, "discover.get"), 1);
+  assert.deepEqual([...titles(tree)], ["Task 0003"], "the row is still there");
+  // A forced Try again replaces the export on screen and asks once more.
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.equal(count(log, "proposals.pending"), 2);
+});
+
+test("a forced Try again that fails keeps the board, and Discover and the proposals are loaded again", async () => {
+  const log: string[] = [];
+  let fail = false;
+  const s = screen(() => (fail ? { ok: false, code: "EXPORT_FAILED" } : exportOf([ready("0003")])), {}, { log, proposals: () => pending(reviewPr(17, "0003")) });
+  let tree = await s.settle();
+  assert.equal(count(log, "discover.get"), 1);
+  assert.equal(count(log, "proposals.pending"), 1);
+  fail = true;
+  press(tree, "Try again");
+  tree = await s.settle();
+  assert.ok(log.includes("end planning.refresh"));
+  assert.deepEqual([...titles(tree)], ["Task 0003"], "the last export that loaded is still on screen");
+  assert.equal(count(log, "discover.get"), 2, "the export did not change, so Discover is asked for here");
+  assert.equal(count(log, "proposals.pending"), 2);
+  assert.equal(s.state.maxActive, 1);
+});
+
+test("the task trace is paused from the first render of the export until the queue's Discover load has settled", async () => {
+  const wait = hold();
+  const history: unknown[] = [];
+  const stub = { "./TraceSections.tsx": { TaskTraceSection: (p: Props) => (history.push(p.paused), { type: "TraceStub", props: {} }) } };
+  const s = screen(() => exportOf([ready("0003")]), stub, { discover: () => wait.promise });
+  let tree = await s.settle({ task: `${P}/0003` });
+  assert.ok(texts(tree).includes("Back to list"));
+  assert.ok(history.length > 0);
+  assert.ok(history.every((paused) => paused === true), `every render while Discover loads: ${history.join(",")}`);
+  wait.release(discoverExport());
+  history.length = 0;
+  tree = await s.settle({ task: `${P}/0003` });
+  assert.equal(history.at(-1), false);
 });
 
 test("while the proposal check has not answered there is no calm text; an incomplete answer says the list may be incomplete", async () => {

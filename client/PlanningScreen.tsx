@@ -243,6 +243,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [discoverBusy, setDiscoverBusy] = useState(false);
   const [proposals, setProposals] = useState<ProposalsSlot | null>(null);
   const proposalsToken = useRef(0);
+  const proposalsRef = useRef<ProposalsSlot | null>(null);
   const [focusMilestone, setFocusMilestone] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const discoverToken = useRef(0);
@@ -337,6 +338,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     discoverRef.current = null;
     setDiscover(null);
     // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
+    proposalsRef.current = null;
     setProposals(null);
     setFocusMilestone(null);
     publishSummary(host.id, null, null);
@@ -365,7 +367,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     if (discoverRef.current?.for === vmNow && discoverRef.current.reload === reload) return;
     const token = ++discoverToken.current;
     const asked = generation.current;
-    const current = () => mounted.current && discoverToken.current === token && generation.current === asked;
+    const current = () => isCurrentLoad({ mounted: mounted.current, token, latestToken: discoverToken.current, asked, generation: generation.current });
     const attempt = () => exclusive(async () => (current() ? rpcs.current.discoverRpc({}) : null));
     discoverJobs.current += 1;
     setDiscoverBusy(true);
@@ -392,38 +394,33 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
 
   // The proposal PR states for the queue (type 4 rows): asked only after the Discover load has settled, never
   // before. It reads the plugin's saved links and asks GitHub about at most a few; it never starts an export.
-  // One retry at most. A result is dropped if the project changed, another load started, or the screen is gone.
-  // It is asked again when the list comes back into view, so a PR made on a task screen shows up on return.
+  // Asked once per settled Planning export, and once more after a forced Try again; going to another tab and
+  // back, or opening and closing a task, does not ask again. No retry: the server keeps an unreadable PR for 30
+  // seconds, so a retry made a moment later would only read that same answer. A result is dropped if the project
+  // changed, another load started, or the screen is gone.
   const discoverSettled = vmNow !== null && discover?.for === vmNow && discover.reload === reload;
-  const listVisible = open === null;
   useEffect(() => {
     if (vmNow === null || page !== "planning" || !discoverSettled) return;
+    if (proposalsRef.current?.for === vmNow && proposalsRef.current.reload === reload) return;
     const token = ++proposalsToken.current;
     const asked = generation.current;
     const current = () => isCurrentLoad({ mounted: mounted.current, token, latestToken: proposalsToken.current, asked, generation: generation.current });
-    const attempt = async (): Promise<ProposalsLoaded | null> => {
-      try {
-        const r = await exclusive(async () => (current() ? rpcs.current.proposalsRpc({}) : null));
-        return r === null ? null : proposalsFrom(r, vmNow);
-      } catch {
-        return FAILED;
-      }
-    };
     void (async () => {
       let loadedNow: ProposalsLoaded | null;
       try {
-        loadedNow = await attempt();
-        if (loadedNow !== null && loadedNow.state === "failed") {
-          if (current()) await new Promise<void>((done) => setTimeout(done, BUSY_RETRY_MS));
-          loadedNow = current() ? await attempt() : null;
-        }
+        const r = await exclusive(async () => (current() ? rpcs.current.proposalsRpc({}) : null));
+        loadedNow = r === null ? null : proposalsFrom(r, vmNow);
       } catch {
         loadedNow = FAILED;
       }
-      if (loadedNow !== null && current()) setProposals({ for: vmNow, reload, loaded: loadedNow });
+      if (loadedNow !== null && current()) {
+        const slot: ProposalsSlot = { for: vmNow, reload, loaded: loadedNow };
+        proposalsRef.current = slot;
+        setProposals(slot);
+      }
     })();
     return () => { proposalsToken.current += 1; };
-  }, [vmNow, reload, page, discoverSettled, listVisible, exclusive]);
+  }, [vmNow, reload, page, discoverSettled, exclusive]);
 
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
