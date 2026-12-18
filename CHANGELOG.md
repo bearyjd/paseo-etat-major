@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- Link findings now splices the links into the pasted proposals instead of re-serialising them, so big integers, escapes and formatting are kept. A workspace that cannot be copied for the link check now says why (`workspace-too-large`) instead of the generic connection message.
+
 - **Brainstorm now has Import findings and Link findings steps** (nine steps in all). Paste a research answer and preview `etat-major research import --preview`: the patch, the research id and the findings it lists, with **Copy import patch**. Then tick which findings support each proposed feature; the plugin writes `research:<id>#fN` links into the proposals it sends to `research roadmap-preview`, which it checks against a private copy of the workspace that already holds the previewed research. The Patch step shows and copies the import patch followed by the roadmap patch.
 - **Create draft PR for the combined patch**, only when draft publishing is configured, after the full diff is shown, for the unchanged preview. It adds new files only and never merges, reviews a finding or records a Decision.
 - These steps need exporter 0.8.0 or newer and give a plain message with older exporters, which keep every other behaviour. The plugin now accepts exporters `>=0.1.0 <0.9.0`, and the project research brief `>=0.5.1 <0.9.0`.

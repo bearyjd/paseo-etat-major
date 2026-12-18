@@ -41,6 +41,7 @@ const FAILURES: Record<Failure["code"], string> = {
   "settings-changed": "The settings changed, so no patch was made. Prepare it again. If this repeats, copy your notes and reopen the brainstorm.",
   unavailable: "The patch could not be prepared. Check the connection and Settings, then try again.",
   "exporter-too-old": "Linking research needs État-major 0.8.0 or newer. Update État-major, or clear the research answer on Import findings to prepare the roadmap patch alone.",
+  "workspace-too-large": "The workspace is too big or odd to check the links against: it has a link or special file, more than 2,000 entries, more than 8 MiB or folders more than six levels deep. Clear the links to prepare the roadmap patch alone, or tidy the workspace.",
   "import-changed": "The next free research ID changed since you previewed the import. Preview the import again, link the findings again, then prepare the patch.",
 };
 

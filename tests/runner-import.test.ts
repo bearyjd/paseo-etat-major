@@ -120,7 +120,7 @@ test("a workspace that cannot be copied safely gives no preview and the roadmap 
   ];
   for (const [name, extra] of cases) {
     const { h, runner } = setup("0.8.0", {}, extra);
-    assert.deepEqual(await runner.previewRoadmapWithImport(SETTINGS, { answer: ANSWER, researchId: "0008", proposal: PROPOSAL }), { ok: false, code: "unavailable" }, name);
+    assert.deepEqual(await runner.previewRoadmapWithImport(SETTINGS, { answer: ANSWER, researchId: "0008", proposal: PROPOSAL }), { ok: false, code: "workspace-too-large" }, name);
     assert.equal(h.calls.some((c) => c.args[1] === "roadmap-preview"), false, name);
     assert.deepEqual(h.fs.removed, h.fs.made, name);
   }

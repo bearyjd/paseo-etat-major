@@ -486,7 +486,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
         if (imported.id !== input.researchId) return { ok: false, code: "import-changed" };
         const file = parseImportPatch(imported.patch)!.file;
         const copy = join(scope.home, "workspace");
-        if (!(await copyWorkspace(scope.ws, copy))) return failed;
+        if (!(await copyWorkspace(scope.ws, copy))) return { ok: false, code: "workspace-too-large" };
         await d.fs.mkdir(join(copy, "research"), { recursive: true, mode: 0o700 });
         await d.fs.writeFile(join(copy, file.path), file.content, { mode: 0o600 });
         const proposal = join(scope.home, "proposal.json");

@@ -71,3 +71,21 @@ test("text that cannot take links gives null instead of a guess", () => {
   assert.equal(withResearchLinks('{"features":[{"id":"1"}]}', "8", { 0: ["f1"] }), null);
   assert.equal(withResearchLinks('{"features":[{"id":"1"}]}', "0008", { 0: ["F1"] }), null);
 });
+
+test("links are spliced into the pasted text: every other byte is kept, including big integers and escapes", () => {
+  const text = '{"features":[{"id":"1","n":12345678901234567890,"t":"\\u00e9"},\n  {"id":"2","research":[ "research:0007#f1" ],"x":1}],"z":[1,2]}';
+  const out = withResearchLinks(text, "0008", { 0: ["f1"], 1: ["f2"] });
+  assert.equal(
+    out,
+    '{"features":[{"research":["research:0008#f1"],"id":"1","n":12345678901234567890,"t":"\\u00e9"},\n  {"id":"2","research":[ "research:0007#f1","research:0008#f2" ],"x":1}],"z":[1,2]}',
+  );
+  assert.equal(withResearchLinks('{"features":[{}]}', "0008", { 0: ["f1"] }), '{"features":[{"research":["research:0008#f1"]}]}');
+  assert.equal(withResearchLinks('{"features":[{"research":[]}]}', "0008", { 0: ["f1"] }), '{"features":[{"research":["research:0008#f1"]}]}');
+  assert.equal(withResearchLinks('{"features":[{"id":"a{","title":"]\\"," }]}', "0008", { 0: ["f1"] }), '{"features":[{"research":["research:0008#f1"],"id":"a{","title":"]\\"," }]}');
+});
+
+test("a proposal that fits keeps growing by only the bytes of the links", () => {
+  const compact = '{"features":[{"id":"1","title":"' + "a".repeat(100) + '"}]}';
+  const out = withResearchLinks(compact, "0008", { 0: ["f1"] })!;
+  assert.equal(out.length - compact.length, '"research":["research:0008#f1"],'.length);
+});

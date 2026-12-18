@@ -2,7 +2,7 @@ import { FindingId, ResearchId } from "../shared/research-import-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 
 // Pure helpers for the Link findings step. The links the person ticks are kept by the position of the feature in the
-// pasted proposals; the pasted text itself is never edited in place.
+// pasted proposals; the links are spliced into the pasted text, never re-serialised.
 
 const MAX_FEATURES = 20;
 
@@ -81,10 +81,103 @@ export const linkCount = (links: Links): number => Object.values(links).reduce((
 
 const findingNumber = (id: string) => Number(id.slice(1));
 
+interface Span {
+  readonly start: number;
+  readonly end: number;
+}
+interface FeatureSpan extends Span {
+  readonly research: Span | null;
+}
+
+// Offsets of each object in the root `features` array and of its own `research` value. The text already parses and has
+// no repeated key, so a plain scan is enough; strings are skipped whole so braces inside them are not read.
+function featureSpans(text: string): FeatureSpan[] | null {
+  let i = 0;
+  const ws = () => {
+    while (i < text.length && " \t\r\n".includes(text[i]!)) i++;
+  };
+  const str = (): string => {
+    const start = i++;
+    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    return JSON.parse(text.slice(start, ++i)) as string;
+  };
+  // Skips any value and returns its span.
+  const value = (): Span => {
+    ws();
+    const start = i;
+    const c = text[i];
+    if (c === '"') str();
+    else if (c === "{" || c === "[") {
+      let depth = 0;
+      do {
+        const d = text[i]!;
+        if (d === '"') {
+          str();
+          continue;
+        }
+        if (d === "{" || d === "[") depth++;
+        else if (d === "}" || d === "]") depth--;
+        i++;
+      } while (depth > 0);
+    } else while (i < text.length && !",}] \t\r\n".includes(text[i]!)) i++;
+    return { start, end: i };
+  };
+  // Calls `each` with each key and value span of the object at the cursor.
+  const members = (each: (key: string, span: Span) => void) => {
+    i++;
+    ws();
+    while (text[i] !== "}") {
+      const key = str();
+      ws();
+      i++;
+      each(key, value());
+      ws();
+      if (text[i] === ",") i++;
+      ws();
+    }
+    i++;
+  };
+  ws();
+  if (text[i] !== "{") return null;
+  let found: FeatureSpan[] | null = null;
+  const rootStart = i;
+  i = rootStart;
+  i++;
+  ws();
+  while (text[i] !== "}") {
+    const key = str();
+    ws();
+    i++;
+    ws();
+    if (key === "features" && text[i] === "[") {
+      found = [];
+      i++;
+      ws();
+      while (text[i] !== "]") {
+        const start = i;
+        let research: Span | null = null;
+        members((k, span) => {
+          if (k === "research") research = span;
+        });
+        found.push({ start, end: i, research });
+        ws();
+        if (text[i] === ",") i++;
+        ws();
+      }
+      i++;
+    } else value();
+    ws();
+    if (text[i] === ",") i++;
+    ws();
+  }
+  return found;
+}
+
 /**
  * The proposals with `research:<id>#fN` added to each ticked feature's `research` list. With nothing ticked the pasted text
- * is returned unchanged. Null when the text cannot take them (not JSON, a repeated key, a `research` that is not a list, a
- * position that does not exist, or an id that is not a research id and finding id). État-major checks every link.
+ * is returned unchanged. The links are spliced into the text, so every other byte is kept. Null when the text cannot take
+ * them (not JSON, a repeated key, a `research` that is not a list, a position that does not exist, or an id that is not a
+ * research id and finding id). État-major checks every link.
  */
 export function withResearchLinks(text: string, researchId: string, links: Links): string | null {
   const chosen = Object.entries(links).filter(([, ids]) => ids.length > 0);
@@ -92,13 +185,28 @@ export function withResearchLinks(text: string, researchId: string, links: Links
   if (!ResearchId.safeParse(researchId).success) return null;
   const parsed = parseFeatures(text);
   if (typeof parsed === "string") return null;
+  const spans = featureSpans(text);
+  if (!spans || spans.length !== parsed.features.length) return null;
+  const edits: Array<{ at: number; insert: string }> = [];
   for (const [position, ids] of chosen) {
     const feature = parsed.features[Number(position)];
-    if (!feature || ids.some((id) => !FindingId.safeParse(id).success)) return null;
+    const span = spans[Number(position)];
+    if (!feature || !span || ids.some((id) => !FindingId.safeParse(id).success)) return null;
     const existing = feature.research;
     if (existing !== undefined && (!Array.isArray(existing) || existing.some((r) => typeof r !== "string"))) return null;
-    const added = [...ids].sort((a, b) => findingNumber(a) - findingNumber(b)).map((id) => `research:${researchId}#${id}`);
-    feature.research = [...new Set([...((existing as string[] | undefined) ?? []), ...added])];
+    const have = new Set((existing as string[] | undefined) ?? []);
+    const added = [...new Set(ids)].sort((a, b) => findingNumber(a) - findingNumber(b)).map((id) => `research:${researchId}#${id}`).filter((r) => !have.has(r));
+    if (added.length === 0) continue;
+    const items = added.map((r) => JSON.stringify(r)).join(",");
+    if (span.research) {
+      // Right after the last item, or right after the opening bracket of an empty list.
+      let at = span.research.end - 1;
+      while (" \t\r\n".includes(text[at - 1]!)) at--;
+      edits.push({ at, insert: text[at - 1] === "[" ? items : `,${items}` });
+    } else {
+      const empty = /^\{\s*\}$/.test(text.slice(span.start, span.end));
+      edits.push({ at: span.start + 1, insert: `"research":[${items}]${empty ? "" : ","}` });
+    }
   }
-  return JSON.stringify(parsed.root, null, 2);
+  return edits.sort((a, b) => b.at - a.at).reduce((out, e) => out.slice(0, e.at) + e.insert + out.slice(e.at), text);
 }

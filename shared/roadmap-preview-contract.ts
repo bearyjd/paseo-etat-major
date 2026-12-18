@@ -28,7 +28,7 @@ export const RoadmapPreviewResult = z.discriminatedUnion("ok", [
   }),
   z.object({
     ok: z.literal(false),
-    code: z.enum(["refused", "too-large", "unsupported", "settings-changed", "unavailable", "exporter-too-old", "import-changed"]),
+    code: z.enum(["refused", "too-large", "unsupported", "settings-changed", "unavailable", "exporter-too-old", "import-changed", "workspace-too-large"]),
     // Only with `refused`: État-major's field error, without the file it named.
     message: z.string().max(FIELD_ERROR_LIMIT).optional(),
   }),
