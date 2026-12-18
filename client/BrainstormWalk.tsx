@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { researchCreateDraft, researchImportPreview, type ResearchDraftOffer, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { PROPOSAL_LIMIT, roadmapPreview, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
+import { ImportStep, LinkStep, type Imported } from "./BrainstormResearch.tsx";
 import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, RationaleStep } from "./BrainstormSteps.tsx";
 import { STEPS, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
+import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links } from "./research-links.ts";
 import { clientSettings } from "./settings-def.ts";
 import { walkStyles, type Styles, type WalkStyles } from "./styles.ts";
 import { useExport } from "./use-export.ts";
@@ -18,7 +21,18 @@ import { buildPlanningVm, errorView } from "./view-model.ts";
 // the screen discards it. No model or network call, no workspace write and no publishing happen from here.
 
 type Failure = Extract<RoadmapPreviewResult, { ok: false }>;
-type Preview = { readonly kind: "idle" | "busy" } | { readonly kind: "patch"; readonly patch: string } | ({ readonly kind: "failed" } & Omit<Failure, "ok">);
+type Preview =
+  | { readonly kind: "idle" | "busy" }
+  // `research` is set when the patch includes a research import; `offer` only when draft publishing is configured.
+  | { readonly kind: "patch"; readonly patch: string; readonly research?: string; readonly offer?: ResearchDraftOffer; readonly answer?: string; readonly proposal?: string }
+  | ({ readonly kind: "failed" } & Omit<Failure, "ok">);
+
+const DRAFT_ERRORS: Record<Extract<ResearchDraftResult, { ok: false }>["code"], string> = {
+  unavailable: "Draft PR publishing is unavailable on this daemon.",
+  changed: "The workspace, the answer or the destination changed since the preview. Prepare the patch again.",
+  "base-changed": "A file in this patch already exists on GitHub, or the default branch changed. Sync the workspace and prepare the patch again.",
+  "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
+};
 
 const FAILURES: Record<Failure["code"], string> = {
   refused: "État-major did not accept the proposals.",
@@ -26,6 +40,8 @@ const FAILURES: Record<Failure["code"], string> = {
   unsupported: "This exporter cannot preview new records. Update État-major, then prepare the patch again.",
   "settings-changed": "The settings changed, so no patch was made. Prepare it again. If this repeats, copy your notes and reopen the brainstorm.",
   unavailable: "The patch could not be prepared. Check the connection and Settings, then try again.",
+  "exporter-too-old": "Linking research needs État-major 0.8.0 or newer. Update État-major, or clear the research answer on Import findings to prepare the roadmap patch alone.",
+  "import-changed": "The next free research ID changed since you previewed the import. Preview the import again, link the findings again, then prepare the patch.",
 };
 
 // Hidden and reordering characters are shown as a marker; copying keeps what was typed or returned.
@@ -61,6 +77,8 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const getDiscover = useRpc(discoverGet);
   const refreshDiscover = useRpc(discoverRefresh);
   const prepare = useRpc(roadmapPreview);
+  const previewImport = useRpc(researchImportPreview);
+  const createDraft = useRpc(researchCreateDraft);
   const planning = useExport({ get: () => getPlanning({}), refresh: () => refreshPlanning({}), build: buildPlanningVm, errorFor: errorView });
   // One exporter runs at a time, so Discover waits for Planning instead of being told it is busy.
   const discover = useExport({ get: () => getDiscover({}), refresh: () => refreshDiscover({}), build: buildDiscoverVm, errorFor: discoverErrorView },
@@ -71,6 +89,11 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const [notice, setNotice] = useState("");
   const [closing, setClosing] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [imported, setImported] = useState<Imported>({ kind: "idle" });
+  const [links, setLinks] = useState<Links>({});
+  const [pull, setPull] = useState<{ readonly repository: string; readonly number: number } | null>(null);
+  const [publishing, setPublishing] = useState(false);
+  const [draftNotice, setDraftNotice] = useState("");
   // The settings the person last accepted for this draft.
   const [accepted, setAccepted] = useState<Scope | null>(now);
   if (accepted === null && now !== null) setAccepted(now);
@@ -80,15 +103,34 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const project = (accepted ?? now)?.project ?? "";
   // Counts proposal edits and accepted settings, so a late answer for older input is dropped.
   const edition = useRef(0);
+  // Counts edits of the pasted answer, so a late import preview for an older answer is dropped.
+  const answerEdition = useRef(0);
   // The edition being prepared, so a second tap before the next render starts nothing.
   const preparing = useRef<number | null>(null);
 
   function change(next: Draft) {
-    if (next.proposal !== draft.proposal) {
+    const answerChanged = next.answer !== draft.answer;
+    if (next.proposal !== draft.proposal || answerChanged) {
       edition.current += 1;
       setPreview({ kind: "idle" });
+      setPull(null);
+      setDraftNotice("");
+      // The links belong to this proposals text and this answer's findings.
+      setLinks({});
+    }
+    if (answerChanged) {
+      answerEdition.current += 1;
+      setImported({ kind: "idle" });
     }
     setDraft(next);
+  }
+
+  function toggle(feature: number, finding: string) {
+    edition.current += 1;
+    setPreview({ kind: "idle" });
+    setPull(null);
+    setDraftNotice("");
+    setLinks((current) => toggleLink(current, feature, finding));
   }
 
   function go(to: number) {
@@ -126,18 +168,49 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     setAccepted(now);
   }
 
-  const tooBig = utf8Length(draft.proposal) > PROPOSAL_LIMIT;
+  // The proposals as they will be sent: with the ticked findings written in as links when an import was previewed.
+  const withImport = imported.kind === "ok";
+  const proposal = withImport ? withResearchLinks(draft.proposal, imported.id, links) : draft.proposal;
+  const unlinkable = withImport && draft.proposal.trim() !== "" && proposal === null;
+  const sent = proposal ?? draft.proposal;
+  const tooBig = utf8Length(sent) > PROPOSAL_LIMIT;
+
+  async function previewFindings() {
+    if (blocked || draft.answer.trim() === "" || imported.kind === "busy") return;
+    const asked = answerEdition.current;
+    setImported({ kind: "busy" });
+    let next: Imported;
+    try {
+      const result = await previewImport({ answer: draft.answer, revision: accepted.revision });
+      next = result.ok ? { kind: "ok", id: result.id, patch: result.patch, findings: result.findings } : { kind: "failed", code: result.code, message: result.message };
+    } catch {
+      next = { kind: "failed", code: "unavailable" };
+    }
+    // A late answer for an answer that has since changed is dropped.
+    if (answerEdition.current === asked) {
+      edition.current += 1;
+      setPreview({ kind: "idle" });
+      setImported(next);
+      setLinks({});
+    }
+  }
 
   async function preparePatch() {
-    if (blocked || tooBig || !draft.proposal.trim() || preparing.current === edition.current) return;
+    if (blocked || tooBig || unlinkable || !draft.proposal.trim() || preparing.current === edition.current) return;
     const asked = edition.current;
     preparing.current = asked;
     setPreview({ kind: "busy" });
     setNotice("");
     let next: Preview;
     try {
-      const result = await prepare({ proposal: draft.proposal, revision: accepted.revision });
-      next = result.ok ? { kind: "patch", patch: result.patch } : { kind: "failed", code: result.code, message: result.message };
+      const result = await prepare({
+        proposal: sent, revision: accepted.revision,
+        ...(imported.kind === "ok" ? { importAnswer: draft.answer, researchId: imported.id } : {}),
+      });
+      next = !result.ok ? { kind: "failed", code: result.code, message: result.message }
+        : imported.kind === "ok" && result.importPatch !== undefined
+          ? { kind: "patch", patch: result.importPatch + result.patch, research: imported.id, ...(result.draft ? { offer: result.draft, answer: draft.answer, proposal: sent } : {}) }
+          : { kind: "patch", patch: result.patch };
     } catch {
       next = { kind: "failed", code: "unavailable" };
     }
@@ -152,6 +225,29 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     } catch {
       setCopyFailed(true);
       setNotice("Copying is unavailable here. Select the text instead.");
+    }
+  }
+
+  async function publish(current: Extract<Preview, { kind: "patch" }>) {
+    if (publishing || blocked || !current.offer || current.research === undefined || current.answer === undefined || current.proposal === undefined) return;
+    setPublishing(true);
+    setDraftNotice("");
+    try {
+      const reply = await createDraft({ answer: current.answer, proposal: current.proposal, researchId: current.research, revision: accepted.revision, digest: current.offer.digest });
+      if (reply.ok) setPull({ repository: current.offer.repository, number: reply.number });
+      else setDraftNotice(DRAFT_ERRORS[reply.code]);
+    } catch {
+      setDraftNotice(DRAFT_ERRORS["github-failed"]);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function openPull(target: NonNullable<typeof pull>) {
+    try {
+      await openExternalUrl(`https://github.com/${target.repository}/pull/${target.number}`);
+    } catch {
+      setDraftNotice("Could not open GitHub. Use the pull request URL shown above.");
     }
   }
 
@@ -197,19 +293,24 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
         busy={planning.running || discover.running} onRetry={() => void retry()} /> : null}
       {/* Kept mounted, so that a generated brief is still there on return. */}
       <View style={step === 1 ? styles.stack : styles.hidden}><BriefStep styles={styles} revision={accepted?.revision ?? null} /></View>
-      {step === 2 ? <ApproachesStep styles={styles} draft={draft} onChange={change} /> : null}
-      {step === 3 ? <QuestionsStep styles={styles} draft={draft} onChange={change} /> : null}
-      {step === 4 ? <RationaleStep styles={styles} draft={draft} onChange={change} /> : null}
-      {step === 5 ? <ProposalStep styles={styles} draft={draft} onChange={change} /> : null}
-      {step === 6 ? (
+      {step === 2 ? <ImportStep styles={styles} answer={draft.answer} imported={imported} blocked={blocked} canCopy={canCopy} copyFailed={copyFailed}
+        onAnswer={(answer) => change({ ...draft, answer })} onPreview={() => void previewFindings()} onCopy={(text) => void copy(text, "Import patch copied.")} /> : null}
+      {step === 3 ? <ApproachesStep styles={styles} draft={draft} onChange={change} /> : null}
+      {step === 4 ? <QuestionsStep styles={styles} draft={draft} onChange={change} /> : null}
+      {step === 5 ? <RationaleStep styles={styles} draft={draft} onChange={change} /> : null}
+      {step === 6 ? <ProposalStep styles={styles} draft={draft} onChange={change} /> : null}
+      {step === 7 ? <LinkStep styles={styles} imported={imported} features={proposedFeatures(draft.proposal)} links={links} onToggle={toggle} /> : null}
+      {step === 8 ? (
         <View style={styles.loose}>
           <View style={styles.card}>
             <Text style={styles.text.heading}>Git patch</Text>
             {draft.proposal.trim() === "" ? <Text style={styles.text.warning}>No proposals yet. Go back to Proposals and paste the JSON object.</Text> : null}
             {tooBig ? <Text style={styles.text.warning}>The proposals are over the 64 KiB limit. Go back to Proposals and shorten them.</Text> : null}
             {now === null ? <Text style={styles.text.warning}>Settings are not ready yet.</Text> : null}
+            {unlinkable ? <Text style={styles.text.warning}>The links cannot be added because a feature's research is not a list. Go back to Proposals and correct it, or untick the links.</Text> : null}
+            {withImport ? <Text style={styles.text.muted}>{`This patch will include research ${imported.id}${linkCount(links) ? ` and ${linkCount(links)} ${linkCount(links) === 1 ? "link" : "links"}` : ""}.`}</Text> : null}
             <Button styles={styles} label={preview.kind === "busy" ? "Preparing patch" : "Prepare patch"}
-              disabled={preview.kind === "busy" || blocked || tooBig || draft.proposal.trim() === ""} onPress={() => void preparePatch()} />
+              disabled={preview.kind === "busy" || blocked || tooBig || unlinkable || draft.proposal.trim() === ""} onPress={() => void preparePatch()} />
             {shown.kind === "failed" ? (
               <View accessibilityRole="alert" style={styles.cardDanger}>
                 <Text style={styles.text.dangerStrong}>{FAILURES[shown.code]}</Text>
@@ -220,9 +321,23 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
             ) : null}
             {shown.kind === "patch" ? (
               <>
+                {shown.research !== undefined ? <Text style={styles.text.strong}>{`Includes research ${shown.research}: its findings stay ai-generated and unreviewed.`}</Text> : null}
                 <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review. New features stay proposed and checkpoints unverified.</Text>
                 <Text selectable={visible(shown.patch) === shown.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(shown.patch)}</Text>
                 {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(shown.patch, "Git patch copied.")} /> : null}
+                {pull ? (
+                  <>
+                    <Text style={styles.text.success}>{`Draft PR #${pull.number} created in ${pull.repository}.`}</Text>
+                    <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
+                    <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
+                  </>
+                ) : shown.offer ? (
+                  <>
+                    <Text style={styles.text.body}>{`Publishing sends ${shown.offer.files} new files to ${shown.offer.repository} as a draft pull request. The diff above is what is sent.`}</Text>
+                    <Button styles={styles} label={publishing ? "Publishing draft PR" : "Create draft PR"} disabled={publishing} onPress={() => void publish(shown)} />
+                  </>
+                ) : null}
+                {draftNotice ? <Text accessibilityRole="alert" style={styles.text.warning}>{draftNotice}</Text> : null}
               </>
             ) : null}
           </View>

@@ -8,7 +8,9 @@ import * as viewModel from "../client/view-model.ts";
 import * as contracts from "../shared/contracts.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
+import * as importContract from "../shared/research-import-contract.ts";
 import * as previewContract from "../shared/roadmap-preview-contract.ts";
+import * as researchLinks from "../client/research-links.ts";
 import * as sanitize from "../shared/sanitize.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, hosts, load, press, texts, type Node, type Props } from "./ui-harness.ts";
@@ -19,13 +21,14 @@ const PATCH = "diff --git a/features/harbor/0099-roadmap.md b/features/harbor/00
 
 const ready = (revision = "1", project = "harbor") => ({ status: "ready", revision, values: { project } });
 
-function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown, clipboard = true) {
+function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown, clipboard = true, research: (name: string, input: unknown) => unknown = () => ({ ok: false, code: "unavailable" })) {
   const rt = hookRuntime();
   let settings: unknown = ready();
   const timers: Array<() => void> = [];
   const calls: Array<[string, unknown]> = [];
   const copied: string[] = [];
   const closed: true[] = [];
+  const opened: string[] = [];
   const answer = exports ?? ((name: string) => name.startsWith("etat-major.planning")
     ? envelope(PlanningPayload.parse(read("harbor-0.6.json")))
     : envelope(DiscoverPayload.parse(read("harbor-discover.json"))));
@@ -39,21 +42,34 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: (p: Props) => ({ type: "BriefStub", props: { revision: p.revision } }) },
     "../shared/roadmap-preview-contract.ts": previewContract,
   });
+  const researchSteps = load("BrainstormResearch.tsx", {
+    "react-native": rn,
+    "./controls.tsx": controls,
+    "./research-links.ts": researchLinks,
+    "../shared/research-import-contract.ts": importContract,
+    "../shared/roadmap-preview-contract.ts": previewContract,
+    "../shared/sanitize.ts": sanitize,
+  });
   const { BrainstormView } = load("BrainstormWalk.tsx", {
     react: rt.react,
     "react-native": rn,
     "@getpaseo/plugin/client": {
       useSettings: () => settings,
+      openExternalUrl: async (url: string) => void opened.push(url),
       useRpc: (c: { name: string }) => async (input: { proposal: string; revision: string }) => {
         calls.push([c.name, input]);
-        return c.name === previewContract.roadmapPreview.name ? preview(input) : answer(c.name);
+        if (c.name === previewContract.roadmapPreview.name) return preview(input);
+        return c.name.startsWith("etat-major.research.") ? research(c.name, input) : answer(c.name);
       },
     },
     "@getpaseo/plugin/client/ui": ui,
     "../shared/contracts.ts": contracts,
     "../shared/roadmap-preview-contract.ts": previewContract,
+    "../shared/research-import-contract.ts": importContract,
     "../shared/sanitize.ts": sanitize,
     "./BrainstormSteps.tsx": steps,
+    "./BrainstormResearch.tsx": researchSteps,
+    "./research-links.ts": researchLinks,
     "./brainstorm-model.ts": brainstormModel,
     "./controls.tsx": controls,
     "./settings-def.ts": { clientSettings: {} },
@@ -73,8 +89,8 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
   };
   const goTo = async (step: number) => {
     let tree = await settle();
-    for (let i = 0; i < 8; i++) {
-      const at = Number(/^Step (\d) of 7/.exec(texts(tree).find((t) => t.startsWith("Step ")) ?? "")![1]);
+    for (let i = 0; i < 10; i++) {
+      const at = Number(/^Step (\d) of 9/.exec(texts(tree).find((t) => t.startsWith("Step ")) ?? "")![1]);
       if (at === step) return tree;
       tree = await tap(at < step ? "Next" : "Back");
     }
@@ -85,7 +101,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     await settle();
     return settle();
   };
-  return { calls, copied, closed, timers, settle, tap, type, goTo, configure };
+  return { calls, copied, closed, opened, timers, settle, tap, type, goTo, configure };
 }
 
 const has = (tree: Node[], text: string) => texts(tree).some((t) => t.includes(text));
@@ -93,21 +109,21 @@ const button = (tree: Node[], label: string) => tree.find((n) => n.type === "Pre
 const disabled = (tree: Node[], label: string) => Boolean(button(tree, label)?.props.disabled);
 const inputs = (tree: Node[]) => tree.filter((n) => n.type === "TextInput").map((n) => String(n.props.accessibilityLabel));
 
-test("the walk has seven counted steps with Back and Next, and loads planning before Discover", async () => {
+test("the walk has nine counted steps with Back and Next, and loads planning before Discover", async () => {
   const w = walk();
   await w.settle();
   await w.settle();
   let tree = await w.settle();
   assert.deepEqual(w.calls.map(([name]) => name), ["etat-major.planning.get", "etat-major.discover.get"]);
-  assert.ok(has(tree, "Step 1 of 7: What exists"));
+  assert.ok(has(tree, "Step 1 of 9: What exists"));
   assert.equal(disabled(tree, "Back"), true);
-  const titles = ["Research brief", "Approaches", "Questions", "Why this order", "Proposals", "Patch"];
+  const titles = ["Research brief", "Import findings", "Approaches", "Questions", "Why this order", "Proposals", "Link findings", "Patch"];
   for (const [i, title] of titles.entries()) {
     tree = await w.tap("Next");
-    assert.ok(has(tree, `Step ${i + 2} of 7: ${title}`), title);
+    assert.ok(has(tree, `Step ${i + 2} of 9: ${title}`), title);
   }
   assert.equal(button(tree, "Next"), undefined);
-  assert.ok(has(await w.tap("Back"), "Step 6 of 7: Proposals"));
+  assert.ok(has(await w.tap("Back"), "Step 8 of 9: Link findings"));
 });
 
 test("the first step lists features, milestones and every decision including rejected and postponed ones", async () => {
@@ -129,7 +145,7 @@ test("a failed export is said on the first step and does not stop the walk", asy
   const tree = await w.settle();
   assert.ok(has(tree, discoverModel.discoverErrorView("EXPORT_FAILED").sentence));
   assert.ok(button(tree, "Try again"));
-  assert.ok(has(await w.tap("Next"), "Step 2 of 7"));
+  assert.ok(has(await w.tap("Next"), "Step 2 of 9"));
 });
 
 test("the brief step reuses the project research brief with the settings revision", async () => {
@@ -140,7 +156,7 @@ test("the brief step reuses the project research brief with the settings revisio
 
 test("two or three approaches, one picked in words, with why not for the others", async () => {
   const w = walk();
-  let tree = await w.goTo(3);
+  let tree = await w.goTo(4);
   assert.deepEqual(inputs(tree).filter((l) => l.endsWith(" name")), ["Approach 1 name", "Approach 2 name"]);
   assert.equal(button(tree, "Remove approach 1"), undefined);
   tree = await w.tap("Add a third approach");
@@ -160,7 +176,7 @@ test("two or three approaches, one picked in words, with why not for the others"
 
 test("at most five questions, and an unanswered one stays visibly open", async () => {
   const w = walk();
-  await w.goTo(4);
+  await w.goTo(5);
   let tree = await w.settle();
   for (let i = 0; i < 5; i++) tree = await w.tap("Add a question");
   assert.equal(inputs(tree).filter((l) => l.startsWith("Question")).length, 5);
@@ -172,19 +188,19 @@ test("at most five questions, and an unanswered one stays visibly open", async (
 
 test("the patch step offers the patch and the notes with their own Copy buttons", async () => {
   const w = walk();
-  await w.goTo(3);
+  await w.goTo(4);
   await w.type("Approach 1 name", "Notify by push");
   await w.type("Approach 2 name", "Weekly digest");
   await w.tap("Pick approach 1");
   await w.type("Approach 2 why not", "Too slow");
-  await w.goTo(4);
+  await w.goTo(5);
   await w.tap("Add a question");
   await w.type("Question 1", "How fast?");
-  await w.goTo(5);
-  await w.type("Why this order", "MoSCoW: alerts are a must.");
   await w.goTo(6);
+  await w.type("Why this order", "MoSCoW: alerts are a must.");
+  await w.goTo(7);
   await w.type("Proposals JSON", "{\"milestones\":[]}");
-  let tree = await w.goTo(7);
+  let tree = await w.goTo(9);
   assert.ok(has(tree, "becomes a Decision only when you record one"));
   tree = await w.tap("Prepare patch");
   assert.equal(JSON.stringify(w.calls.at(-1)), JSON.stringify(["etat-major.roadmap.preview", { proposal: "{\"milestones\":[]}", revision: "1" }]));
@@ -196,16 +212,16 @@ test("the patch step offers the patch and the notes with their own Copy buttons"
     assert.ok(w.copied[1]!.includes(part), part);
   }
   // Changing the proposals drops the old patch.
-  await w.goTo(6);
+  await w.goTo(7);
   await w.type("Proposals JSON", "{}");
-  assert.equal(has(await w.goTo(7), PATCH), false);
+  assert.equal(has(await w.goTo(9), PATCH), false);
 });
 
 test("a refusal names the field in the user's words and keeps the notes available", async () => {
   const w = walk(() => ({ ok: false, code: "refused", message: "Field 'features.1.id': id already exists" }));
-  await w.goTo(6);
-  await w.type("Proposals JSON", "{}");
   await w.goTo(7);
+  await w.type("Proposals JSON", "{}");
+  await w.goTo(9);
   const tree = await w.tap("Prepare patch");
   assert.ok(has(tree, "Field 'features.1.id': id already exists"));
   assert.ok(has(tree, "That is feature 2 in your list."));
@@ -217,19 +233,19 @@ test("a refusal names the field in the user's words and keeps the notes availabl
 test("a late patch for proposals that have since changed is discarded", async () => {
   let finish!: (value: unknown) => void;
   const w = walk(() => new Promise((resolve) => (finish = resolve)));
-  await w.goTo(6);
-  await w.type("Proposals JSON", "{}");
   await w.goTo(7);
+  await w.type("Proposals JSON", "{}");
+  await w.goTo(9);
   await w.tap("Prepare patch");
-  await w.goTo(6);
+  await w.goTo(7);
   await w.type("Proposals JSON", "{ }");
   finish({ ok: true, patch: PATCH });
-  assert.equal(has(await w.goTo(7), PATCH), false);
+  assert.equal(has(await w.goTo(9), PATCH), false);
 });
 
 test("proposals over 64 KiB are refused on screen without a call, and never cut", async () => {
   const w = walk();
-  await w.goTo(6);
+  await w.goTo(7);
   const big = "é".repeat(previewContract.PROPOSAL_LIMIT / 2 + 1);
   const tree = await w.type("Proposals JSON", big);
   const box = tree.find((n) => n.props.accessibilityLabel === "Proposals JSON")!;
@@ -237,7 +253,7 @@ test("proposals over 64 KiB are refused on screen without a call, and never cut"
   assert.equal(box.props.maxLength, undefined);
   assert.equal(box.props.autoCorrect, false);
   assert.ok(has(tree, "over the 64 KiB limit"));
-  assert.equal(disabled(await w.goTo(7), "Prepare patch"), true);
+  assert.equal(disabled(await w.goTo(9), "Prepare patch"), true);
 });
 
 test("closing an empty walk is immediate; a draft asks first", async () => {
@@ -245,7 +261,7 @@ test("closing an empty walk is immediate; a draft asks first", async () => {
   await empty.tap("Close brainstorm");
   assert.equal(empty.closed.length, 1);
   const w = walk();
-  await w.goTo(5);
+  await w.goTo(6);
   await w.type("Why this order", "because");
   let tree = await w.tap("Close brainstorm");
   assert.equal(w.closed.length, 0);
@@ -259,7 +275,7 @@ test("closing an empty walk is immediate; a draft asks first", async () => {
 
 test("every control in the walk is at least 48 high", async () => {
   const w = walk();
-  for (let step = 1; step <= 7; step++) {
+  for (let step = 1; step <= 9; step++) {
     const tree = await w.goTo(step);
     for (const n of tree.filter((n) => n.type === "Pressable" || n.type === "TextInput")) {
       const style = Object.assign({}, ...[n.props.style].flat());
@@ -274,11 +290,11 @@ test("no walk input takes a credential", () => {
 });
 
 const toProposals = async (w: ReturnType<typeof walk>) => {
-  await w.goTo(5);
-  await w.type("Why this order", "keep me");
   await w.goTo(6);
+  await w.type("Why this order", "keep me");
+  await w.goTo(7);
   await w.type("Proposals JSON", "{}");
-  return w.goTo(7);
+  return w.goTo(9);
 };
 
 test("a changed settings revision or a loading state keeps the draft, and Prepare patch waits for an acknowledgement", async () => {
@@ -286,7 +302,7 @@ test("a changed settings revision or a loading state keeps the draft, and Prepar
   await toProposals(w);
   await w.tap("Prepare patch");
   let tree = await w.configure({ status: "loading" });
-  assert.ok(has(tree, "Step 7 of 7"));
+  assert.ok(has(tree, "Step 9 of 9"));
   assert.ok(has(tree, "keep me"));
   assert.equal(disabled(tree, "Prepare patch"), true);
   const loadsBefore = w.calls.filter(([name]) => name === "etat-major.planning.get").length;
@@ -327,9 +343,9 @@ test("a second tap on Prepare patch before the screen redraws starts nothing", a
   press(tree, "Prepare patch");
   assert.equal(w.calls.filter(([name]) => name === "etat-major.roadmap.preview").length, 1);
   // Edited proposals are different input and may be prepared while the old call still runs.
-  await w.goTo(6);
-  await w.type("Proposals JSON", "{ }");
   await w.goTo(7);
+  await w.type("Proposals JSON", "{ }");
+  await w.goTo(9);
   await w.tap("Prepare patch");
   assert.equal(w.calls.filter(([name]) => name === "etat-major.roadmap.preview").length, 2);
 });
@@ -337,11 +353,11 @@ test("a second tap on Prepare patch before the screen redraws starts nothing", a
 test("notes with hidden characters stay selectable, and so does the patch when copying is unavailable", async () => {
   const hidden = "diff --git a/x b/x\u202e\n";
   const w = walk(() => ({ ok: true, patch: hidden }), undefined, false);
-  await w.goTo(5);
-  await w.type("Why this order", "👩\u200d🌾 co\u00adop \u202e");
   await w.goTo(6);
-  await w.type("Proposals JSON", "{}");
+  await w.type("Why this order", "👩\u200d🌾 co\u00adop \u202e");
   await w.goTo(7);
+  await w.type("Proposals JSON", "{}");
+  await w.goTo(9);
   const tree = await w.tap("Prepare patch");
   const selectable = tree.filter((n) => n.type === "Text" && n.props.selectable === true);
   assert.equal(selectable.length, 2);
@@ -351,7 +367,7 @@ test("notes with hidden characters stay selectable, and so does the patch when c
 
 test("the generated brief stays mounted, hidden, while the person moves between steps", async () => {
   const w = walk();
-  for (const step of [2, 3, 7, 1]) {
+  for (const step of [2, 4, 9, 1]) {
     const tree = await w.goTo(step);
     const holder = tree.find((n) => n.type === "View" && hosts(n.props.children).some((c) => c.type === "BriefStub") && (n.props.style as { display?: string }).display === "none");
     assert.ok(tree.some((n) => n.type === "BriefStub"), `step ${step}`);
@@ -372,4 +388,252 @@ test("a first load told the exporter is busy is tried again", async () => {
   await w.settle();
   const tree = await w.settle();
   assert.ok(has(tree, "Flag silent sensors"));
+});
+
+// ---- Import findings, Link findings and the combined patch ----
+
+const IMPORT_PATCH = "diff --git a/research/0008-chatgpt-research.md b/research/0008-chatgpt-research.md\nnew file mode 100644\n";
+const IMPORTED = { ok: true, patch: IMPORT_PATCH, id: "0008", findings: [{ id: "f1", text: "Users want a timeline." }, { id: "f2", text: "Recovery rows are ordered." }] };
+const PROPOSALS = JSON.stringify({ milestones: [], features: [{ id: "0098", title: "Local host event timeline" }, { id: "0099", title: "Recovery rows" }] });
+const DIGEST = "a".repeat(64);
+// The walk runs in another realm, so its objects are compared by value.
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+const COMBINED = { ok: true, patch: PATCH, importPatch: IMPORT_PATCH, draft: { repository: "example/project", digest: DIGEST, files: 3 } };
+
+type Research = (name: string, input: unknown) => unknown;
+const withResearch = (extra: Partial<Record<string, unknown>> = {}) => {
+  const answers: Record<string, unknown> = { "etat-major.research.import-preview": IMPORTED, "etat-major.research.create-draft": { ok: true, number: 31 }, ...extra };
+  return walk((input) => (input as { importAnswer?: string }).importAnswer ? COMBINED : { ok: true, patch: PATCH }, undefined, true, ((name: string) => (typeof answers[name] === "function" ? (answers[name] as () => unknown)() : answers[name])) as Research);
+};
+const importAnswer = async (w: ReturnType<typeof walk>, answer = "### F1\nClaim: x\n") => {
+  await w.goTo(3);
+  await w.type("Research answer", answer);
+  return w.tap("Preview import");
+};
+
+test("the import step previews the patch, lists the findings and copies the patch, and nothing is sent anywhere else", async () => {
+  const w = withResearch();
+  const tree = await importAnswer(w);
+  assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.research.import-preview", { answer: "### F1\nClaim: x\n", revision: "1" }]);
+  assert.ok(has(tree, "Research 0008 would be created with 2 findings."));
+  assert.ok(has(tree, "f1: Users want a timeline."));
+  assert.ok(has(tree, "f2: Recovery rows are ordered."));
+  assert.ok(has(tree, "ai-generated and unreviewed"));
+  assert.ok(has(tree, IMPORT_PATCH));
+  await w.tap("Copy import patch");
+  assert.deepEqual(plain(w.copied), [IMPORT_PATCH]);
+});
+
+test("an exporter older than 0.8.0 gets a plain message and the rest of the walk still works", async () => {
+  const w = withResearch({ "etat-major.research.import-preview": { ok: false, code: "exporter-too-old" } });
+  let tree = await importAnswer(w);
+  assert.ok(has(tree, "Importing findings needs État-major 0.8.0 or newer."));
+  assert.ok(has(tree, "The other steps work as they are."));
+  assert.equal(button(tree, "Copy import patch"), undefined);
+  tree = await w.tap("Next");
+  assert.ok(has(tree, "Step 4 of 9: Approaches"));
+});
+
+test("a refusal names the field, and an answer over the limit is refused on screen without a call", async () => {
+  const w = withResearch({ "etat-major.research.import-preview": { ok: false, code: "refused", message: "Field 'Kind': line 5: Input should be 'reddit'" } });
+  const tree = await importAnswer(w);
+  assert.ok(has(tree, "État-major did not accept the answer."));
+  assert.ok(has(tree, "Field 'Kind': line 5: Input should be 'reddit'"));
+  const big = withResearch();
+  await big.goTo(3);
+  const over = await big.type("Research answer", "é".repeat(importContract.ANSWER_LIMIT / 2 + 1));
+  assert.ok(has(over, "over the 128 KiB limit"));
+  assert.equal(disabled(over, "Preview import"), true);
+  assert.equal(big.calls.some(([name]) => name === "etat-major.research.import-preview"), false);
+});
+
+test("the link step lists each proposed feature with the imported findings and ticks them one by one", async () => {
+  const w = withResearch();
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS);
+  let tree = await w.goTo(8);
+  assert.ok(has(tree, "Feature 1: Local host event timeline (0098)"));
+  assert.ok(has(tree, "Feature 2: Recovery rows (0099)"));
+  assert.ok(has(tree, "No findings linked."));
+  tree = await w.tap("Link f1 to feature 1");
+  tree = await w.tap("Link f2 to feature 1");
+  tree = await w.tap("Link f2 to feature 2");
+  assert.ok(has(tree, "Linked: f1, f2"));
+  assert.ok(has(tree, "Linked: f2"));
+  assert.ok(has(tree, "3 links will be added as research:0008#fN."));
+  tree = await w.tap("Unlink f1 from feature 1");
+  assert.ok(has(tree, "2 links will be added as research:0008#fN."));
+  assert.ok(button(tree, "Link f1 to feature 1"));
+});
+
+test("the link step says what is missing instead of offering nothing", async () => {
+  const w = withResearch();
+  assert.ok(has(await w.goTo(8), "Preview the import first."));
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[]}");
+  assert.ok(has(await w.goTo(8), "There are no features in the proposals yet."));
+  await w.goTo(7);
+  await w.type("Proposals JSON", '{"features":[{"id":"1"}],"features":[]}');
+  assert.ok(has(await w.goTo(8), "repeat a key"));
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{oops");
+  assert.ok(has(await w.goTo(8), "not a JSON object with a features list"));
+});
+
+test("Prepare patch with an import sends the answer, the id and the proposals with the links, and shows both patches", async () => {
+  const w = withResearch();
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS);
+  await w.goTo(8);
+  await w.tap("Link f1 to feature 1");
+  await w.tap("Link f2 to feature 1");
+  await w.goTo(9);
+  const tree = await w.tap("Prepare patch");
+  const [name, input] = w.calls.at(-1) as [string, { proposal: string; revision: string; importAnswer: string; researchId: string }];
+  assert.equal(name, "etat-major.roadmap.preview");
+  assert.equal(input.importAnswer, "### F1\nClaim: x\n");
+  assert.equal(input.researchId, "0008");
+  assert.equal(input.revision, "1");
+  assert.deepEqual(JSON.parse(input.proposal).features[0].research, ["research:0008#f1", "research:0008#f2"]);
+  assert.equal(JSON.parse(input.proposal).features[1].research, undefined);
+  assert.ok(has(tree, "Includes research 0008"));
+  assert.ok(has(tree, IMPORT_PATCH + PATCH));
+  await w.tap("Copy Git patch");
+  assert.equal(w.copied[0], IMPORT_PATCH + PATCH);
+});
+
+test("changing the answer drops the preview and the links, and changing the proposals drops the links", async () => {
+  const w = withResearch();
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS);
+  await w.goTo(8);
+  await w.tap("Link f1 to feature 1");
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS + " ");
+  assert.ok(has(await w.goTo(8), "No findings linked."));
+  await w.tap("Link f1 to feature 1");
+  await w.goTo(3);
+  const tree = await w.type("Research answer", "### F1\nClaim: changed\n");
+  assert.equal(has(tree, "would be created"), false);
+  assert.ok(has(await w.goTo(8), "Preview the import first."));
+  await w.goTo(9);
+  await w.tap("Prepare patch");
+  assert.equal("importAnswer" in (w.calls.at(-1)![1] as object), false);
+});
+
+test("without an import the roadmap patch is prepared exactly as before", async () => {
+  const w = withResearch();
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS);
+  await w.goTo(9);
+  const tree = await w.tap("Prepare patch");
+  assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.roadmap.preview", { proposal: PROPOSALS, revision: "1" }]);
+  assert.equal(has(tree, "Includes research"), false);
+  assert.equal(button(tree, "Create draft PR"), undefined);
+});
+
+test("links that cannot be written into the proposals block Prepare patch with the reason", async () => {
+  const w = withResearch();
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", '{"features":[{"id":"1","research":"x"}]}');
+  await w.goTo(8);
+  await w.tap("Link f1 to feature 1");
+  const tree = await w.goTo(9);
+  assert.ok(has(tree, "The links cannot be added because a feature's research is not a list."));
+  assert.equal(disabled(tree, "Prepare patch"), true);
+});
+
+test("a combined failure for an older exporter or a moved research id is said plainly", async () => {
+  for (const [code, text] of [["exporter-too-old", "needs État-major 0.8.0 or newer"], ["import-changed", "next free research ID changed"]] as const) {
+    const w = withResearch();
+    await importAnswer(w);
+    await w.goTo(7);
+    await w.type("Proposals JSON", PROPOSALS);
+    const failing = walk(() => ({ ok: false, code }), undefined, true, ((name: string) => (name.endsWith("import-preview") ? IMPORTED : undefined)) as Research);
+    await importAnswer(failing);
+    await failing.goTo(7);
+    await failing.type("Proposals JSON", PROPOSALS);
+    await failing.goTo(9);
+    assert.ok(has(await failing.tap("Prepare patch"), text), code);
+  }
+});
+
+const readyToPublish = async (w = withResearch()) => {
+  await importAnswer(w);
+  await w.goTo(7);
+  await w.type("Proposals JSON", PROPOSALS);
+  await w.goTo(9);
+  return { w, tree: await w.tap("Prepare patch") };
+};
+
+test("publishing is offered only with the offer from the preview, after the full diff, and sends the same inputs and digest", async () => {
+  const { w, tree } = await readyToPublish();
+  assert.ok(has(tree, "Publishing sends 3 new files to example/project as a draft pull request. The diff above is what is sent."));
+  const done = await w.tap("Create draft PR");
+  assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.research.create-draft", { answer: "### F1\nClaim: x\n", proposal: PROPOSALS, researchId: "0008", revision: "1", digest: DIGEST }]);
+  assert.ok(has(done, "Draft PR #31 created in example/project."));
+  assert.equal(button(done, "Create draft PR"), undefined);
+  await w.tap("Open pull request");
+  assert.deepEqual(plain(w.opened), ["https://github.com/example/project/pull/31"]);
+  assert.equal(w.calls.filter(([name]) => name === "etat-major.research.create-draft").length, 1);
+});
+
+test("with no publishing configured the patch can only be copied", async () => {
+  const w = walk((input) => ((input as { importAnswer?: string }).importAnswer ? { ok: true, patch: PATCH, importPatch: IMPORT_PATCH } : { ok: true, patch: PATCH }), undefined, true, ((name: string) => (name.endsWith("import-preview") ? IMPORTED : undefined)) as Research);
+  const { tree } = await readyToPublish(w);
+  assert.equal(button(tree, "Create draft PR"), undefined);
+  assert.ok(button(tree, "Copy Git patch"));
+});
+
+test("each publishing failure says what to do and offers a retry", async () => {
+  for (const [code, text] of [
+    ["changed", "Prepare the patch again"], ["base-changed", "already exists on GitHub"], ["github-failed", "GitHub did not confirm"], ["unavailable", "unavailable on this daemon"],
+  ] as const) {
+    const { w } = await readyToPublish(withResearch({ "etat-major.research.create-draft": { ok: false, code } }));
+    const tree = await w.tap("Create draft PR");
+    assert.ok(has(tree, text), code);
+    assert.ok(button(tree, "Create draft PR"), code);
+  }
+  const { w } = await readyToPublish(withResearch({ "etat-major.research.create-draft": () => { throw new Error("boom"); } }));
+  assert.ok(has(await w.tap("Create draft PR"), "GitHub did not confirm"));
+});
+
+test("a settings change after the preview hides the publish offer", async () => {
+  const { w } = await readyToPublish();
+  const tree = await w.configure(ready("2"));
+  assert.equal(button(tree, "Create draft PR"), undefined);
+});
+
+test("the new steps hold no credential field and the walk calls nothing but the plugin's own RPCs", () => {
+  for (const file of ["BrainstormResearch.tsx", "research-links.ts", "BrainstormWalk.tsx"]) {
+    const source = readFileSync(new URL(`../client/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /secureTextEntry|token|password|api.?key|fetch\(|child_process/i, file);
+  }
+});
+
+test("an import preview that returns after the answer changed is dropped, and one that returns after other edits is kept", async () => {
+  let finish!: (value: unknown) => void;
+  const late = walk(undefined, undefined, true, ((name: string) => (name.endsWith("import-preview") ? new Promise((resolve) => (finish = resolve)) : undefined)) as Research);
+  await late.goTo(3);
+  await late.type("Research answer", "### F1\n");
+  await late.tap("Preview import");
+  await late.type("Research answer", "### F1\nedited");
+  finish(IMPORTED);
+  const tree = await late.settle();
+  assert.equal(has(tree, "would be created"), false);
+  assert.equal(disabled(tree, "Preview import"), false);
+  let finish2!: (value: unknown) => void;
+  const kept = walk(undefined, undefined, true, ((name: string) => (name.endsWith("import-preview") ? new Promise((resolve) => (finish2 = resolve)) : undefined)) as Research);
+  await kept.goTo(3);
+  await kept.type("Research answer", "### F1\n");
+  await kept.tap("Preview import");
+  await kept.goTo(7);
+  await kept.type("Proposals JSON", PROPOSALS);
+  finish2(IMPORTED);
+  assert.ok(has(await kept.goTo(3), "Research 0008 would be created"));
 });

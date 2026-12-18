@@ -256,6 +256,115 @@ async function publishDraft(
   }
 }
 
+export interface NewFileChange {
+  readonly path: string;
+  readonly content: string;
+}
+
+/** Binds a combined preview to its destination, the workspace it was made from and every path and content, in order. */
+export function researchDigest(config: GitHubDestination, workspace: string, files: readonly NewFileChange[]) {
+  return createHash("sha256").update(JSON.stringify([
+    "research", config.repository, config.workspacePath, workspace, files.map((f) => [f.path, blobSha(f.content)]),
+  ])).digest("hex");
+}
+
+/**
+ * Publishes new files (the research import and the proposed milestones and features) as one draft pull request. Every
+ * file must be absent from the default branch and no file may stand where a folder is needed. The branch name is derived
+ * from the files, so a retry finds the same branch and pull request instead of creating another.
+ */
+export async function createGitHubResearchDraft(
+  config: GitHubConfig, files: readonly NewFileChange[], researchId: string, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  if (files.length === 0 || !/^\d{4}$/.test(researchId)) return { ok: false, code: "github-failed" };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const request = githubRequest(config, send, controller.signal);
+  const placed = files.map((f) => ({ ...f, at: [config.workspacePath, f.path].filter(Boolean).join("/") }));
+  const owner = config.repository.split("/")[0]!;
+  const title = `Add research ${researchId} and proposed roadmap`;
+  try {
+    const { default_branch: base } = await request("", DefaultBranch);
+    const hash = createHash("sha256").update(JSON.stringify([base, placed.map((f) => [f.at, blobSha(f.content)])])).digest("hex");
+    const branch = `etat-major/research/${researchId}-${hash.slice(0, 24)}`;
+
+    async function findBranch() {
+      try {
+        return (await request(branchRef(branch), Ref)).object.sha;
+      } catch (error) {
+        if (error instanceof GitHubResponseError && error.status === 404) return;
+        throw error;
+      }
+    }
+
+    async function proposedTree(parent: string) {
+      const original = await request(`git/commits/${parent}`, Commit);
+      const { tree } = await request(`git/trees/${original.tree.sha}?recursive=1`, Tree);
+      const taken = new Map(tree.map((entry) => [entry.path, entry.type]));
+      for (const file of placed) {
+        const parts = file.at.split("/");
+        const ancestors = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("/"));
+        if (taken.has(file.at) || ancestors.some((a) => taken.get(a) === "blob")) throw new BaseChanged();
+      }
+      return (await request("git/trees", WithSha, "POST", {
+        base_tree: original.tree.sha, tree: placed.map((f) => ({ path: f.at, mode: "100644", type: "blob", content: f.content })),
+      })).sha;
+    }
+
+    async function verifyBranch(head: string) {
+      const commit = await request(`git/commits/${head}`, Commit);
+      if (commit.parents.length !== 1 || commit.tree.sha !== await proposedTree(commit.parents[0]!.sha)) throw new BaseChanged();
+    }
+
+    let head = await findBranch();
+    if (head) {
+      await verifyBranch(head);
+    } else {
+      const { object: { sha: parent } } = await request(branchRef(base), Ref);
+      const tree = await proposedTree(parent);
+      const commit = await request("git/commits", WithSha, "POST", { message: title, tree, parents: [parent] });
+      try {
+        const created = await request("git/refs", Ref, "POST", { ref: `refs/heads/${branch}`, sha: commit.sha });
+        if (created.object.sha !== commit.sha) throw new BaseChanged();
+        head = commit.sha;
+      } catch (error) {
+        if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;
+        const concurrent = await findBranch();
+        if (!concurrent) throw error;
+        await verifyBranch(concurrent);
+        head = concurrent;
+      }
+    }
+
+    async function findPull() {
+      const query = new URLSearchParams({ head: `${owner}:${branch}`, base, state: "all", per_page: "2" });
+      const pulls = await request(`pulls?${query}`, Pulls);
+      if (pulls.length > 1) throw new Error("More than one pull request matches the research branch.");
+      return pulls[0];
+    }
+
+    let pull = await findPull();
+    if (!pull) {
+      try {
+        pull = await request("pulls", Pull, "POST", {
+          title, head: branch, base, draft: true,
+          body: "Research import and roadmap proposal. The findings are ai-generated and unreviewed, and the features are proposed. See the diff.",
+        });
+      } catch (error) {
+        if (!(error instanceof GitHubResponseError) || error.status !== 422) throw error;
+        pull = await findPull();
+        if (!pull) throw error;
+      }
+    }
+    if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) throw new BaseChanged();
+    return { ok: true, number: pull.number, head };
+  } catch (error) {
+    return { ok: false, code: error instanceof BaseChanged ? "base-changed" : "github-failed" };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export function getGitHubReviewStatus(
   config: GitHubConfig, number: number, task: string, head: string, send: Network = globalThis.fetch,
 ): Promise<{ state: ReviewPullState; sameProposal: boolean }> {

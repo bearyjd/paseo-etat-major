@@ -21,7 +21,7 @@ test("the milestone browser handoff is bound to the exact move preview", async (
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
-    previewRoadmap: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
+    previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => undefined,
     createDraft: async () => { throw new Error("Browser handoff must not publish."); },

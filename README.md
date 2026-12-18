@@ -81,7 +81,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` (`<0.9.0` from the next release) and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
@@ -93,13 +93,17 @@ Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWal
 
 1. **What exists.** The configured project's features, milestones and decisions, including rejected and postponed ones, from the Planning and Discover exports. The project vision is not exported; it is part of the research brief.
 2. **Research brief.** The [project research brief](#project-research-brief), to generate, review and copy. You run the research elsewhere. Nothing is sent from the plugin.
-3. **Approaches.** Two or three, each with a name, summary and trade-offs. Pick one and say why not the others.
-4. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
-5. **Why this order.** Your prioritization rationale as free text.
-6. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
-7. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. With exporter 0.7.0 or newer the plugin adds the optional `schema` marker when your JSON is an object without one; older exporters get your text exactly as pasted, and a `schema` you pasted is never changed. You get a Git patch with **Copy Git patch**, or the field État-major refused. The notes from steps 3 to 5 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
+3. **Import findings** (optional, exporter 0.8.0 or newer). Paste the answer's `### F<n>` finding blocks, with no other text, and choose **Preview import**. The plugin runs `etat-major research import --preview` and shows the patch that would record them as `ai-generated` and `unreviewed` research, the findings it lists, and **Copy import patch**. Nothing is imported: you apply the patch yourself. Open every source link before you rely on a finding. An older exporter gets a plain message and every other step works as before.
+4. **Approaches.** Two or three, each with a name, summary and trade-offs. Pick one and say why not the others.
+5. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
+6. **Why this order.** Your prioritization rationale as free text.
+7. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
+8. **Link findings.** After an import preview, each proposed feature is listed with the findings it could cite. Tick the findings that support that feature's own claim. The plugin writes them as `research:<id>#fN` into that feature's `research` list in the proposals it sends, where `<id>` is the previewed research id. With nothing ticked your text is sent exactly as pasted. A proposals text that repeats a key or whose `research` is not a list is not rewritten, and the step says so. A link does not make a finding reviewed.
+9. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. With exporter 0.7.0 or newer the plugin adds the optional `schema` marker when your JSON is an object without one; older exporters get your text exactly as pasted, and a `schema` you pasted is never changed. You get a Git patch with **Copy Git patch**, or the field État-major refused. After an import preview the roadmap is checked against a private copy of the workspace that already holds the previewed research (so the links resolve), and the patch shown and copied is the import patch followed by the roadmap patch. The notes from steps 4 to 6 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
 
-The plugin makes no model or network call for the walk, writes nothing to the workspace and offers no draft PR for this patch. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints.
+With an import, and only when [draft publishing](#create-a-github-draft-pr) is configured on the daemon, the Patch step also offers **Create draft PR** for the combined patch. It shows the full diff first and says how many new files go to which repository. One tap publishes only the preview you saw: the plugin prepares it again and refuses if the workspace, the answer or the destination changed. The pull request adds new files only (the research record, new milestones, proposed features), is a draft and has fixed text. Without publishing configured you copy the patch instead. The plugin never merges, never reviews a finding, and never records a Decision.
+
+The plugin makes no model call and no network call for the walk, and writes nothing to the workspace. The only network use is that same draft publisher, on that explicit tap. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints. Import, links and the combined patch need exporter `0.8.0` or newer.
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
@@ -306,7 +310,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` and newer accept `>=0.1.0 <0.8.0`.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; the next release accepts `>=0.1.0 <0.9.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
@@ -360,6 +364,8 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
 - `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal (with the optional `schema` marker added for exporters 0.7.0 and newer) for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
+- `etat-major.research.import-preview`: runs `research import --preview` on a pasted answer (exporter 0.8.0 or newer) for the configured workspace, using the current settings revision, and returns the patch, the research id and the findings it lists, or the refused field. It writes nothing.
+- `etat-major.research.create-draft`: publishes the combined import and roadmap patches as one draft pull request of new files, only when draft publishing is configured and the preview digest still matches a fresh preview.
 - `etat-major.status.get`: `{version, configured, lastError}`, where `lastError` is the last export attempt's error code
   (either view) or null.
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
@@ -406,6 +412,7 @@ exercised invalid settings and the older-exporter hint.
 
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
+- The Import findings, Link findings and combined draft PR steps against a tagged exporter 0.8.0 (it is not released yet) and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim; the combined draft publisher is covered by a mocked GitHub only.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 
