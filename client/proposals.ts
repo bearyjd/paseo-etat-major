@@ -35,3 +35,15 @@ export function proposalsFrom(result: unknown, planning: PlanningVm | null): Pro
     incomplete: !parsed.data.complete,
   };
 }
+
+// A proposal answer may be applied only if the screen is still there, no newer proposal load started, and
+// the project has not changed since it was asked (the generation moves on every project switch). Pure.
+export function isCurrentLoad(l: { mounted: boolean; token: number; latestToken: number; asked: number; generation: number }): boolean {
+  return l.mounted && l.token === l.latestToken && l.asked === l.generation;
+}
+
+// What the list may show from a stored answer: only one read for the export now on screen and the same
+// reload. Anything else counts as not checked. Pure.
+export function shownProposals(slot: { for: PlanningVm; reload: number; loaded: ProposalsLoaded } | null, vm: PlanningVm | null, reload: number): ProposalsLoaded {
+  return vm !== null && slot !== null && slot.for === vm && slot.reload === reload ? slot.loaded : NOT_CHECKED;
+}

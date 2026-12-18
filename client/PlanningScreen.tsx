@@ -18,7 +18,7 @@ import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { buildDecisionQueue, planningNeedCount, type QueueRow } from "./decision-queue.ts";
-import { FAILED, NOT_CHECKED, proposalsFrom, type ProposalsLoaded } from "./proposals.ts";
+import { FAILED, NOT_CHECKED, isCurrentLoad, proposalsFrom, shownProposals, type ProposalsLoaded } from "./proposals.ts";
 import { NeedsYouCard, type DiscoverState } from "./NeedsYouCard.tsx";
 import { buildDiscoverVm, type DiscoverVm } from "./discover-view-model.ts";
 import { makeStyles, type Styles } from "./styles.ts";
@@ -336,7 +336,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusDecision(null);
     discoverRef.current = null;
     setDiscover(null);
-    proposalsToken.current += 1;
+    // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
     setProposals(null);
     setFocusMilestone(null);
     publishSummary(host.id, null, null);
@@ -400,7 +400,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     if (vmNow === null || page !== "planning" || !discoverSettled) return;
     const token = ++proposalsToken.current;
     const asked = generation.current;
-    const current = () => mounted.current && proposalsToken.current === token && generation.current === asked;
+    const current = () => isCurrentLoad({ mounted: mounted.current, token, latestToken: proposalsToken.current, asked, generation: generation.current });
     const attempt = async (): Promise<ProposalsLoaded | null> => {
       try {
         const r = await exclusive(async () => (current() ? rpcs.current.proposalsRpc({}) : null));
@@ -431,7 +431,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   // Rows 5 to 9 need the Discover export; until it is loaded the queue is built from Planning alone.
   const slot = vm !== null && discover?.for === vm && discover.reload === reload ? discover : null;
   const discoverState: DiscoverState = vm === null ? "not-loaded" : slot === null ? "loading" : slot.state;
-  const proposalSlot = vm !== null && proposals?.for === vm && proposals.reload === reload ? proposals.loaded : NOT_CHECKED;
+  const proposalSlot = shownProposals(proposals, vm, reload);
   const queue = useMemo(() => {
     const built = buildDecisionQueue(vm, slot?.vm ?? null, proposalSlot.proposals);
     return proposalSlot.incomplete ? { ...built, incomplete: true } : built;
