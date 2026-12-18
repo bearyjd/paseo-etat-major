@@ -9,9 +9,11 @@ import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-sche
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
-import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
+import { ANSWER_LIMIT, IMPORT_PATCH_LIMIT, IMPORT_FIELD_ERROR_LIMIT, supportsResearchImport, type ImportPreviewResult } from "../shared/research-import-contract.ts";
+import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { sanitizeText } from "../shared/sanitize.ts";
 import type { FsLike } from "./fs-like.ts";
+import { parseImportPatch } from "./import-patch.ts";
 import { readProjectBrief } from "./project-brief-file.ts";
 import { redactStderrLine } from "./redact.ts";
 import { diagnoseExecutable, isInside, validateExecutable } from "./validate-exe.ts";
@@ -219,8 +221,8 @@ function parseVersion(stdout: string): string | undefined {
   const m = VERSION_RE.exec(stdout);
   if (!m) return undefined;
   const [major, minor] = [Number(m[1]), Number(m[2])];
-  // Supported range: >=0.1.0 <0.8.0. Each export also validates its schema marker and payload.
-  return major === 0 && minor >= 1 && minor <= 7 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
+  // Supported range: >=0.1.0 <0.9.0. Each export also validates its schema marker and payload.
+  return major === 0 && minor >= 1 && minor <= 8 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
 }
 
 export const ROADMAP_PROPOSAL_SCHEMA = "etat-major/roadmap-proposal@1";
@@ -274,6 +276,11 @@ export interface Runner {
   proposeRecord(settings: RunnerSettings, proposal: RecordProposal): Promise<ProposalResult>;
   // `research roadmap-preview` on the pasted text, unchanged: État-major does every check and builds the patch.
   previewRoadmap(settings: RunnerSettings, proposal: string): Promise<RoadmapPreviewResult>;
+  // `research import --preview` on a pasted answer (exporter 0.8.0 or newer). It writes nothing.
+  previewImport(settings: RunnerSettings, answer: string): Promise<ImportPreviewResult>;
+  // `research roadmap-preview` checked against a private copy of the workspace that already holds the previewed import, so
+  // `research:<id>#fN` links resolve. Returns both patches; the workspace itself is only read.
+  previewRoadmapWithImport(settings: RunnerSettings, input: { answer: string; researchId: string; proposal: string }): Promise<RoadmapPreviewResult>;
   // Runs (or joins) one export. Concurrent identical calls share one child; a call for another
   // view or different (exe, workspace, project, prs, releases) while one is running returns BUSY.
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
@@ -367,9 +374,16 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
-  // Writes one proposal to a private temporary file, runs one command on it and removes the file.
-  // Null when the settings or the exporter cannot be used.
-  async function runOnProposal(s: RunnerSettings, text: string | ((version: string) => string), argsFor: (file: string, scope: readonly string[]) => readonly string[]): Promise<Outcome | null> {
+  interface Scope {
+    readonly exe: string;
+    readonly ws: string;
+    readonly home: string;
+    readonly version: string;
+  }
+
+  // Validates the settings and the executable, makes a private temporary directory, checks the exporter's version, runs
+  // `body` and removes the directory. Null when the settings or the exporter cannot be used.
+  async function withScope<T>(s: RunnerSettings, body: (scope: Scope) => Promise<T>): Promise<T | null> {
     if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return null;
     const exe = await validateExecutable(s.executable, { fs: d.fs, uid: d.uid });
     if (!exe.ok) return null;
@@ -379,11 +393,114 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     try {
       const version = await checkVersion(exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, home);
       if (!("version" in version)) return null;
-      const file = join(home, "proposal.json");
-      await d.fs.writeFile(file, typeof text === "function" ? text(version.version) : text, { mode: 0o600 });
-      return await runChild(d, exe.realpath, argsFor(file, [`--project=${s.project}`, `--workspace=${ws.realpath}`]), ws.realpath, home);
+      return await body({ exe: exe.realpath, ws: ws.realpath, home, version: version.version });
     } finally {
       await d.fs.rm(home, { recursive: true, force: true }).catch(() => d.log({ code: "EXPORT_FAILED", detail: "temp cleanup failed" }));
+    }
+  }
+
+  // Writes one proposal to a private temporary file, runs one command on it and removes the file.
+  // Null when the settings or the exporter cannot be used.
+  async function runOnProposal(s: RunnerSettings, text: string | ((version: string) => string), argsFor: (file: string, scope: readonly string[]) => readonly string[]): Promise<Outcome | null> {
+    return withScope(s, async ({ exe, ws, home, version }) => {
+      const file = join(home, "proposal.json");
+      await d.fs.writeFile(file, typeof text === "function" ? text(version) : text, { mode: 0o600 });
+      return runChild(d, exe, argsFor(file, [`--project=${s.project}`, `--workspace=${ws}`]), ws, home);
+    });
+  }
+
+  // The builder's refusal as the field and reason only, or null when the failure is not a refusal.
+  function refusalOf(stderr: string, limit: number): string | null {
+    const refusal = REFUSAL_RE.exec(stderr);
+    return refusal ? sanitizeText(redactStderrLine(`Field '${refusal[1]}': ${refusal[2]}`), limit) : null;
+  }
+
+  const COPY_MAX_ENTRIES = 2000;
+  const COPY_MAX_BYTES = 8 * 1024 * 1024;
+  const COPY_MAX_DEPTH = 6;
+
+  // Copies the workspace's directories and regular files into a private directory so a roadmap can be checked against
+  // records that are only previewed. Hidden entries are not copied. Anything else (a link, a device) or a workspace
+  // over the caps fails, so a copy is never partial. The workspace is only read.
+  async function copyWorkspace(from: string, to: string): Promise<boolean> {
+    let entries = 0;
+    let bytes = 0;
+    async function walk(dir: string, target: string, depth: number): Promise<boolean> {
+      if (depth > COPY_MAX_DEPTH) return false;
+      await d.fs.mkdir(target, { recursive: true, mode: 0o700 });
+      for (const name of (await d.fs.readdir(dir)).sort()) {
+        if (name.startsWith(".")) continue;
+        if (++entries > COPY_MAX_ENTRIES) return false;
+        const source = join(dir, name);
+        const info = await d.fs.lstat(source);
+        if (info.isDirectory()) {
+          if (!(await walk(source, join(target, name), depth + 1))) return false;
+        } else if (info.isFile()) {
+          bytes += info.size;
+          if (bytes > COPY_MAX_BYTES) return false;
+          await d.fs.writeFile(join(target, name), await d.fs.readFile(source), { mode: 0o600 });
+        } else {
+          return false;
+        }
+      }
+      return true;
+    }
+    return walk(from, to, 0);
+  }
+
+  const importFailed = { ok: false, code: "unavailable" } as const;
+  const tooOld = { ok: false, code: "exporter-too-old" } as const;
+
+  // Runs `research import --preview` on the pasted answer. The answer is written to a private file; État-major does every check.
+  async function importOnce(scope: Scope, answer: string): Promise<ImportPreviewResult> {
+    const file = join(scope.home, "answer.md");
+    await d.fs.writeFile(file, answer, { mode: 0o600 });
+    const o = await runChild(d, scope.exe, ["research", "import", file, `--workspace=${scope.ws}`, "--preview"], scope.ws, scope.home);
+    if (o.kind === "ok") {
+      const parsed = o.stdout && Buffer.byteLength(o.stdout) <= IMPORT_PATCH_LIMIT ? parseImportPatch(o.stdout) : null;
+      return parsed ? { ok: true, patch: o.stdout, id: parsed.id, findings: [...parsed.findings] } : importFailed;
+    }
+    if (o.kind !== "exit" || o.status !== 2) return importFailed;
+    const message = refusalOf(o.stderr, IMPORT_FIELD_ERROR_LIMIT);
+    return message ? { ok: false, code: "refused", message } : importFailed;
+  }
+
+  async function previewImport(s: RunnerSettings, answer: string): Promise<ImportPreviewResult> {
+    try {
+      if (utf8Length(answer) > ANSWER_LIMIT) return { ok: false, code: "too-large" };
+      const result = await withScope(s, (scope) => (supportsResearchImport(scope.version) ? importOnce(scope, answer) : Promise.resolve<ImportPreviewResult>(tooOld)));
+      return result ?? importFailed;
+    } catch {
+      return importFailed;
+    }
+  }
+
+  async function previewRoadmapWithImport(s: RunnerSettings, input: { answer: string; researchId: string; proposal: string }): Promise<RoadmapPreviewResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      if (utf8Length(input.answer) > ANSWER_LIMIT || utf8Length(input.proposal) > PROPOSAL_LIMIT) return { ok: false, code: "too-large" };
+      const result = await withScope(s, async (scope): Promise<RoadmapPreviewResult> => {
+        if (!supportsResearchImport(scope.version)) return tooOld;
+        const imported = await importOnce(scope, input.answer);
+        if (!imported.ok) return imported.code === "refused" ? { ok: false, code: "refused", ...(imported.message ? { message: imported.message } : {}) } : imported.code === "exporter-too-old" || imported.code === "too-large" ? { ok: false, code: imported.code } : failed;
+        if (imported.id !== input.researchId) return { ok: false, code: "import-changed" };
+        const file = parseImportPatch(imported.patch)!.file;
+        const copy = join(scope.home, "workspace");
+        if (!(await copyWorkspace(scope.ws, copy))) return { ok: false, code: "workspace-too-large" };
+        await d.fs.mkdir(join(copy, "research"), { recursive: true, mode: 0o700 });
+        await d.fs.writeFile(join(copy, file.path), file.content, { mode: 0o600 });
+        const proposal = join(scope.home, "proposal.json");
+        await d.fs.writeFile(proposal, withProposalSchema(input.proposal, scope.version), { mode: 0o600 });
+        const o = await runChild(d, scope.exe, ["research", "roadmap-preview", proposal, `--project=${s.project}`, `--workspace=${copy}`], scope.ws, scope.home);
+        if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= ROADMAP_PATCH_LIMIT ? { ok: true, patch: o.stdout, importPatch: imported.patch } : failed;
+        if (o.kind !== "exit" || o.status !== 2) return failed;
+        if (/^etat-major(?: research)?: error: argument \w+: invalid choice: '(?:research|roadmap-preview)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+        const message = refusalOf(o.stderr, FIELD_ERROR_LIMIT);
+        return message ? { ok: false, code: "refused", message } : failed;
+      });
+      return result ?? failed;
+    } catch {
+      return failed;
     }
   }
 
@@ -430,6 +547,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     proposeMilestone,
     proposeRecord,
     previewRoadmap,
+    previewImport,
+    previewRoadmapWithImport,
     exportPlanning: (s) => run(PLANNING, s),
     exportDiscover: (s) => run(DISCOVER, s),
     generateProjectBrief: (s) => run(PROJECT_BRIEF, s),

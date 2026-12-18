@@ -35,8 +35,8 @@ test("project brief refuses exporter versions before the reviewed v0.5.1 release
   assert.deepEqual(h.calls.map((call) => call.args), [["--version"]]);
 });
 
-test("project brief accepts 0.6.x and 0.7.x exporters and refuses 0.8.0 and 1.0.0", async () => {
-  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.5.0", false], ["0.8.0", false], ["1.0.0", false]] as const) {
+test("project brief accepts 0.6.x to 0.8.x exporters and refuses 0.9.0 and 1.0.0", async () => {
+  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.8.0", true], ["0.8.9", true], ["0.5.0", false], ["0.9.0", false], ["1.0.0", false]] as const) {
     const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
     const result = await createRunner(h.deps).generateProjectBrief(SETTINGS);
     if (ok) assert.notEqual((result as { code?: string }).code, "VERSION_UNSUPPORTED", version);

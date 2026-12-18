@@ -8,9 +8,11 @@ import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./mile
 import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
 import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./record-patch.ts";
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
+import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDraft, createGitHubMilestoneDraft, draftDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
+import { createGitHubDraft, createGitHubMilestoneDraft, createGitHubResearchDraft, draftDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
 import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
+import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
 import { countChangedRecords } from "./planning-changes.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import { readTaskReviewDetails } from "./task-source.ts";
@@ -38,6 +40,7 @@ interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
+  createResearchDraft?: typeof createGitHubResearchDraft;
   getMilestoneStatus?: typeof getGitHubMilestoneStatus;
   milestoneLinks?: ReturnType<typeof createMilestoneLinkStore>;
   getStatus?: typeof getGitHubReviewStatus;
@@ -187,16 +190,76 @@ export function createPlugin(
     }
     return result;
   });
-  // A patch of new records from a pasted proposal. Shown and copied only: nothing is written or published.
-  server.handle(roadmapPreview, async ({ proposal, revision }): Promise<RoadmapPreviewResult> => {
+  // A patch of new records from a pasted proposal. Shown and copied only: nothing is written or published here.
+  // With a pasted research answer the roadmap is checked against a private copy that already holds that research, and
+  // both patches are returned, so `research:<id>#fN` links resolve. A publishing offer is added only when it is configured.
+  server.handle(roadmapPreview, async ({ proposal, revision, importAnswer, researchId }): Promise<RoadmapPreviewResult> => {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
     if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
     if (before.revision !== revision) return { ok: false, code: "settings-changed" };
+    if (importAnswer !== undefined && researchId !== undefined) {
+      const found = await combinedPreview(v as Configured, { answer: importAnswer, researchId, proposal });
+      const after = await settings.read();
+      if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
+      if (!found.ok) return found.result;
+      const config = await github.readConfig();
+      return {
+        ok: true, patch: found.patch, importPatch: found.importPatch,
+        ...(config ? { draft: { repository: config.repository, digest: researchDigest(config, v.workspace!, found.files), files: found.files.length } } : {}),
+      };
+    }
     const result = await runner.previewRoadmap(v, proposal);
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
     return !result.ok || patchCreatesOnly(result.patch, v.project!) ? result : { ok: false, code: "unavailable" };
+  });
+
+  // Runs the combined preview and checks what comes back: exactly one new research file with the previewed id, and only new
+  // records of the configured project in the roadmap patch. Anything else is dropped, not shown.
+  async function combinedPreview(v: Configured, input: { answer: string; researchId: string; proposal: string }): Promise<
+    { ok: true; patch: string; importPatch: string; files: readonly NewFile[] } | { ok: false; result: Extract<RoadmapPreviewResult, { ok: false }> }
+  > {
+    const unavailable = { ok: false, result: { ok: false, code: "unavailable" } } as const;
+    const result = await runner.previewRoadmapWithImport(v, input);
+    if (!result.ok) return { ok: false, result };
+    const files = result.importPatch === undefined ? null : parseNewFiles(result.importPatch + result.patch);
+    if (!files || result.importPatch === undefined || parseImportPatch(result.importPatch)?.id !== input.researchId || !patchCreatesOnly(result.patch, v.project)) return unavailable;
+    return { ok: true, patch: result.patch, importPatch: result.importPatch, files };
+  }
+
+  // The patch that would record a pasted research answer as unreviewed findings. Shown and copied only.
+  server.handle(researchImportPreview, async ({ answer, revision }): Promise<ImportPreviewResult> => {
+    const before = await settings.read();
+    const v = before.status === "ready" ? before.values : undefined;
+    if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
+    if (before.revision !== revision) return { ok: false, code: "settings-changed" };
+    const result = await runner.previewImport(v, answer);
+    const after = await settings.read();
+    if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
+    if (!result.ok) return result;
+    return parseImportPatch(result.patch)?.id === result.id ? result : { ok: false, code: "unavailable" };
+  });
+
+  // Publishes the previewed import and roadmap patches together as one draft pull request. The preview is made again and
+  // must give the digest the person saw, so a changed workspace, answer or destination publishes nothing.
+  server.handle(researchCreateDraft, async ({ answer, proposal, researchId, revision, digest }): Promise<ResearchDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const before = await settings.read();
+    const v = before.status === "ready" ? before.values : undefined;
+    if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
+    if (before.revision !== revision) return { ok: false, code: "changed" };
+    const found = await combinedPreview(v as Configured, { answer, researchId, proposal });
+    const after = await settings.read();
+    if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "changed" };
+    if (!found.ok || researchDigest(config, v.workspace!, found.files) !== digest) return { ok: false, code: "changed" };
+    const draft = await (github.createResearchDraft ?? createGitHubResearchDraft)(config, found.files, researchId);
+    if (draft.ok) {
+      proposalStates.clear();
+      return { ok: true, number: draft.number };
+    }
+    return { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
   });
 
   async function reviewChange(input: ReviewInput) {

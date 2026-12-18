@@ -1,12 +1,13 @@
 import type { FsLike, StatLike } from "../server/fs-like.ts";
 
 export type Entry =
-  | { kind: "file"; mode?: number; uid?: number; mtimeMs?: number; size?: number; ino?: number; readable?: boolean }
+  | { kind: "file"; mode?: number; uid?: number; mtimeMs?: number; size?: number; ino?: number; readable?: boolean; content?: string }
   | { kind: "dir"; mode?: number; uid?: number; readable?: boolean }
   | { kind: "link"; target: string };
 
 // In-memory FsLike. Defaults: mode 0o755, uid 1000. Links resolve one hop.
-export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: string[]; made: string[]; written: Record<string, string> } {
+export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: string[]; made: string[]; written: Record<string, string>; dirs: string[] } {
+  const dirs: string[] = [];
   const removed: string[] = [];
   const made: string[] = [];
   const written: Record<string, string> = {};
@@ -33,6 +34,7 @@ export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: stri
     removed,
     made,
     written,
+    dirs,
     async lstat(p) {
       const e = at(p);
       if (!e) throw err("ENOENT");
@@ -59,7 +61,19 @@ export function fakeFs(entries: Record<string, Entry>): FsLike & { removed: stri
       return p;
     },
     async writeFile(p, data) {
-      written[p] = data;
+      written[p] = typeof data === "string" ? data : Buffer.from(data).toString("utf8");
+    },
+    async readdir(p) {
+      const prefix = `${p}/`;
+      return [...new Set(Object.keys(entries).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length).split("/")[0]!))].sort();
+    },
+    async readFile(p) {
+      const e = entries[p];
+      if (e?.kind !== "file") throw err("ENOENT");
+      return Buffer.from(e.content ?? "x");
+    },
+    async mkdir(p) {
+      dirs.push(p);
     },
     async rm(p) {
       removed.push(p);

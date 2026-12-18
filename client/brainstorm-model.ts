@@ -1,6 +1,6 @@
 // The brainstorm walk's draft and limits. Pure. The draft is held only by the open screen: nothing here stores or sends it.
 
-export const STEPS = ["What exists", "Research brief", "Approaches", "Questions", "Why this order", "Proposals", "Patch"] as const;
+export const STEPS = ["What exists", "Research brief", "Import findings", "Approaches", "Questions", "Why this order", "Proposals", "Link findings", "Patch"] as const;
 
 export const MIN_APPROACHES = 2;
 export const MAX_APPROACHES = 3;
@@ -23,11 +23,13 @@ export interface Draft {
   readonly questions: readonly Question[];
   readonly rationale: string;
   readonly proposal: string;
+  // The pasted research answer, for the import preview. Nothing sends it anywhere but the plugin's own preview.
+  readonly answer: string;
 }
 
 const APPROACH: Approach = { name: "", summary: "", tradeoffs: "", whyNot: "" };
 
-export const emptyDraft = (): Draft => ({ approaches: [APPROACH, APPROACH], picked: null, questions: [], rationale: "", proposal: "" });
+export const emptyDraft = (): Draft => ({ approaches: [APPROACH, APPROACH], picked: null, questions: [], rationale: "", proposal: "", answer: "" });
 
 export const addApproach = (d: Draft): Draft =>
   d.approaches.length >= MAX_APPROACHES ? d : { ...d, approaches: [...d.approaches, APPROACH] };
@@ -42,7 +44,7 @@ export const addQuestion = (d: Draft): Draft =>
   d.questions.length >= MAX_QUESTIONS ? d : { ...d, questions: [...d.questions, { question: "", answer: "" }] };
 
 export const hasDraft = (d: Draft): boolean =>
-  [d.rationale, d.proposal, ...d.approaches.flatMap((a) => Object.values(a)), ...d.questions.flatMap((q) => Object.values(q))]
+  [d.rationale, d.proposal, d.answer, ...d.approaches.flatMap((a) => Object.values(a)), ...d.questions.flatMap((q) => Object.values(q))]
     .some((text) => text.trim() !== "");
 
 // Keeps a value that runs over several lines under its label.

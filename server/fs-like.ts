@@ -16,6 +16,10 @@ export interface FsLike {
   realpath(path: string): Promise<string>;
   access(path: string, mode: number): Promise<void>;
   mkdtemp(prefix: string): Promise<string>;
-  writeFile(path: string, data: string, options: { mode: number }): Promise<void>;
+  writeFile(path: string, data: string | Uint8Array, options: { mode: number }): Promise<void>;
+  // Used only to copy the workspace into a private temporary directory.
+  readdir(path: string): Promise<string[]>;
+  readFile(path: string): Promise<Uint8Array>;
+  mkdir(path: string, options: { recursive: true; mode: number }): Promise<unknown>;
   rm(path: string, options: { recursive: true; force: true }): Promise<void>;
 }

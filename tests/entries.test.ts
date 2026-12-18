@@ -74,6 +74,8 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.proposals.pending",
     "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
+    "etat-major.research.create-draft",
+    "etat-major.research.import-preview",
     "etat-major.review.create-draft",
     "etat-major.review.details",
     "etat-major.review.prepare",
