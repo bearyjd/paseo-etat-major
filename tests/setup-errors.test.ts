@@ -100,10 +100,10 @@ function modulesFor(reply: (name: string) => unknown, rt = hookRuntime()) {
   };
 }
 
-function discoverScreen(reply: (name: string) => unknown) {
+function discoverScreen(reply: (name: string) => unknown, brief: unknown = () => null) {
   const h = modulesFor(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
-    "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
+    "./ProjectResearchBrief.tsx": { ProjectResearchBrief: brief },
     "./DecisionPropose.tsx": { DecisionPropose: () => null },
     "./ResearchReview.tsx": { ResearchReview: () => null },
     ...h.modules,
@@ -311,4 +311,58 @@ test("the brainstorm context step has no Settings button: it says to close the b
     if (!settingsFixable) assert.ok(all.some((t) => t.includes(HOST_SENTENCE)), label);
     assert.equal(all.join("\n").match(LEAK), null, label);
   }
+});
+
+// The Discover "Generate project brief" failure card, with the real component.
+const briefCases: [string, string | undefined, boolean][] = [...reasonCases, ["BUSY", undefined, false]];
+function briefCard(code: string, reason: string | undefined, onOpenSettings?: () => void) {
+  const rt = hookRuntime();
+  const { ProjectResearchBrief } = load("ProjectResearchBrief.tsx", {
+    react: rt.react,
+    "react-native": { Text: "Text", View: "View", TextInput: "TextInput" },
+    "@getpaseo/plugin/client": { useRpc: () => async () => ({ ok: false, code, ...(reason ? { reason } : {}), ...hostile }) },
+    "@getpaseo/plugin/client/ui": { copyText: async () => {} },
+    "../shared/contracts.ts": contracts,
+    "./view-model.ts": viewModel,
+    "./controls.tsx": load("controls.tsx"),
+    "./BriefSend.tsx": { BriefSend: () => null },
+  }) as { ProjectResearchBrief: (p: Props) => unknown };
+  const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), revision: "1", ...(onOpenSettings ? { onOpenSettings } : {}) };
+  return { tree: async () => { let t = await rt.settle(ProjectResearchBrief, props); press(t, "Generate project brief"); t = await rt.settle(ProjectResearchBrief, props); return t; } };
+}
+
+test("the brief failure card says who fixes each error and offers Open Settings exactly for Settings-fixable ones", async () => {
+  for (const [code, reason, settingsFixable] of briefCases) {
+    const label = `brief ${code} ${reason ?? ""}`;
+    const all = texts(await briefCard(code, reason, () => {}).tree());
+    const text = all.join("\n");
+    assert.equal(text.match(LEAK), null, label);
+    assert.equal(text.includes("Could not generate the brief"), false, label);
+    assert.equal(all.includes("Open Settings"), settingsFixable, label);
+    if (settingsFixable) assert.equal(/In Settings|Settings/.test(text), true, label);
+    else if (code !== "BUSY") assert.ok(text.includes(HOST_SENTENCE) && !/Settings/.test(text), label);
+    // There is no Try again button on this card, so no sentence may tell the person to tap it.
+    assert.equal(text.includes("tap Try again"), false, label);
+  }
+});
+
+test("the brief card: Open Settings navigates, and the brainstorm (no way to Settings) says to close it instead", async () => {
+  const opened: string[] = [];
+  const t = await briefCard("NOT_CONFIGURED", undefined, () => opened.push("settings")).tree();
+  press(t, "Open Settings");
+  assert.deepEqual(opened, ["settings"]);
+  for (const [code, reason, settingsFixable] of briefCases) {
+    const all = texts(await briefCard(code, reason).tree());
+    assert.equal(all.includes("Open Settings"), false, code);
+    assert.equal(all.some((x) => x.includes("Close the brainstorm to open Settings.")), settingsFixable, `${code} ${reason ?? ""}`);
+  }
+});
+
+test("Discover hands the brief card its way to Settings", async () => {
+  const seen: Props[] = [];
+  const screen = discoverScreen(() => discoverOk(), (p: Props) => { seen.push(p); return null; });
+  await screen.settle();
+  assert.ok(seen.length > 0);
+  seen[0]!.onOpenSettings && (seen[0]!.onOpenSettings as () => void)();
+  assert.deepEqual(screen.opened, ["settings"]);
 });

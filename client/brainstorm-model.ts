@@ -4,7 +4,7 @@ export const STEPS = ["What exists", "Research brief", "Import findings", "Appro
 
 // What each step feeds, one line under the step title. Read against what the walk sends: only the pasted answer (once its
 // import is previewed), the proposals text and the ticked links reach the patch builder; approaches, questions and the
-// order rationale reach only notesText. tests/brainstorm-feeds.test.ts checks every line against that behaviour.
+// order rationale reach only notesText. tests/brainstorm-ui.test.ts checks every line against that behaviour.
 export const STEP_LINES = [
   "Reference only. Not in the patch or the notes.",
   "Reference only. Not in the patch or the notes.",

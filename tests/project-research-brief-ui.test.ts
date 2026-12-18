@@ -46,7 +46,7 @@ test("an older exporter gives a fixed version message and no Copy action", async
   const p = panel({ ok: false, code: "VERSION_UNSUPPORTED" });
   press(await p.settle(), "Generate project brief");
   const failed = await p.settle();
-  assert(texts(failed).includes("Project research briefs require État-major v0.5.1 or newer. This is fixed on the host: check etat-major --version."));
+  assert(texts(failed).includes("Project research briefs require État-major v0.5.1 or newer. This is fixed on the host. Check etat-major --version."));
   assert(!texts(failed).includes("Copy brief"));
 });
 
@@ -67,12 +67,13 @@ test("a refused executable shows its own fixed reason, and no reason shows the g
     const p = panel({ ok: false, code: "EXE_INVALID", reason });
     press(await p.settle(), "Generate project brief");
     const { sentence, hint } = viewModel.errorView("EXE_INVALID", reason);
-    assert(texts(await p.settle()).includes(`${sentence} ${hint}`), reason);
+    // The card has no Try again button, so its Generate button is named instead.
+    assert(texts(await p.settle()).includes(`${sentence} ${hint.replace("tap Try again", "tap Generate project brief again")}`), reason);
   }
   const general = viewModel.errorView("EXE_INVALID");
   const p = panel({ ok: false, code: "EXE_INVALID" });
   press(await p.settle(), "Generate project brief");
-  assert(texts(await p.settle()).includes(`${general.sentence} ${general.hint}`));
+  assert(texts(await p.settle()).includes(`${general.sentence} ${general.hint} Close the brainstorm to open Settings.`));
 });
 
 test("Send to session is offered only beside a ready brief and only when a project and host navigation are known", async () => {

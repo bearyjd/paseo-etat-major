@@ -118,7 +118,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             </View>
           ) : null}
           {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
-          {revision && <ProjectResearchBrief styles={styles} revision={revision} send={send ? { ...send, project } : null} />}
+          {revision && <ProjectResearchBrief styles={styles} revision={revision} onOpenSettings={onOpenSettings} send={send ? { ...send, project } : null} />}
           {revision && <DecisionPropose styles={styles} revision={revision} />}
           <DiscoverBoard
             styles={styles}
