@@ -11,8 +11,9 @@ import type { Styles } from "./styles.ts";
 
 const SHOWN = 5;
 
-// Slice 3 feeds this once Discover is loaded. Only "failed" says anything about decisions.
-export type DiscoverState = "not-loaded" | "ok" | "failed";
+// not-loaded: Planning has not settled yet. loading: Discover is being loaded. ok: it loaded.
+// failed: it did not, so rows 5 to 9 were not checked. Only "ok" may say that nothing needs a decision.
+export type DiscoverState = "not-loaded" | "loading" | "ok" | "failed";
 
 interface Props {
   readonly styles: Styles;
@@ -35,6 +36,7 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
   const shown = all ? rows : rows.slice(0, SHOWN);
   const unchecked = rows.length === 0 && sourcesMissing > 0;
   const failed = discoverState === "failed";
+  const calm = discoverState === "ok" && rows.length === 0 && sourcesMissing === 0;
   return (
     <View style={unchecked ? styles.cardWarning : styles.card}>
       <View style={styles.tight}>
@@ -44,11 +46,12 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
       {unchecked ? (
         <View style={styles.stack}>
           <Text style={styles.text.warningStrong}>{`${sourcesMissing} evidence ${sourcesMissing === 1 ? "source is" : "sources are"} not connected, so missing proof is not checked.`}</Text>
-          <Button styles={styles} label="Open Settings" onPress={onOpenSettings} />
+          <Button styles={styles} label="Open Settings" tall onPress={onOpenSettings} />
         </View>
-      ) : rows.length === 0 && !failed ? (
+      ) : calm ? (
         <Text style={styles.text.body}>Nothing needs a decision right now.</Text>
       ) : null}
+      {discoverState === "loading" ? <Text style={styles.text.muted}>Checking decisions and research.</Text> : null}
       {failed ? <Text style={styles.text.warning}>Decisions and research could not be checked. Try again.</Text> : null}
       {queue.incomplete ? <Text style={styles.text.warning}>List may be incomplete.</Text> : null}
       {shown.length === 0 ? null : (
@@ -66,11 +69,11 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
               </Pressable>
             );
           })}
-          {!all && rows.length > SHOWN ? <Button styles={styles} label={`Show all ${rows.length}`} onPress={() => setAll(true)} /> : null}
+          {!all && rows.length > SHOWN ? <Button styles={styles} label={`Show all ${rows.length}`} tall onPress={() => setAll(true)} /> : null}
         </View>
       )}
       {blockedCount > 0 ? (
-        <Pressable accessibilityRole="button" style={styles.tab} onPress={onShowBlocked}>
+        <Pressable accessibilityRole="button" style={styles.cardLink} onPress={onShowBlocked}>
           <Text style={styles.text.muted}>{blockedCount === 1 ? "1 task is blocked" : `${blockedCount} tasks are blocked`}</Text>
         </Pressable>
       ) : null}
