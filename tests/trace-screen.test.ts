@@ -33,7 +33,7 @@ function host(answer: (name: string) => unknown) {
   const calls: string[] = [];
   const modules = {
     react: rt.react,
-    "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", revision: "1" }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), answer(c.name)) },
+    "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", revision: "1", values: {} }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), answer(c.name)) },
     "../shared/contracts.ts": contracts,
     "./settings-def.ts": { clientSettings: {} },
     "./view-model.ts": viewModel,

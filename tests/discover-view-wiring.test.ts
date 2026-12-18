@@ -24,7 +24,7 @@ const failed = (code: string) => ({ ok: false, code });
 function host(reply: (name: string) => unknown) {
   const rt = hookRuntime();
   const calls: string[] = [];
-  const client = { useSettings: () => ({ status: "ready", revision: "1" }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), reply(c.name)) };
+  const client = { useSettings: () => ({ status: "ready", revision: "1", values: {} }), useRpc: (c: { name: string }) => async () => (calls.push(c.name), reply(c.name)) };
   const modules = {
     react: rt.react,
     "@getpaseo/plugin/client": client,
@@ -328,4 +328,26 @@ test("DiscoverView offers the decision form with the settings revision, and the 
   press(list, `Research ${data.research.length}`);
   press(await v.settle(), data.research[0]!.title);
   assert.ok(texts(await v.settle()).includes(`review form ${data.research[0]!.id} 1`));
+});
+
+test("DiscoverView hands the brief the configured project and this host's navigation to send to, and nothing without navigation", async () => {
+  for (const withSend of [true, false]) {
+    const h = host(() => ok());
+    const seen: Props[] = [];
+    const openAgent = () => {};
+    const { DiscoverView } = load("DiscoverView.tsx", {
+      "./ProjectResearchBrief.tsx": { ProjectResearchBrief: (p: Props) => (seen.push(p), null) },
+      "./DecisionPropose.tsx": { DecisionPropose: () => null },
+      "./ResearchReview.tsx": { ResearchReview: () => null },
+      ...h.modules,
+      "@getpaseo/plugin/client": { ...(h.modules["@getpaseo/plugin/client"] as object), useSettings: () => ({ status: "ready", revision: "1", values: { project: "harbor" } }) },
+      "./discover-view-model.ts": discoverModel,
+      "./DiscoverBoard.tsx": load("DiscoverBoard.tsx", { "./controls.tsx": h.modules["./controls.tsx"], "./trace-view-model.ts": traceModel }),
+      "./TraceSections.tsx": { DeliverySection: () => null },
+    });
+    const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => {}, send: withSend ? { hostId: "host-1", openAgent } : null };
+    await h.rt.settle(DiscoverView, props);
+    const last = seen[seen.length - 1]!;
+    assert.deepEqual(withSend ? { ...(last.send as object) } : last.send, withSend ? { hostId: "host-1", openAgent, project: "harbor" } : null);
+  }
 });

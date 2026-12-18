@@ -6,7 +6,7 @@ import { DiscoverBoard, type DiscoverSection } from "./DiscoverBoard.tsx";
 import { DeliverySection } from "./TraceSections.tsx";
 import { DecisionPropose } from "./DecisionPropose.tsx";
 import { ResearchReview } from "./ResearchReview.tsx";
-import { ProjectResearchBrief } from "./ProjectResearchBrief.tsx";
+import { ProjectResearchBrief, type SendTarget } from "./ProjectResearchBrief.tsx";
 import { Button } from "./controls.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { findOne } from "./links.ts";
@@ -23,16 +23,18 @@ interface DiscoverViewProps {
   // A decision to open once the export has loaded.
   readonly focusDecision?: string | null;
   readonly onOpenTask: (taskId: string) => void;
+  // Where a brief can be sent: this host's navigation, absent on older hosts.
+  readonly send?: { readonly hostId: string; readonly openAgent: SendTarget["openAgent"] } | null;
 }
 
 export function DiscoverView(props: DiscoverViewProps) {
   const settings = useSettings(clientSettings);
   const revision = settings.status === "ready" ? settings.revision : null;
-  return <DiscoverBoardView key={revision} {...props} revision={revision} />;
+  return <DiscoverBoardView key={revision} {...props} revision={revision} project={settings.status === "ready" ? settings.values.project ?? "" : ""} />;
 }
 
-function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask, revision }:
-  DiscoverViewProps & { readonly revision: string | null }) {
+function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask, revision, project, send = null }:
+  DiscoverViewProps & { readonly revision: string | null; readonly project: string }) {
   const getRpc = useRpc(discoverGet);
   const refreshRpc = useRpc(discoverRefresh);
   const pending = useRef(focusDecision);
@@ -115,7 +117,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             </View>
           ) : null}
           {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
-          {revision && <ProjectResearchBrief styles={styles} revision={revision} />}
+          {revision && <ProjectResearchBrief styles={styles} revision={revision} send={send ? { ...send, project } : null} />}
           {revision && <DecisionPropose styles={styles} revision={revision} />}
           <DiscoverBoard
             styles={styles}

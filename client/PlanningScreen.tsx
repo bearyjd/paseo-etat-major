@@ -484,6 +484,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
             onOpenSettings={() => setPage("settings")}
             focusDecision={focusDecision}
             onOpenTask={openTask}
+            send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
           />
         ) : loaded.kind === "loading" ? (
           <Text style={styles.text.muted}>Loading the planning export.</Text>

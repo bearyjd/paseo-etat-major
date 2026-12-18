@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-The Paseo interface to État-major. État-major is where you brainstorm and build roadmaps and milestones. This plugin is how you navigate and explore a project from Paseo and propose changes to it. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. [How the work is split](docs/PRODUCT-SPLIT.md) The plugin supports Paseo `>=0.17.4 <0.22.0` and uses SDK 0.19.1.
+The Paseo interface to État-major. État-major is where you brainstorm and build roadmaps and milestones. This plugin is how you navigate and explore a project from Paseo and propose changes to it. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. [How the work is split](docs/PRODUCT-SPLIT.md) The plugin supports Paseo `>=0.17.4 <0.22.0` (sending needs 0.18.2) and uses SDK 0.19.1.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
@@ -85,7 +85,18 @@ The project research brief is available starting with plugin v0.9.0. It requires
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
-3. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+3. Optional: with the brief on screen, choose **Send to session**. This is the only way the plugin sends text to a session, and it needs Paseo 0.18.2 or newer on the host; older hosts still load the plugin and use Copy. See [Send the brief to a session](#send-the-brief-to-a-session). Copying still works without it.
+4. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
+
+### Send the brief to a session
+
+Give one existing session the label `etat-major-research` with the project id, on the same Paseo host:
+
+    paseo agent update <agent-id> --label etat-major-research=<project>
+
+With a generated brief on screen in Discover, choose **Send to session**. The plugin looks for exactly one visible, unarchived session with that label, then opens a confirmation that shows the **full brief text** and the target session. Only **Send brief** sends it, once per tap, with Paseo's documented session call `agents.ref(id).send(text, { activeTurnBehavior: "queue" })`, so it waits for any running turn to end and never interrupts or steers it. The session runs it on your own login. The plugin passes no environment or credential, does not create a session, does not read the reply and sends nothing in the background. No label, or more than one, sends nothing and shows the command above. If Paseo rejects the send (for example on a host older than 0.18.2), the plugin says it could not confirm delivery, to check the session before pasting again, and offers **Copy brief** and **Open session** instead.
+
+Save the session's answer yourself and bring it back through `etat-major research import`. It stays `ai-generated` and `unreviewed` until you check its sources. The Brainstorm brief step has no send button. ChatGPT in the browser stays a manual copy and paste.
 
 ## Brainstorm
 ### Record a source review and propose a decision
@@ -101,7 +112,7 @@ When [draft publishing](#create-a-github-draft-pr) is configured, each preview a
 Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWalk.tsx`). One step shows per screen, with a step counter, **Back** and **Next**.
 
 1. **What exists.** The configured project's features, milestones and decisions, including rejected and postponed ones, from the Planning and Discover exports. The project vision is not exported; it is part of the research brief.
-2. **Research brief.** The [project research brief](#project-research-brief), to generate, review and copy. You run the research elsewhere. Nothing is sent from the plugin.
+2. **Research brief.** The [project research brief](#project-research-brief), to generate, review and copy. You run the research elsewhere. This step sends nothing; **Send to session** is on the Discover screen only.
 3. **Import findings** (optional, exporter 0.8.0 or newer). Paste the answer's `### F<n>` finding blocks, with no other text, and choose **Preview import**. The plugin runs `etat-major research import --preview` and shows the patch that would record them as `ai-generated` and `unreviewed` research, the findings it lists, and **Copy import patch**. Nothing is imported: you apply the patch yourself. Open every source link before you rely on a finding. An older exporter gets a plain message and every other step works as before.
 4. **Approaches.** Two or three, each with a name, summary and trade-offs. Pick one and say why not the others.
 5. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
