@@ -23,7 +23,7 @@ const PATCH = "diff --git a/features/harbor/0099-roadmap.md b/features/harbor/00
 
 const ready = (revision = "1", project = "harbor") => ({ status: "ready", revision, values: { project } });
 
-function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown, clipboard = true, research: (name: string, input: unknown) => unknown = () => ({ ok: false, code: "unavailable" })) {
+function walk(preview: (input: { proposal: string; revision: string }) => unknown = () => ({ ok: true, patch: PATCH }), exports?: (name: string) => unknown, clipboard: boolean | "fails" = true, research: (name: string, input: unknown) => unknown = () => ({ ok: false, code: "unavailable" })) {
   const rt = hookRuntime();
   let settings: unknown = ready();
   const timers: Array<() => void> = [];
@@ -35,7 +35,7 @@ function walk(preview: (input: { proposal: string; revision: string }) => unknow
     ? envelope(PlanningPayload.parse(read("harbor-0.6.json")))
     : envelope(DiscoverPayload.parse(read("harbor-discover.json"))));
   const rn = { Text: "Text", View: "View", TextInput: "TextInput" };
-  const ui = clipboard ? { copyText: async (value: string) => void copied.push(value) } : {};
+  const ui = clipboard === "fails" ? { copyText: async () => { throw new Error("no clipboard"); } } : clipboard ? { copyText: async (value: string) => void copied.push(value) } : {};
   const controls = load("controls.tsx");
   const steps = load("BrainstormSteps.tsx", {
     "react-native": rn,
@@ -709,4 +709,147 @@ test("brainstorm: the notes confirmation sits under Copy notes, and a copy failu
   const lines = texts(copied);
   assert.equal(lines[lines.indexOf("Copy notes") + 1], "Notes copied.");
   assert.ok(!lines.slice(0, lines.indexOf("Your notes")).includes("Notes copied."));
+});
+
+test("Import findings: Copy import patch comes first, its confirmation under it, then the patch, which stays selectable", async () => {
+  const w = withResearch();
+  const before = await importAnswer(w);
+  assertActionsBeforePatch(before, { primary: "Copy import patch", patch: IMPORT_PATCH });
+  assertPatchSelectable(before, IMPORT_PATCH);
+  const copied = await w.tap("Copy import patch");
+  assertActionsBeforePatch(copied, { primary: "Copy import patch", confirmation: "Import patch copied.", patch: IMPORT_PATCH });
+  assertPatchSelectable(copied, IMPORT_PATCH);
+  assert.equal(texts(copied).filter((line) => line === "Import patch copied.").length, 1);
+});
+
+const UNAVAILABLE = "Copying is unavailable here. Select the text instead.";
+const count = (tree: Node[], line: string) => texts(tree).filter((t) => t === line).length;
+
+test("Import findings: a copy failure sits under the button, and still shows once the import preview is gone", async () => {
+  const w = walk(undefined, undefined, "fails", ((name: string) => (name.endsWith("import-preview") ? IMPORTED : undefined)) as Research);
+  await importAnswer(w);
+  const failed = await w.tap("Copy import patch");
+  assertActionsBeforePatch(failed, { primary: "Copy import patch", confirmation: UNAVAILABLE, patch: IMPORT_PATCH });
+  assert.equal(count(failed, UNAVAILABLE), 1);
+  const edited = await w.type("Research answer", "### F1\nClaim: changed\n");
+  assert.equal(has(edited, "would be created"), false);
+  assert.equal(count(edited, UNAVAILABLE), 1);
+});
+
+test("Patch step: a copy failure is still shown after the patch card goes away, and only once while it is there", async () => {
+  const w = walk(undefined, undefined, "fails");
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[]}");
+  await w.goTo(9);
+  await w.tap("Prepare patch");
+  const failed = await w.tap("Copy Git patch");
+  assertActionsBeforePatch(failed, { primary: "Copy Git patch", confirmation: UNAVAILABLE, patch: PATCH });
+  assert.equal(count(failed, UNAVAILABLE), 1);
+  const gone = await w.configure(ready("2"));
+  assert.equal(has(gone, PATCH), false);
+  assert.equal(count(gone, UNAVAILABLE), 1);
+  const notes = walk(undefined, undefined, "fails");
+  await notes.goTo(4);
+  await notes.type("Approach 1 name", "Notify by push");
+  await notes.goTo(9);
+  const noted = await notes.tap("Copy notes");
+  assert.equal(count(noted, UNAVAILABLE), 1);
+  assert.equal(texts(noted)[texts(noted).indexOf("Copy notes") + 1], UNAVAILABLE);
+});
+
+test("copy then create the draft PR leaves exactly one next-step block, the pull request one", async () => {
+  const { w } = await readyToPublish();
+  const copied = texts(await w.tap("Copy Git patch"));
+  assert.equal(steps(copied).length, 1);
+  assert.ok(isBrainstormStep(steps(copied)[0]!));
+  const made = texts(await w.tap("Create draft PR"));
+  assert.ok(made.includes("Draft PR #31 created in example/project."));
+  assert.equal(steps(made).length, 1);
+  assert.ok(isPrStep(steps(made)[0]!));
+});
+
+// ---- What each step feeds ----
+
+// Every field of every step gets its own marker. What the walk sends to the patch builder (the proposals text and the
+// pasted answer) and the notes it shows are then compared with the line each step shows, so a line cannot drift.
+const MARK = (name: string) => `MARK_${name}`;
+const feedsLine = (tree: Node[]) => {
+  const lines = texts(tree);
+  return lines[lines.findIndex((t) => t.startsWith("Step ")) + 1]!;
+};
+
+test("each step's line says what the patch builder and the notes really receive", async () => {
+  const w = withResearch();
+  const found: Record<number, string> = {};
+  const answer = `### F1\nClaim: ${MARK("answer")}\n`;
+  await w.goTo(3);
+  await w.type("Research answer", answer);
+  await w.tap("Preview import");
+  await w.goTo(4);
+  await w.type("Approach 1 name", MARK("a1name"));
+  await w.type("Approach 1 summary", MARK("a1summary"));
+  await w.type("Approach 1 trade-offs", MARK("a1tradeoffs"));
+  await w.tap("Pick approach 1");
+  await w.type("Approach 2 name", MARK("a2name"));
+  await w.type("Approach 2 why not", MARK("a2whynot"));
+  await w.goTo(5);
+  await w.tap("Add a question");
+  await w.type("Question 1", MARK("question"));
+  await w.type("Answer 1", MARK("answerq"));
+  await w.goTo(6);
+  await w.type("Why this order", MARK("rationale"));
+  await w.goTo(7);
+  const proposal = JSON.stringify({ milestones: [], features: [{ id: "0098", title: MARK("proposal") }, { id: "0099", title: "Recovery rows" }] });
+  await w.type("Proposals JSON", proposal);
+  await w.goTo(8);
+  await w.tap("Link f1 to feature 1");
+  for (let i = 0; i < 9; i++) found[i] = feedsLine(await w.goTo(i + 1));
+  const patchTree = await w.tap("Prepare patch");
+  const sent = JSON.stringify(plain(w.calls.filter(([name]) => name === previewContract.roadmapPreview.name || name.endsWith("import-preview"))));
+  const notes = texts(patchTree).join("\n");
+  const fields: Record<number, string[]> = {
+    2: [MARK("answer")], 3: ["a1name", "a1summary", "a1tradeoffs", "a2name", "a2whynot"].map(MARK),
+    4: [MARK("question"), MARK("answerq")], 5: [MARK("rationale")], 6: [MARK("proposal")], 7: ["research:0008#f1"],
+  };
+  const patchStep = /^Goes into the patch/, notesStep = /^Notes only, not in the patch/, reference = /^Reference only\. Not in the patch or the notes\./;
+  for (let step = 0; step < 8; step++) {
+    const marks = fields[step] ?? [];
+    const inPatch = marks.length > 0 && marks.every((m) => sent.includes(m));
+    const inNotes = marks.length > 0 && marks.every((m) => notes.includes(m));
+    assert.ok(marks.every((m) => sent.includes(m)) || marks.every((m) => !sent.includes(m)), `step ${step + 1} fields go together`);
+    const line = found[step]!;
+    assert.equal(patchStep.test(line), inPatch, `step ${step + 1}: ${line}`);
+    assert.equal(notesStep.test(line), !inPatch && inNotes, `step ${step + 1}: ${line}`);
+    assert.equal(reference.test(line), !inPatch && !inNotes, `step ${step + 1}: ${line}`);
+  }
+  assert.ok(found[8]!.includes("Import findings, Proposals and Link findings"));
+  assert.ok(found[8]!.includes("Approaches, Questions and Why this order"));
+});
+
+test("steps marked Optional can be skipped and the patch still prepares; the step marked Needed is needed", async () => {
+  const w = walk();
+  await w.settle();
+  let tree = await w.settle();
+  const optional: number[] = [];
+  const needed: number[] = [];
+  for (let step = 0; step < 8; step++) {
+    const line = feedsLine(tree);
+    if (line.endsWith("Optional.")) optional.push(step);
+    if (line.includes("Needed to prepare it")) needed.push(step);
+    tree = await w.tap("Next");
+  }
+  assert.deepEqual(optional, [2, 3, 4, 5, 7]);
+  assert.deepEqual(needed, [6]);
+  // None of the optional steps was touched: only the proposals were typed.
+  await w.goTo(7);
+  await w.type("Proposals JSON", "{\"milestones\":[]}");
+  await w.goTo(9);
+  const patch = await w.tap("Prepare patch");
+  assert.ok(has(patch, PATCH));
+  assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.roadmap.preview", { proposal: "{\"milestones\":[]}", revision: "1" }]);
+  // And with everything else filled, an empty proposals text still cannot be prepared.
+  const empty = walk();
+  await empty.goTo(4);
+  await empty.type("Approach 1 name", "x");
+  assert.equal(disabled(await empty.goTo(9), "Prepare patch"), true);
 });

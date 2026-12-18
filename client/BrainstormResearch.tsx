@@ -26,8 +26,8 @@ export const IMPORT_FAILURES: Record<Failed["code"], string> = {
 // Hidden and reordering characters are shown as a marker; copying keeps what was returned.
 const visible = (text: string) => text.replace(/(?![­‌‍])[\p{C}\p{Zl}\p{Zp}]/gu, (char) => ("\r\n\t".includes(char) ? char : "�"));
 
-export function ImportStep({ styles, answer, imported, blocked, canCopy, copyFailed, onAnswer, onPreview, onCopy }: {
-  styles: WalkStyles; answer: string; imported: Imported; blocked: boolean; canCopy: boolean; copyFailed: boolean;
+export function ImportStep({ styles, answer, imported, blocked, canCopy, copyFailed, notice, onAnswer, onPreview, onCopy }: {
+  styles: WalkStyles; answer: string; imported: Imported; blocked: boolean; canCopy: boolean; copyFailed: boolean; notice: string;
   onAnswer: (answer: string) => void; onPreview: () => void; onCopy: (text: string) => void;
 }) {
   const tooBig = utf8Length(answer) > ANSWER_LIMIT;
@@ -35,7 +35,7 @@ export function ImportStep({ styles, answer, imported, blocked, canCopy, copyFai
   return (
     <View style={styles.loose}>
       <View style={styles.card}>
-        <Text style={styles.text.muted}>Paste the findings from the research answer: only the `### F&lt;n&gt;` blocks, with no other text. This step is optional. Nothing is sent from here and nothing is written. The preview shows the patch that would record them as ai-generated and unreviewed findings.</Text>
+        <Text style={styles.text.muted}>Paste the findings from the research answer: only the `### F&lt;n&gt;` blocks, with no other text. Nothing is sent from here and nothing is written. The preview shows the patch that would record them as ai-generated and unreviewed findings.</Text>
         <Text style={styles.text.warning}>Open every source link yourself before you rely on a finding. A finding without a source URL and date stays unsourced.</Text>
         <Text style={styles.text.strong}>Research answer</Text>
         <TextInput accessibilityLabel="Research answer" multiline autoCapitalize="none" autoCorrect={false} spellCheck={false}
@@ -57,9 +57,10 @@ export function ImportStep({ styles, answer, imported, blocked, canCopy, copyFai
           <Text style={styles.text.heading}>{`Research ${imported.id} would be created with ${imported.findings.length} ${imported.findings.length === 1 ? "finding" : "findings"}.`}</Text>
           <Text style={styles.text.muted}>The findings are ai-generated and unreviewed until you check their sources and record that review.</Text>
           {imported.findings.map((f) => <Text key={f.id} style={styles.text.body}>{`${f.id}: ${sanitizeText(f.text, CAPS.prose)}`}</Text>)}
-          <Text selectable={visible(imported.patch) === imported.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(imported.patch)}</Text>
-          {canCopy ? <Button styles={styles} label="Copy import patch" onPress={() => onCopy(imported.patch)} /> : null}
           <Text style={styles.text.muted}>On the next steps you can link these findings to the features you propose.</Text>
+          {canCopy ? <Button styles={styles} label="Copy import patch" onPress={() => onCopy(imported.patch)} /> : null}
+          {notice ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}
+          <Text selectable={visible(imported.patch) === imported.patch || !canCopy || copyFailed} style={styles.text.patch}>{visible(imported.patch)}</Text>
         </View>
       ) : null}
     </View>
