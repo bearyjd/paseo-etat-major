@@ -7,7 +7,7 @@ const PROJECT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 // Finds the one session the person labelled for this project. Navigation data only.
 export async function findResearchSession(agents: Pick<Agents, "list">, project: string) {
-  if (!PROJECT_ID.test(project)) return { kind: "missing" } as const;
+  if (!PROJECT_ID.test(project)) return { kind: "invalid" } as const;
   const { entries, pageInfo } = await agents.list({
     filter: {
       labels: { [RESEARCH_LABEL]: project },

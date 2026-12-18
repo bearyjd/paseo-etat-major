@@ -30,7 +30,7 @@ test("research session lookup uses an exact label and rejects missing, hidden or
     answer = response;
     assert.equal((await send.findResearchSession(agents, PROJECT)).kind, "ambiguous");
   }
-  assert.equal((await send.findResearchSession(agents, "Not A Project")).kind, "missing");
+  assert.equal((await send.findResearchSession(agents, "Not A Project")).kind, "invalid");
 });
 
 test("sending queues behind a running turn, passes nothing else and never reads a reply", async () => {
@@ -134,7 +134,8 @@ test("a rejected send falls back to copy and open with a plain message", async (
   press(await p.settle(), "Send to session");
   press(await p.settle(), "Send brief");
   const view = await p.settle();
-  assert(texts(view).some((t) => t.includes("could not send the brief")));
+  assert(texts(view).some((t) => t.includes("could not confirm") && t.includes("check the session before pasting")));
+  assert(!texts(view).some((t) => t.includes("could not send")));
   assert(!texts(view).some((t) => t.includes("Brief sent")));
   press(view, "Copy brief");
   assert.deepEqual(p.copied, [BRIEF]);

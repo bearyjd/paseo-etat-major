@@ -22,6 +22,7 @@ type Step =
   | { readonly kind: "looking" }
   | { readonly kind: "missing" }
   | { readonly kind: "ambiguous" }
+  | { readonly kind: "invalid" }
   | ({ readonly kind: "confirm" | "sending" | "sent" | "failed" } & Target);
 
 // One explicit send of the shown brief to the one session labelled for this project. Nothing is
@@ -86,6 +87,16 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
       </View>
     );
   }
+  if (step.kind === "invalid") {
+    return (
+      <View style={styles.tight}>
+        <Text accessibilityRole="alert" style={styles.text.warning}>
+          {`The project id in settings is not a valid id (lowercase letters, digits and hyphens). Nothing was sent.`}
+        </Text>
+        <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
+      </View>
+    );
+  }
   if (step.kind === "missing" || step.kind === "ambiguous") {
     return (
       <View style={styles.tight}>
@@ -114,7 +125,7 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
       ) : target.kind === "failed" ? (
         <>
           <Text accessibilityRole="alert" style={styles.text.warning}>
-            {`Paseo could not send the brief to ${name}. This can mean the host is older than Paseo 0.18.2. Copy the brief and paste it in the session.`}
+            {`Paseo could not confirm the brief reached ${name}. It may not be queued on a host before Paseo 0.18.2, and a timeout may still have delivered it. Open the session and check the session before pasting the brief again.`}
           </Text>
           <View style={styles.row}>
             <Button styles={styles} label="Copy brief" onPress={() => void copyBrief(target.text)} />
