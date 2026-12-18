@@ -534,6 +534,13 @@ test("the card says the list may be incomplete when Discover or Planning left re
   assert.ok(!texts(none).includes("List may be incomplete."));
 });
 
+test("an empty list that may be incomplete never reads as all clear", async () => {
+  const t = texts(await screen(() => exportOf([{ n: "0001", state: "ready" }].map(task)), {}, { discover: () => discoverExport({ omitted_research: 3 }) }).settle());
+  assert.ok(t.includes("Needs you (0)"));
+  assert.ok(t.includes("List may be incomplete."));
+  assert.ok(!t.includes("Nothing needs a decision right now."));
+});
+
 test("tapping the blocked line clears the task that was asked for but is not in the export", async () => {
   const s = screen(() => exportOf([...review(1), { n: "0010", state: "blocked" }].map(task)));
   let tree = await s.settle({ task: `${P}/0099` });

@@ -36,7 +36,7 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
   const shown = all ? rows : rows.slice(0, SHOWN);
   const unchecked = rows.length === 0 && sourcesMissing > 0;
   const failed = discoverState === "failed";
-  const calm = discoverState === "ok" && rows.length === 0 && sourcesMissing === 0;
+  const calm = discoverState === "ok" && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;
   return (
     <View style={unchecked ? styles.cardWarning : styles.card}>
       <View style={styles.tight}>
