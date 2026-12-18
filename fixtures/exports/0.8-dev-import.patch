@@ -1,0 +1,37 @@
+diff --git a/research/0004-chatgpt-research.md b/research/0004-chatgpt-research.md
+new file mode 100644
+--- /dev/null
++++ b/research/0004-chatgpt-research.md
+@@ -0,0 +1,32 @@
++---
++id: '0004'
++title: ChatGPT research
++status: unreviewed
++provenance: ai-generated
++sources:
++- url: https://example.org/harbor/threads/1
++  date: '2026-11-02'
++  kind: reddit
++  evidence: firsthand
++- url: https://example.org/harbor/docs/retention
++  date: '2026-10-20'
++  kind: docs
++  evidence: author
++findings:
++- id: f1
++  text: Operators want an event timeline of sensor alerts.
++  source: https://example.org/harbor/threads/1
++  evidence: firsthand
++  conflicts_with: []
++- id: f2
++  text: Alert history should be kept for thirty days.
++  source: https://example.org/harbor/docs/retention
++  evidence: author
++  conflicts_with: []
++collected_by: chatgpt
++unresolved:
++- 'f1 conflicts: none'
++- 'f1: whether the thread is still online'
++- 'f2 conflicts: none'
++- 'f2: retention period is the vendor default'
++---

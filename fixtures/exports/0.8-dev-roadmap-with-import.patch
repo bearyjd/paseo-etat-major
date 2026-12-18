@@ -1,0 +1,16 @@
+diff --git a/features/harbor/0099-roadmap.md b/features/harbor/0099-roadmap.md
+new file mode 100644
+--- /dev/null
++++ b/features/harbor/0099-roadmap.md
+@@ -0,0 +1,11 @@
++---
++id: 0099
++project: harbor
++title: Alert timeline
++status: proposed
++problem: Alerts are hard to trace.
++outcome: Operators see alerts on a timeline.
++research:
++- research:0004#f1
++milestones: []
++---

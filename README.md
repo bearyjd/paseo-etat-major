@@ -81,7 +81,7 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` (`<0.9.0` from the next release) and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8 and `>=0.5.1 <0.9.0` from the next release and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
@@ -434,7 +434,7 @@ exercised invalid settings and the older-exporter hint.
 
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
-- The Import findings, Link findings and combined draft PR steps against a tagged exporter 0.8.0 (it is not released yet) and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim; the combined draft publisher is covered by a mocked GitHub only.
+- The Import findings, Link findings and combined draft PR steps against a tagged exporter 0.8.0 (it is not released yet) and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 

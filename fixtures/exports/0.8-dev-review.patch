@@ -1,0 +1,10 @@
+diff --git a/research/0004-chatgpt-research.md b/research/0004-chatgpt-research.md
+--- a/research/0004-chatgpt-research.md
++++ b/research/0004-chatgpt-research.md
+@@ -29,4 +29,6 @@
+ - 'f1: whether the thread is still online'
+ - 'f2 conflicts: none'
+ - 'f2: retention period is the vendor default'
++reviewed_by: Test Reviewer
++reviewed_on: 2026-12-18
+ ---

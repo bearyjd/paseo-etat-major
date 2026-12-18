@@ -1,0 +1,17 @@
+diff --git a/decisions/0005-decision.md b/decisions/0005-decision.md
+new file mode 100644
+--- /dev/null
++++ b/decisions/0005-decision.md
+@@ -0,0 +1,12 @@
++---
++id: '0005'
++question: Should Harbor show an alert timeline?
++status: proposed
++chosen: Yes, a timeline
++rationale: Operators asked for it.
++alternatives:
++- option: No timeline
++  why_not: Alerts are hard to trace
++evidence:
++- research:0001#f1
++---
