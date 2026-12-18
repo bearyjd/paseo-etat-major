@@ -209,9 +209,11 @@ export function footerSummary(vm: PlanningVm | null, needYou = 0): { short: stri
 // "none": it clears by itself.
 export type Fix = "settings" | "host" | "none";
 export const HOST_FIX = "This is fixed on the host.";
-type View = { readonly sentence: string; readonly hint: string; readonly fix: Fix };
+// template: fixed lines for the person to copy into their own terminal. Only the permission reasons have any.
+type View = { readonly sentence: string; readonly hint: string; readonly fix: Fix; readonly template?: readonly string[] };
 const settings = (sentence: string, hint: string): View => ({ sentence, hint, fix: "settings" });
 const host = (sentence: string, hint: string): View => ({ sentence, hint: `${HOST_FIX} ${hint}`, fix: "host" });
+const withTemplate = (v: View): View => ({ ...v, template: PERMISSION_FIX_TEMPLATE });
 
 const ERROR_VIEWS: Record<ErrorCode, View> = {
   NOT_CONFIGURED: settings("État-major is not set up yet.", "Open Settings and set the executable, workspace and project."),
@@ -228,15 +230,23 @@ const ERROR_VIEWS: Record<ErrorCode, View> = {
   BUSY: { sentence: "Another export is already running.", hint: "Wait a moment, then tap Try again.", fix: "none" },
 };
 
-// One sentence and hint per refusal reason. Fixed text only: it never names a path, user or id.
-const EXE_REASON_VIEWS: Record<ExeReason, View> = {
+// The only fix text that is ever a command. Constants with a placeholder: the person fills in their own folder, so
+// no path, user name or id from this system ever enters it. Only permission-removing and read-only commands.
+export const PERMISSION_FIX_TEMPLATE: readonly string[] = [
+  "chmod -R go-w <the folder that holds your etat-major install>",
+  "find <that folder> -perm /022 -not -type l",
+];
+
+// One closed map from every refusal reason to its sentence and hint. Fixed text only: it never names a path, user or id.
+// Record<ExeReason, ...> makes a missing reason a compile error; tests/exe-fix-hint.test.ts checks it at run time too.
+export const EXE_REASON_VIEWS: Record<ExeReason, View> = {
   BAD_PATH: settings("The executable path is not a clean absolute path.", "In Settings, set a full path that starts with / and has no .. parts, at most 4096 characters."),
   WRONG_NAME: settings("The configured file is not named etat-major.", "In Settings, point at the file called etat-major itself, not a wrapper script or another program."),
   NOT_FILE_OR_MISSING: settings("The executable is missing or is not a regular file.", "In Settings, check that the path exists and is a file, not a directory, then tap Try again. If it was never installed, that is fixed on the host."),
-  WRONG_OWNER: host("The executable is owned by another user.", "It must be owned by the user the Paseo daemon runs as. Reinstall it as that user, then tap Try again."),
-  OWNER_UNKNOWN: host("The plugin could not tell which user the Paseo daemon runs as.", "The executable cannot be checked without that, so it is not used. Run the Paseo daemon on a platform that reports its user, then tap Try again."),
-  FILE_WRITABLE: host("The executable can be written by other users.", "Remove group and world write permission from the file, then tap Try again."),
-  UNTRUSTED_DIRECTORY: host("A parent directory of the executable is writable by others or owned by another user.", "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it, then tap Try again."),
+  WRONG_OWNER: host("The executable is owned by another user.", "It must be owned by the user the Paseo daemon runs as. Install the exporter as the user that runs the Paseo daemon, then tap Try again."),
+  OWNER_UNKNOWN: host("The plugin could not tell which user the Paseo daemon runs as.", "The executable cannot be checked without that, so it is not used. Install the exporter as the user that runs the Paseo daemon, on a platform that reports its user, then tap Try again."),
+  FILE_WRITABLE: withTemplate(host("The executable can be written by other users.", "Remove group and world write permission from the install folder with the first command below, run in your own terminal as the daemon user, then tap Try again. Next time, create the environment under umask 022 so new files are not group writable.")),
+  UNTRUSTED_DIRECTORY: withTemplate(host("A parent directory of the executable is writable by others or owned by another user.", "Install etat-major where every parent directory is owned by the daemon user or root and others cannot write to it. The second command below lists what others can write in the install folder; the first removes that permission. Run them in your own terminal, then tap Try again.")),
   INSIDE_WORKSPACE: host("The executable is inside the workspace folder.", "Anyone who edits the project can change files in the workspace. Install etat-major outside it, then tap Try again."),
   WILL_NOT_START: host("The executable passed the checks but did not start.", "Run etat-major --version there as the daemon user. Its interpreter or dependencies may be missing: user-site packages are not loaded, so install them with it, for example in a venv."),
 };

@@ -6,6 +6,7 @@ import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { errorView, HOST_FIX, type Fix } from "./view-model.ts";
 import { Button } from "./controls.tsx";
+import { FixTemplate } from "./FixTemplate.tsx";
 import { BriefSend } from "./BriefSend.tsx";
 import type { Styles } from "./styles.ts";
 
@@ -17,11 +18,11 @@ const errors: Partial<Record<ErrorCode, string>> = {
   OUTPUT_TOO_LARGE: `The brief is too large to show here. ${HOST_FIX} Generate it in the terminal there.`,
 };
 // Who fixes it comes from the shared views. The card has no Try again button: its Generate button is the retry.
-function view(brief: { code: ErrorCode; reason?: string }): { text: string; fix: Fix } {
+function view(brief: { code: ErrorCode; reason?: string }): { text: string; fix: Fix; template: readonly string[] | undefined } {
   const own = errors[brief.code];
-  if (own) return { text: own, fix: brief.code === "BUSY" ? "none" : "host" };
+  if (own) return { text: own, fix: brief.code === "BUSY" ? "none" : "host", template: undefined };
   const v = errorView(brief.code, brief.reason);
-  return { text: `${v.sentence} ${v.hint.replace(/tap Try again/g, "tap Generate project brief again")}`, fix: v.fix };
+  return { text: `${v.sentence} ${v.hint.replace(/tap Try again/g, "tap Generate project brief again")}`, fix: v.fix, template: v.template };
 }
 
 // Send to session needs all three of these; without them the brief is copy-only.
@@ -106,6 +107,7 @@ function BriefError({ styles, brief, onOpenSettings }: { styles: Styles; brief: 
   return (
     <>
       <Text accessibilityRole="alert" style={styles.text.danger}>{text}</Text>
+      <FixTemplate styles={styles} lines={v.template} />
       {v.fix === "settings" && onOpenSettings ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
     </>
   );

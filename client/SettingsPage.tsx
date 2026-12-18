@@ -4,6 +4,8 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { clientSettings } from "./settings-def.ts";
+import { FixTemplate } from "./FixTemplate.tsx";
+import { PERMISSION_FIX_TEMPLATE } from "./view-model.ts";
 import type { Styles } from "./styles.ts";
 
 type Draft = {
@@ -23,6 +25,9 @@ function clean(draft: Draft, base: Draft & { remembered?: unknown }): Draft {
   }
   return out;
 }
+
+// Fixed text: shown whether or not the executable was refused, because Settings does not know the refusal reason.
+const PERMISSION_NOTE = "If the executable is refused because others can write to it or to a folder above it, run these in your own terminal on the host, as the user that runs the Paseo daemon. Nothing here runs them for you.";
 
 export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () => void }) {
   const state = useSettings(clientSettings);
@@ -47,6 +52,7 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
       <SettingsSection title="État-major settings">
         <SettingsCard>
           <SettingsInput label="Executable" hint="Absolute path to the etat-major command." initialValue={base.executable ?? ""} onChangeText={set("executable")} />
+          <FixTemplate styles={styles} lines={PERMISSION_FIX_TEMPLATE} note={PERMISSION_NOTE} />
           <SettingsInput label="Workspace" hint="Absolute path to the workspace directory." initialValue={base.workspace ?? ""} onChangeText={set("workspace")} />
           <SettingsInput label="Project" hint="Project id: lowercase letters, digits and dashes." initialValue={base.project ?? ""} onChangeText={set("project")} />
           <SettingsInput label="Pull requests file" hint="Optional. Absolute path to a recorded pull request JSON file." initialValue={base.prs ?? ""} onChangeText={set("prs")} />

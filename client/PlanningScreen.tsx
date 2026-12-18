@@ -17,6 +17,7 @@ import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
+import { FixTemplate } from "./FixTemplate.tsx";
 import { buildDecisionQueue, planningNeedCount, type QueueRow } from "./decision-queue.ts";
 import { FAILED, NOT_CHECKED, isCurrentLoad, proposalsFrom, shownProposals, type ProposalsLoaded } from "./proposals.ts";
 import { NeedsYouCard, type DiscoverState } from "./NeedsYouCard.tsx";
@@ -492,6 +493,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
           <View style={styles.cardDanger}>
             <Text style={styles.text.dangerStrong}>{loaded.view.sentence}</Text>
             <Text style={styles.text.body}>{loaded.view.hint}</Text>
+            <FixTemplate styles={styles} lines={loaded.view.template} />
             {loaded.view.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={() => setPage("settings")} /> : null}
           </View>
         ) : (
@@ -501,6 +503,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               <View accessibilityRole="alert" style={styles.cardDanger}>
                 <Text style={styles.text.dangerStrong}>{loaded.refreshError.sentence}</Text>
                 <Text style={styles.text.body}>{`${loaded.refreshError.hint} The board below is the last export that loaded.`}</Text>
+                <FixTemplate styles={styles} lines={loaded.refreshError.template} />
                 {loaded.refreshError.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={() => setPage("settings")} /> : null}
               </View>
             ) : null}

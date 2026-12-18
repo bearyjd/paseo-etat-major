@@ -8,6 +8,7 @@ import { DecisionPropose } from "./DecisionPropose.tsx";
 import { ResearchReview } from "./ResearchReview.tsx";
 import { ProjectResearchBrief, type SendTarget } from "./ProjectResearchBrief.tsx";
 import { Button } from "./controls.tsx";
+import { FixTemplate } from "./FixTemplate.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { findOne } from "./links.ts";
 import { clientSettings } from "./settings-def.ts";
@@ -95,6 +96,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
         <View style={styles.cardDanger}>
           <Text style={styles.text.dangerStrong}>{loaded.view.sentence}</Text>
           <Text style={styles.text.body}>{loaded.view.hint}</Text>
+          <FixTemplate styles={styles} lines={loaded.view.template} />
           {loaded.view.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
         </View>
       ) : (
@@ -108,6 +110,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             <View accessibilityRole="alert" style={styles.cardDanger}>
               <Text style={styles.text.dangerStrong}>{loaded.refreshError.sentence}</Text>
               <Text style={styles.text.body}>{`${loaded.refreshError.hint} The records below are from the last export that loaded.`}</Text>
+              <FixTemplate styles={styles} lines={loaded.refreshError.template} />
               {loaded.refreshError.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
             </View>
           ) : null}

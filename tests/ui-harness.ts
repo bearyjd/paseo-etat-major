@@ -13,6 +13,9 @@ export type Node = { type: unknown; props: Props };
 
 const jsx = (type: unknown, props: Props) => ({ type, props });
 
+// What the real FixTemplate copied in any screen that did not stub it, in order.
+export const fixCopies: string[] = [];
+
 export function load(file: string, modules: Record<string, unknown> = {}, globals: Record<string, unknown> = {}): Record<string, unknown> {
   const src = readFileSync(new URL(`../client/${file}`, import.meta.url), "utf8");
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -26,6 +29,14 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,
       "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
+    } : {}),
+    // The real command-hint block, unless a test stubs it. Without hooks (a screen called as a plain function) it has no state.
+    ...(file !== "FixTemplate.tsx" && file !== "controls.tsx" && !("./FixTemplate.tsx" in modules) ? {
+      "./FixTemplate.tsx": load("FixTemplate.tsx", {
+        react: modules.react ?? { useState: (init: unknown) => [init, () => {}] },
+        "@getpaseo/plugin/client/ui": { copyText: async (text: string) => void fixCopies.push(text) },
+        "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
+      }),
     } : {}),
     ...modules,
   };

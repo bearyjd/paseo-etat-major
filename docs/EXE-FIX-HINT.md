@@ -1,6 +1,6 @@
 # Proposal: a copyable fix command when the executable is refused
 
-**Status: proposal for maintainer review. Nothing in this document is built.** It changes no code and no rule. The maintainer chooses an option in section 5 before any implementation starts.
+**Status: option A is implemented (unreleased). Option B is not built.** The maintainer chose option A on 2026-12-18 and answered the four questions in section 6 as recorded there. The rest of this document is the proposal as it was reviewed; sections 1 to 5 describe the state before the change.
 
 ## 1. Problem
 
@@ -69,6 +69,20 @@ The README says to use `umask 022`. Cost: the refusal stays opaque for the next 
 2. Should the hint appear in Settings, in the refusal on each screen, or both?
 3. Should the sentence for `WRONG_OWNER` and `OWNER_UNKNOWN` say "reinstall as the daemon's user", or stay silent?
 4. Is `umask 022` guidance in the hint worth showing, or only the repair command?
+
+### Decisions (maintainer, 2026-12-18)
+
+1. **Option A** (fixed text, no path). Option B, a command built from the configured path, is not built and would need a new decision.
+2. **Where it shows:** wherever the `EXE_INVALID` refusal is rendered (Planning and Discover first load and failed refresh, the task and decision trace sections, the Brainstorm context step and the project brief card) and in Settings next to the Executable field. Settings does not know the refusal reason, so it shows the fixed template with a fixed note.
+3. **`WRONG_OWNER` and `OWNER_UNKNOWN`** get one plain sentence, "install the exporter as the user that runs the Paseo daemon", and no command.
+4. **`FILE_WRITABLE`** also says to create the environment under `umask 022` next time.
+
+### What was built
+
+- One closed map, `EXE_REASON_VIEWS` in `client/view-model.ts`, from every `ExeReason` to a constant sentence and hint. It is a `Record<ExeReason, ...>`, so a reason without a hint does not compile, and `tests/exe-fix-hint.test.ts` also checks it at run time. Only `FILE_WRITABLE` and `UNTRUSTED_DIRECTORY` carry the two template lines (`PERMISSION_FIX_TEMPLATE`).
+- `client/FixTemplate.tsx` draws the lines as selectable plain text with one **Copy commands** button, labelled for screen readers. The text wraps, so it stays readable at the largest font size and a phone width.
+- No path, user name, id or system error text enters a hint, response or log. The refusal (`code` and `reason`), the validator and the accepted modes are unchanged. No button runs anything, and no process, network call or write was added (`tests/guard.test.ts` passes unmodified).
+- Human acceptance still needed: a check on a phone at the largest font size that the lines and the button fit and read well. No agent can record that.
 
 ## 7. Tests first and exit evidence
 
