@@ -12,7 +12,10 @@ import * as handoff from "../client/session-handoff.ts";
 import * as styles from "../client/styles.ts";
 import * as summaryStore from "../client/summary-store.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
-import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
+import { DiscoverPayload } from "../shared/discover-schema.ts";
+import { PlanningPayload } from "../shared/planning-schema.ts";
+import * as brainstormModel from "../client/brainstorm-model.ts";
+import { hookRuntime, hosts, load, press, texts, type Props } from "./ui-harness.ts";
 
 // Every error card says who fixes the problem. Open Settings appears exactly when Settings can fix it.
 
@@ -97,7 +100,7 @@ function modulesFor(reply: (name: string) => unknown, rt = hookRuntime()) {
   };
 }
 
-function discoverScreen(reply: () => unknown) {
+function discoverScreen(reply: (name: string) => unknown) {
   const h = modulesFor(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
@@ -113,7 +116,7 @@ function discoverScreen(reply: () => unknown) {
   return { opened, settle: () => h.rt.settle(DiscoverView, props) };
 }
 
-function planningScreen(reply: () => unknown) {
+function planningScreen(reply: (name: string) => unknown) {
   const h = modulesFor(reply);
   const { PlanningScreen } = load("PlanningScreen.tsx", {
     ...h.modules,
@@ -202,4 +205,110 @@ test("a linked-session miss gives the README labelling instruction and says the 
   // An id in an unexpected format is never printed.
   assert.ok(handoff.sessionMissMessage("missing", "/home/alice/<b>").includes("etat-major-task=<task id>"));
   assert.equal(handoff.sessionMissMessage("missing", "/home/alice/<b>").includes("alice"), false);
+});
+
+// The same views on the cards that show after a board is already loaded, on the trace sections and in the brainstorm.
+const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
+const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISOString(), version: "0.1.0" });
+const planningOk = () => envelope(PlanningPayload.parse(fixture("harbor-prs.json")));
+const discoverOk = () => envelope(DiscoverPayload.parse(fixture("harbor-discover.json")));
+
+function assertCard(all: string[], view: { sentence: string; hint: string }, settingsFixable: boolean, label: string) {
+  assert.ok(all.includes(view.sentence), label);
+  assert.ok(all.some((t) => t.includes(view.hint)), label);
+  assert.equal(all.join("\n").match(LEAK), null, label);
+  if (settingsFixable) assert.ok(all.includes("Open Settings"), label);
+  else {
+    assert.equal(all.includes("Open Settings"), false, label);
+    assert.ok(all.some((t) => t.includes(HOST_SENTENCE)), label);
+  }
+}
+
+for (const [name, make, ok, refresh, errorFor] of [
+  ["Planning", planningScreen, planningOk, "etat-major.planning.refresh", viewModel.errorView],
+  ["Discover", discoverScreen, discoverOk, "etat-major.discover.refresh", discoverModel.discoverErrorView],
+] as const) {
+  test(`${name}: a failed refresh over a loaded board follows the same Open Settings rule`, async () => {
+    for (const [code, reason, settingsFixable] of reasonCases) {
+      let failing = false;
+      const screen = make((rpc: string) => (failing && rpc === refresh ? { ok: false, code, ...(reason ? { reason } : {}), ...hostile } : ok()));
+      let tree = await screen.settle();
+      failing = true;
+      press(tree, "Try again");
+      tree = await screen.settle();
+      const all = texts(tree);
+      assertCard(all, errorFor(code as never, reason), settingsFixable, `${name} refresh ${code} ${reason ?? ""}`);
+      assert.ok(all.some((t) => t.includes("last export that loaded")));
+    }
+  });
+}
+
+test("Planning: Open Settings on a failed refresh navigates to Settings", async () => {
+  let failing = false;
+  const screen = planningScreen((rpc) => (failing && rpc === "etat-major.planning.refresh" ? { ok: false, code: "WORKSPACE_INVALID" } : planningOk()));
+  let tree = await screen.settle();
+  failing = true;
+  press(tree, "Try again");
+  tree = await screen.settle();
+  press(tree, "Open Settings");
+  assert.ok(texts(await screen.settle()).includes("Settings page"));
+});
+
+function traceSection(component: "TaskTraceSection" | "DeliverySection", reply: (rpc: string) => unknown, props: Props) {
+  const rt = hookRuntime();
+  const comp = load("TraceSections.tsx", {
+    react: rt.react,
+    "@getpaseo/plugin/client": { useSettings: () => ({ status: "ready", revision: "1", values: {} }), useRpc: (c: { name: string }) => async () => reply(c.name) },
+    "../shared/contracts.ts": contracts,
+    "./settings-def.ts": { clientSettings: {} },
+    "./view-model.ts": viewModel,
+    "./discover-view-model.ts": discoverModel,
+    "./trace-view-model.ts": traceModel,
+    "./controls.tsx": load("controls.tsx"),
+    "./use-export.ts": load("use-export.ts", { react: rt.react, "./view-model.ts": viewModel }),
+    "./TraceBoards.tsx": { TaskTraceBoard: () => null, DeliveryBoard: () => null },
+  })[component];
+  return { settle: () => rt.settle(comp, { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), ...props }) };
+}
+
+test("the trace sections show Open Settings exactly when Settings can fix the error", async () => {
+  const planning = viewModel.buildPlanningVm(planningOk() as never);
+  const task = traceModel.allTasks(planning).find((t) => t.task.id === "harbor/0003")!.task;
+  const decision = discoverModel.buildDiscoverVm(discoverOk() as never).decisions[0]!;
+  for (const [code, reason, settingsFixable] of reasonCases) {
+    const bad = { ok: false, code, ...(reason ? { reason } : {}), ...hostile };
+    const opened: string[] = [];
+    const onOpenSettings = () => opened.push("settings");
+    const cases = [
+      [traceSection("TaskTraceSection", () => bad, { planning, task, onOpenDecision: () => {}, onOpenSettings }), discoverModel.discoverErrorView],
+      [traceSection("DeliverySection", () => bad, { decision, onOpenTask: () => {}, onOpenSettings }), viewModel.errorView],
+    ] as const;
+    for (const [section, errorFor] of cases) {
+      const tree = await section.settle();
+      const label = `trace ${code} ${reason ?? ""}`;
+      assertCard(texts(tree), errorFor(code as never, reason), settingsFixable, label);
+      if (settingsFixable) { press(tree, "Open Settings"); assert.ok(opened.length > 0, label); opened.length = 0; }
+    }
+  }
+});
+
+test("the brainstorm context step has no Settings button: it says to close the brainstorm first, only for Settings-fixable errors", () => {
+  const rn = { Text: "Text", View: "View", TextInput: "TextInput" };
+  const { ContextStep } = load("BrainstormSteps.tsx", {
+    "react-native": rn,
+    "./controls.tsx": load("controls.tsx"),
+    "./brainstorm-model.ts": brainstormModel,
+    "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
+    "../shared/roadmap-preview-contract.ts": {},
+  }) as { ContextStep: (p: Props) => unknown };
+  const st = styles.makeStyles(sentinelTheme, { compact: true });
+  for (const [code, reason, settingsFixable] of reasonCases) {
+    const view = viewModel.errorView(code as never, reason);
+    const all = texts(hosts(ContextStep({ styles: { ...st, text: st.text }, planning: { kind: "error", view, code }, discover: { kind: "loading" }, busy: false, onRetry: () => {} })));
+    const label = `brainstorm ${code} ${reason ?? ""}`;
+    assert.equal(all.includes("Open Settings"), false, label);
+    assert.equal(all.some((t) => t.includes("Close the brainstorm to open Settings.")), settingsFixable, label);
+    if (!settingsFixable) assert.ok(all.some((t) => t.includes(HOST_SENTENCE)), label);
+    assert.equal(all.join("\n").match(LEAK), null, label);
+  }
 });

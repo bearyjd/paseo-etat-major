@@ -108,6 +108,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             <View accessibilityRole="alert" style={styles.cardDanger}>
               <Text style={styles.text.dangerStrong}>{loaded.refreshError.sentence}</Text>
               <Text style={styles.text.body}>{`${loaded.refreshError.hint} The records below are from the last export that loaded.`}</Text>
+              {loaded.refreshError.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
             </View>
           ) : null}
           {fresh!.stale ? (
@@ -128,7 +129,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             onSelect={(key) => { setSelected(key); setFocusNote(null); }}
             review={revision ? (row) => <ResearchReview key={row.key} styles={styles} row={row} revision={revision} /> : undefined}
             onOpenDecision={(key) => { setSection("decisions"); setSelected(key); setFocusNote(null); }}
-            delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask}
+            delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask} onOpenSettings={onOpenSettings}
               paused={running} onRunningChange={setDeliveryRunning} />}
           />
         </>
