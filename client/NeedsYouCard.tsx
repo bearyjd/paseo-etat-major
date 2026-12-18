@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Button, Pill } from "./controls.tsx";
 import type { DecisionQueue, QueueRow } from "./decision-queue.ts";
+import type { ProposalsState } from "./proposals.ts";
 import type { Styles } from "./styles.ts";
 
 // The "Needs you" card on the Planning screen (spec: SPEC-needs-your-decision.md, slice 2).
@@ -19,6 +20,8 @@ interface Props {
   readonly styles: Styles;
   readonly queue: DecisionQueue;
   readonly discoverState: DiscoverState;
+  // Whether the proposal pull requests were checked. Only ok and not-configured allow the calm text.
+  readonly proposalsState: ProposalsState;
   // "3 min ago", "just now" or "unknown", from the screen's existing freshness().
   readonly exportedAtText: string;
   readonly onOpenRow: (row: QueueRow) => void;
@@ -28,7 +31,7 @@ interface Props {
 
 const checkedText = (age: string): string => (age === "unknown" ? "check time unknown" : `checked ${age}`);
 
-export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onOpenRow, onShowBlocked, onOpenSettings }: Props) {
+export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exportedAtText, onOpenRow, onShowBlocked, onOpenSettings }: Props) {
   const [all, setAll] = useState(false);
   // Issue rows open nothing; a tap shows their whole message instead.
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -36,7 +39,8 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
   const shown = all ? rows : rows.slice(0, SHOWN);
   const unchecked = rows.length === 0 && sourcesMissing > 0;
   const failed = discoverState === "failed";
-  const calm = discoverState === "ok" && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;
+  const proposalsFailed = proposalsState === "failed";
+  const calm = discoverState === "ok" && (proposalsState === "ok" || proposalsState === "not-configured") && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;
   return (
     <View style={unchecked ? styles.cardWarning : styles.card}>
       <View style={styles.tight}>
@@ -53,6 +57,8 @@ export function NeedsYouCard({ styles, queue, discoverState, exportedAtText, onO
       ) : null}
       {discoverState === "loading" ? <Text style={styles.text.muted}>Checking decisions and research.</Text> : null}
       {failed ? <Text style={styles.text.warning}>Decisions and research could not be checked. Try again.</Text> : null}
+      {discoverState === "ok" && proposalsState === "not-checked" ? <Text style={styles.text.muted}>Checking proposal pull requests.</Text> : null}
+      {proposalsFailed ? <Text style={styles.text.muted}>Proposal PR status could not be checked.</Text> : null}
       {queue.incomplete ? <Text style={styles.text.warning}>List may be incomplete.</Text> : null}
       {shown.length === 0 ? null : (
         <View style={styles.stack}>

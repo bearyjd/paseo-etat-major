@@ -3,6 +3,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as decisionQueue from "../client/decision-queue.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
+import * as proposalsModel from "../client/proposals.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
 // stubbed modules, then expanded into a tree of host elements. This checks what is put on screen
@@ -23,6 +24,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     ...(file === "PlanningScreen.tsx" ? {
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
+      "./proposals.ts": proposalsModel,
       "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
     } : {}),
     ...modules,

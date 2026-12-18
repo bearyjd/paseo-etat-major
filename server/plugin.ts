@@ -1,8 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, status } from "../shared/contracts.ts";
+import { PROPOSAL_CHECK_LIMIT, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { VERSION } from "../shared/version.ts";
-import { reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
+import { ReviewPullState, reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
 import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
@@ -24,6 +24,9 @@ import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
 // The caches live in this closure and are cleared by the returned cleanup function.
 // Minimum gap between forced exports of one view: faster refreshes serve the cached entry instead.
 export const MIN_REFRESH_MS = 5000;
+// A proposal PR state is reused this long; an unavailable one only briefly, so a failure is not asked again at once.
+export const PROPOSAL_TTL_MS = 5 * 60_000;
+export const PROPOSAL_FAILED_TTL_MS = 30_000;
 
 type Values = { executable?: string | undefined; workspace?: string | undefined; project?: string | undefined; prs?: string | undefined; releases?: string | undefined; understand?: string | undefined };
 type Configured = Values & { executable: string; workspace: string; project: string };
@@ -118,7 +121,12 @@ export function createPlugin(
       return after.ok ? { before, after: after as Extract<R, { ok: true }> } : null;
     }
 
-    return { load, peek, clear: () => void (cache = null) };
+    // The cached export for these settings, if there is one. Never runs the exporter.
+    function cachedFor(v: Configured): Extract<R, { ok: true }> | null {
+      return cache && cache.key === cacheKey(v) && cache.result.ok ? cache.result as Extract<R, { ok: true }> : null;
+    }
+
+    return { load, peek, cachedFor, clear: () => void (cache = null) };
   }
 
   const planning = cachedView(
@@ -134,6 +142,12 @@ export function createPlugin(
     (v) => [v.executable, v.workspace, v.project].join("\0"),
     (v) => runner.exportDiscover({ executable: v.executable, workspace: v.workspace, project: v.project }),
   );
+
+  // Proposal PR states, in memory only. Entries expire; a merged or closed PR is remembered until the plugin stops.
+  const proposalStates = new Map<string, { readonly at: number; readonly state: ReviewPullState }>();
+  const proposalSettled = new Set<string>();
+  // A check already on its way is shared, so two calls at once still ask GitHub once per PR.
+  const proposalChecks = new Map<string, Promise<ReviewPullState>>();
 
   server.handle(status, async () => {
     const state = await settings.read();
@@ -285,6 +299,7 @@ export function createPlugin(
     if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
     if (draft.ok) {
       const remembered = await milestoneLinks.save(config, { number: draft.number, head: draft.head, proposal: move });
+      proposalStates.clear();
       return { ok: true, number: draft.number, remembered };
     }
     return { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
@@ -347,6 +362,7 @@ export function createPlugin(
     const draft = await github.createDraft(config, review, result.change);
     if (!draft.ok) return draft.code === "pr-closed" ? { ok: false, code: "github-failed" } : draft;
     const remembered = await reviewLinks.save(config, { number: draft.number, head: draft.head, proposal: review });
+    proposalStates.clear();
     return { ok: true, number: draft.number, remembered };
   });
 
@@ -375,6 +391,64 @@ export function createPlugin(
     }
   });
 
+  // Read-only list of the proposal PRs still waiting on a human, for the "Needs you" list. It reads the private link
+  // store and asks GitHub about each link through the same verification as the per-task and per-milestone status
+  // calls. It never runs the exporter (it reads the cached planning export only), so it cannot overlap one, and it
+  // writes nothing. At most PROPOSAL_CHECK_LIMIT entries are returned and checked per call, newest first.
+  server.handle(proposalsPending, async (): Promise<ProposalsResult> => {
+    const config = await github.readConfig();
+    if (!config) return { kind: "not-configured" };
+    const initial = await settings.read();
+    if (closed || initial.status !== "ready" || keyOf(initial.values) === null) return { kind: "unavailable" };
+    const values = initial.values as Configured;
+    try {
+      const snapshot = planning.cachedFor(values);
+      if (!snapshot || snapshot.data.project !== values.project) return { kind: "unavailable" };
+      const tasks = new Map<string, number>();
+      for (const row of snapshot.data.tasks) tasks.set(row.id, (tasks.get(row.id) ?? 0) + 1);
+      const milestones = new Map<string, number>();
+      for (const row of snapshot.data.roadmap?.milestones ?? []) milestones.set(row.id, (milestones.get(row.id) ?? 0) + 1);
+      const [reviews, moves] = await Promise.all([reviewLinks.list(config), milestoneLinks.list(config)]);
+      // A link whose record is no longer in the export, or is not unique in it, is stale and is not asked about.
+      const links = [
+        ...reviews.filter((l) => l.proposal.task.split("/")[0] === values.project && tasks.get(l.proposal.task) === 1)
+          .map((l) => ({ kind: "review" as const, subject: l.proposal.task, number: l.number, head: l.head })),
+        ...moves.filter((l) => l.proposal.milestone.split("/")[0] === values.project && milestones.get(l.proposal.milestone) === 1)
+          .map((l) => ({ kind: "milestone" as const, subject: l.proposal.milestone, number: l.number, head: l.head })),
+      ].sort((a, b) => b.number - a.number);
+      const keyOfLink = (l: (typeof links)[number]) => [config.repository, config.workspacePath, l.kind, l.subject, l.number].join("\0");
+      const window = links.filter((l) => !proposalSettled.has(keyOfLink(l)));
+      const picked = window.slice(0, PROPOSAL_CHECK_LIMIT);
+      const at = now();
+      const states = await Promise.all(picked.map(async (l): Promise<ReviewPullState> => {
+        const key = keyOfLink(l);
+        const hit = proposalStates.get(key);
+        if (hit && at - hit.at < (hit.state === "unavailable" ? PROPOSAL_FAILED_TTL_MS : PROPOSAL_TTL_MS)) return hit.state;
+        const running = proposalChecks.get(key);
+        if (running) return running;
+        const check = (async (): Promise<ReviewPullState> => {
+          const actual = l.kind === "review"
+            ? await (github.getStatus ?? getGitHubReviewStatus)(config, l.number, l.subject, l.head)
+            : await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, l.number, l.subject, l.head);
+          proposalStates.set(key, { at, state: actual.state });
+          if (actual.state === "merged" || actual.state === "closed") proposalSettled.add(key);
+          return actual.state;
+        })().finally(() => proposalChecks.delete(key));
+        proposalChecks.set(key, check);
+        return check;
+      }));
+      const current = await settings.read();
+      if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
+      const proposals: PendingProposal[] = picked.flatMap((l, i) => {
+        const state = states[i]!;
+        return state === "merged" || state === "closed" ? [] : [{ kind: l.kind, subject: l.subject, number: l.number, state }];
+      });
+      return { kind: "ok", proposals, complete: window.length <= PROPOSAL_CHECK_LIMIT };
+    } catch {
+      return { kind: "unavailable" };
+    }
+  });
+
   server.handle(reviewDetails, async ({ task }): Promise<TaskReviewDetails> => {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || state.values.project !== task.split("/")[0]) {
@@ -394,6 +468,8 @@ export function createPlugin(
 
   return () => {
     closed = true;
+    proposalStates.clear();
+    proposalSettled.clear();
     planning.clear();
     discover.clear();
   };

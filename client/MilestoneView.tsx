@@ -57,9 +57,10 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
   );
 }
 
-export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; exportedAt?: string; onOpenTask: (id: string) => void }) {
+export function MilestoneView({ styles, roadmap, exportedAt = "", onOpenTask, focus = null }: { styles: Styles; roadmap?: RoadmapVm | null | undefined; exportedAt?: string; onOpenTask: (id: string) => void; focus?: string | null }) {
   const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>("now");
-  const [selected, setSelected] = useState<string | null>(null);
+  // focus opens one milestone first (the "Needs you" list); an id that is not in the export shows the list.
+  const [selected, setSelected] = useState<string | null>(focus);
   const [view, setView] = useState<(typeof VIEWS)[number]>("Lanes");
   if (!roadmap) {
     return <Text style={styles.text.muted}>{roadmap === null ? "The milestone export has an unexpected shape." : "Milestone data unavailable. Use an État-major exporter with milestone support."}</Text>;

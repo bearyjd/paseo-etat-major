@@ -25,8 +25,12 @@ export const TYPE_LABELS: Readonly<Record<RowType, string>> = {
   9: "Unsourced finding",
 };
 
-// GitHub state of a proposal PR made through this plugin. Slice 4 feeds it; an empty list means no type 4 rows.
+// GitHub state of a proposal PR made through this plugin; an empty list means no type 4 rows.
 export interface ProposalState {
+  // Which record the PR proposes a change to, so a tap can open that record's own detail. Both are optional:
+  // without them the row opens nothing.
+  readonly kind?: "review" | "milestone";
+  readonly subject?: string;
   readonly number: number | null;
   readonly state: "draft" | "open" | "merged" | "closed" | "unavailable";
   readonly title: string;
@@ -42,6 +46,8 @@ export interface QueueRow {
   readonly id: string;
   // A validated id to open the record with, or null (the row then opens the list view only).
   readonly linkId: string | null;
+  // Type 4 rows only: which detail screen holds the PR link. null for every other row.
+  readonly proposal: "review" | "milestone" | null;
   readonly title: string;
   readonly reasons: readonly string[];
 }
@@ -57,6 +63,7 @@ export interface DecisionQueue {
 }
 
 const MAX_NAMED_RUNGS = 3;
+const SUBJECT = /^[a-z0-9][a-z0-9_-]{0,127}\/[a-z0-9]{1,64}$/;
 const POSTPONED = "Status: Postponed";
 const PROPOSED = "Status: Proposed (not decided)";
 const UNREVIEWED = "Status: Unreviewed";
@@ -72,6 +79,7 @@ interface Draft {
   readonly kind: RowKind;
   readonly id: string;
   readonly linkId: string | null;
+  readonly proposal: "review" | "milestone" | null;
   readonly title: string;
   readonly types: Map<RowType, string>;
   // Fixed two-tier order inside type 8 only: research a proposed feature cites comes first.
@@ -80,10 +88,10 @@ interface Draft {
 
 class Drafts {
   readonly byRecord = new Map<string, Draft>();
-  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
+  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string; proposal?: "review" | "milestone" }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
     let d = this.byRecord.get(record);
     if (d === undefined) {
-      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, title: title(init.title), types: new Map(), tier: 1 };
+      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, proposal: init.proposal ?? null, title: title(init.title), types: new Map(), tier: 1 };
       this.byRecord.set(record, d);
     }
     if (!d.types.has(type)) d.types.set(type, prose(reason));
@@ -130,7 +138,9 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     if (p.state !== "draft" && p.state !== "open") continue;
     const n = Number.isSafeInteger(p.number) && (p.number as number) > 0 ? (p.number as number) : null;
     const label = n === null ? "Your proposal PR" : `Your proposal PR #${n}`;
-    drafts.add(`proposal:${i}`, { kind: "proposal", id: n === null ? "" : String(n).padStart(12, "0"), linkId: null, title: p.title.trim() === "" ? label : p.title },
+    // The subject is only ever used to look a record up in the export; anything but a plain scoped id opens nothing.
+    const target = p.kind !== undefined && typeof p.subject === "string" && SUBJECT.test(p.subject) ? { proposal: p.kind, linkId: p.subject } : null;
+    drafts.add(`proposal:${i}`, { kind: "proposal", id: n === null ? "" : String(n).padStart(12, "0"), linkId: target?.linkId ?? null, ...(target ? { proposal: target.proposal } : {}), title: p.title.trim() === "" ? label : p.title },
       4, `${label} is ${p.state === "draft" ? "a draft" : "open"}. Merge it on GitHub, then pull the workspace on the host`);
   }
 
@@ -185,7 +195,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     const base = `${d.kind}:${d.id}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, title: d.title, reasons };
+    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, proposal: d.proposal, title: d.title, reasons };
   });
 
   return {
@@ -195,4 +205,11 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     sourcesMissing: planning === null ? 0 : planning.sources.filter((s) => s.status.trim().toLowerCase() === "missing").length,
     incomplete: planning?.roadmap?.complete === false || discover?.incomplete === true,
   };
+}
+
+// How many rows the card shows that come from the Planning export alone (types 1 to 3). The sidebar label uses
+// this and nothing else, so it never waits on Discover or on a pull request check, and it equals the number of
+// those rows in the card.
+export function planningNeedCount(planning: PlanningVm | null): number {
+  return buildDecisionQueue(planning, null, []).rows.filter((r) => r.type <= 3).length;
 }

@@ -4,6 +4,8 @@ import { DiscoverPayload } from "./discover-schema.ts";
 import { ErrorCode, ExeReason } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
 import { ProjectBriefText } from "./project-brief.ts";
+import { ReviewPullState } from "./review-contract.ts";
+import { ScopedId } from "./roadmap-schema.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
 
 export const status = defineRpc({
@@ -56,3 +58,29 @@ export const projectBriefGenerate = defineRpc({
   input: z.object({ revision: z.string().min(1).max(256) }).strict(),
   output: exportResult(ProjectBriefText),
 });
+
+// Most proposal PR states one call reports, and so the most GitHub checks it makes.
+export const PROPOSAL_CHECK_LIMIT = 10;
+
+// Read-only: the pull requests this plugin opened that are still waiting on a human. Each entry is only what the
+// "Needs you" list needs: which kind of record, its id, the PR number and a state. No path, URL, token, reviewer,
+// reason or proposal text. The client builds the PR address itself, as the existing "View review PR" does.
+export const PendingProposal = z.object({
+  kind: z.enum(["review", "milestone"]),
+  subject: ScopedId,
+  number: z.number().int().positive(),
+  state: ReviewPullState,
+}).strict();
+export type PendingProposal = z.infer<typeof PendingProposal>;
+
+export const ProposalsResult = z.discriminatedUnion("kind", [
+  // GitHub is not set up on this host: nothing was read and nothing was asked of GitHub.
+  z.object({ kind: z.literal("not-configured") }).strict(),
+  // The links or the planning export could not be read.
+  z.object({ kind: z.literal("unavailable") }).strict(),
+  // Draft, open or unavailable proposals, newest first. complete is false when more links were left unchecked.
+  z.object({ kind: z.literal("ok"), proposals: z.array(PendingProposal).max(PROPOSAL_CHECK_LIMIT), complete: z.boolean() }).strict(),
+]);
+export type ProposalsResult = z.infer<typeof ProposalsResult>;
+
+export const proposalsPending = defineRpc({ name: "etat-major.proposals.pending", input: z.object({}).strict(), output: ProposalsResult });

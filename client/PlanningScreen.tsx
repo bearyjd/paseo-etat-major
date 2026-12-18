@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { discoverGet, planningChanges, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPending } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
@@ -17,7 +17,8 @@ import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
-import { buildDecisionQueue, type QueueRow } from "./decision-queue.ts";
+import { buildDecisionQueue, planningNeedCount, type QueueRow } from "./decision-queue.ts";
+import { FAILED, NOT_CHECKED, isCurrentLoad, proposalsFrom, shownProposals, type ProposalsLoaded } from "./proposals.ts";
 import { NeedsYouCard, type DiscoverState } from "./NeedsYouCard.tsx";
 import { buildDiscoverVm, type DiscoverVm } from "./discover-view-model.ts";
 import { makeStyles, type Styles } from "./styles.ts";
@@ -61,6 +62,13 @@ interface DiscoverSlot {
   readonly reload: number;
   readonly state: "ok" | "failed";
   readonly vm: DiscoverVm | null;
+}
+
+// The proposal PR states loaded for the queue, tied to the Planning export they were loaded after.
+interface ProposalsSlot {
+  readonly for: PlanningVm;
+  readonly reload: number;
+  readonly loaded: ProposalsLoaded;
 }
 
 function Section({ styles, title, children }: { styles: Styles; title: string; children: ReactNode }) {
@@ -222,8 +230,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const refreshRpc = useRpc(planningRefresh);
   const changesRpc = useRpc(planningChanges);
   const discoverRpc = useRpc(discoverGet);
-  const rpcs = useRef({ getRpc, refreshRpc, changesRpc, discoverRpc });
-  rpcs.current = { getRpc, refreshRpc, changesRpc, discoverRpc };
+  const proposalsRpc = useRpc(proposalsPending);
+  const rpcs = useRef({ getRpc, refreshRpc, changesRpc, discoverRpc, proposalsRpc });
+  rpcs.current = { getRpc, refreshRpc, changesRpc, discoverRpc, proposalsRpc };
   const alive = useRef(true);
   const mounted = useRef(true);
   const lane = useRef<ReturnType<typeof makeLane> | null>(null);
@@ -232,6 +241,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [discover, setDiscover] = useState<DiscoverSlot | null>(null);
   const discoverRef = useRef<DiscoverSlot | null>(null);
   const [discoverBusy, setDiscoverBusy] = useState(false);
+  const [proposals, setProposals] = useState<ProposalsSlot | null>(null);
+  const proposalsToken = useRef(0);
+  const [focusMilestone, setFocusMilestone] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const discoverToken = useRef(0);
   const discoverJobs = useRef(0);
@@ -288,7 +300,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     const settled = same && prev.kind === "vm" ? { kind: "vm" as const, vm: prev.vm } : settleLoad(prev, next, force);
     loadedRef.current = settled;
     const vm = settled.kind === "vm" ? settled.vm : null;
-    publishSummary(host.id, vm?.project ?? null, footerSummary(vm));
+    publishSummary(host.id, vm?.project ?? null, footerSummary(vm, planningNeedCount(vm)));
     setLoaded(settled);
     setRunning(false);
   }, [host.id, exclusive]);
@@ -324,6 +336,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusDecision(null);
     discoverRef.current = null;
     setDiscover(null);
+    // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
+    setProposals(null);
+    setFocusMilestone(null);
     publishSummary(host.id, null, null);
     if (page === "planning" || page === "milestones") void run(false);
   }, [loadedSelection]);
@@ -375,18 +390,62 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     return () => { discoverToken.current += 1; };
   }, [vmNow, reload, page, exclusive]);
 
+  // The proposal PR states for the queue (type 4 rows): asked only after the Discover load has settled, never
+  // before. It reads the plugin's saved links and asks GitHub about at most a few; it never starts an export.
+  // One retry at most. A result is dropped if the project changed, another load started, or the screen is gone.
+  // It is asked again when the list comes back into view, so a PR made on a task screen shows up on return.
+  const discoverSettled = vmNow !== null && discover?.for === vmNow && discover.reload === reload;
+  const listVisible = open === null;
+  useEffect(() => {
+    if (vmNow === null || page !== "planning" || !discoverSettled) return;
+    const token = ++proposalsToken.current;
+    const asked = generation.current;
+    const current = () => isCurrentLoad({ mounted: mounted.current, token, latestToken: proposalsToken.current, asked, generation: generation.current });
+    const attempt = async (): Promise<ProposalsLoaded | null> => {
+      try {
+        const r = await exclusive(async () => (current() ? rpcs.current.proposalsRpc({}) : null));
+        return r === null ? null : proposalsFrom(r, vmNow);
+      } catch {
+        return FAILED;
+      }
+    };
+    void (async () => {
+      let loadedNow: ProposalsLoaded | null;
+      try {
+        loadedNow = await attempt();
+        if (loadedNow !== null && loadedNow.state === "failed") {
+          if (current()) await new Promise<void>((done) => setTimeout(done, BUSY_RETRY_MS));
+          loadedNow = current() ? await attempt() : null;
+        }
+      } catch {
+        loadedNow = FAILED;
+      }
+      if (loadedNow !== null && current()) setProposals({ for: vmNow, reload, loaded: loadedNow });
+    })();
+    return () => { proposalsToken.current += 1; };
+  }, [vmNow, reload, page, discoverSettled, listVisible, exclusive]);
+
   const styles = makeStyles(theme, layout);
   const vm = loaded.kind === "vm" ? loaded.vm : null;
   const fresh = vm ? freshness(vm.exportedAt, nowMs) : null;
   // Rows 5 to 9 need the Discover export; until it is loaded the queue is built from Planning alone.
   const slot = vm !== null && discover?.for === vm && discover.reload === reload ? discover : null;
   const discoverState: DiscoverState = vm === null ? "not-loaded" : slot === null ? "loading" : slot.state;
-  const queue = useMemo(() => buildDecisionQueue(vm, slot?.vm ?? null, []), [vm, slot]);
+  const proposalSlot = shownProposals(proposals, vm, reload);
+  const queue = useMemo(() => {
+    const built = buildDecisionQueue(vm, slot?.vm ?? null, proposalSlot.proposals);
+    return proposalSlot.incomplete ? { ...built, incomplete: true } : built;
+  }, [vm, slot, proposalSlot]);
   // The trace and the Discover tab load their own exports; they wait while the queue's load is under way.
   const exportsBusy = running || discoverBusy || (page === "planning" && discoverState === "loading");
   const openRecord = (row: QueueRow) => {
     setFocusDecision(row.kind === "decision" ? row.linkId : null);
     setPage("discover");
+  };
+  // A milestone proposal opens that milestone, where its PR link is shown; a review proposal opens its task like any row.
+  const openMilestone = (row: QueueRow) => {
+    setFocusMilestone(row.linkId);
+    setPage("milestones");
   };
   const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
   return (
@@ -407,7 +466,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                 });
               }} />}
             <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} disabled={page === "planning" && discoverBusy} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
-            {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => setPage("milestones")} /> : null}
+            {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => { setFocusMilestone(null); setPage("milestones"); }} /> : null}
             {page === "settings" ? null : <Button styles={styles} label="Brainstorm" disabled={discoverBusy} onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
             {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
           </View>}
@@ -458,7 +517,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                 <Text style={styles.text.body}>{fresh!.stale.hint}</Text>
               </View>
             ) : null}
-            {page === "milestones" ? <MilestoneView styles={styles} roadmap={loaded.vm.roadmap} exportedAt={loaded.vm.exportedAt} onOpenTask={openTask} /> : <Board
+            {page === "milestones" ? <MilestoneView key={focusMilestone ?? ""} focus={focusMilestone} styles={styles} roadmap={loaded.vm.roadmap} exportedAt={loaded.vm.exportedAt} onOpenTask={openTask} /> : <Board
               key={host.id}
               styles={styles}
               vm={loaded.vm}
@@ -468,8 +527,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               onOpen={setOpen}
               defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
               needsYou={(openRow) => (
-                <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} exportedAtText={fresh!.exportedAtText}
-                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : openRow(row))} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+                <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} proposalsState={proposalSlot.state} exportedAtText={fresh!.exportedAtText}
+                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : openRow(row))} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
               )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
