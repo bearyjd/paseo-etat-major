@@ -3,6 +3,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as decisionQueue from "../client/decision-queue.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
+import * as sanitizeModule from "../shared/sanitize.ts";
 import * as proposalsModel from "../client/proposals.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
@@ -28,7 +29,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,
-      "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
+      "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "../shared/sanitize.ts": sanitizeModule, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
     } : {}),
     // The real command-hint block, unless a test stubs it. Without hooks (a screen called as a plain function) it has no state.
     ...(file !== "FixTemplate.tsx" && file !== "controls.tsx" && !("./FixTemplate.tsx" in modules) ? {
