@@ -79,6 +79,7 @@ export function ProjectSwitcher({ styles, disabled, request }: { styles: Styles;
         <Button styles={styles} label={open ? "Close projects" : "Switch project"} disabled={disabled}
           onPress={() => { setNotice(null); setOpen(!open); if (!open) { setList(null); void load(); } }} />
       </View>
+      {disabled ? <Text style={styles.text.muted}>Waiting for the export to finish.</Text> : null}
       {notice ? <Text style={styles.text.warning}>{notice}</Text> : null}
       {!open ? null : list === null ? <Text style={styles.text.muted}>Looking through your Paseo projects.</Text>
         : !list.ok ? <Text style={styles.text.warning}>Could not list projects.</Text>

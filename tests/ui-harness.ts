@@ -29,6 +29,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,
+      "./TabBar.tsx": load("TabBar.tsx"),
       "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "../shared/sanitize.ts": sanitizeModule, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
     } : {}),
     // The real command-hint block, unless a test stubs it. Without hooks (a screen called as a plain function) it has no state.
@@ -59,7 +60,8 @@ export const textOf = (n: Node): string => [n.props.children].flat(Infinity).fil
 export const texts = (tree: Node[]) => tree.filter((n) => n.type === "Text").map(textOf);
 
 export function press(tree: Node[], label: string): void {
-  const hit = tree.find((n) => n.type === "Pressable" && texts(hosts(n.props.children)).includes(label));
+  // A control drawn as a glyph (the Settings gear) is found by its accessibility label.
+  const hit = tree.find((n) => n.type === "Pressable" && (texts(hosts(n.props.children)).includes(label) || n.props.accessibilityLabel === label));
   if (!hit) throw new Error(`no pressable labelled ${label}`);
   (hit.props.onPress as () => void)();
 }

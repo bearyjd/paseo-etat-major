@@ -76,7 +76,7 @@ test("no next-step text appears before a patch is copied or a draft PR exists", 
   assert.deepEqual(steps(preview), []);
 });
 
-test("after Create draft PR the PR card says to merge it, pull the workspace on the host and tap Try again", async () => {
+test("after Create draft PR the PR card says to merge it, pull the workspace on the host and tap Refresh", async () => {
   const b = board({ draft: DRAFT });
   await b.toPreview();
   const done = texts(await b.tap("Create draft PR"));

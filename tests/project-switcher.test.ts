@@ -146,3 +146,10 @@ test("a short list shows no filter controls", async () => {
   assert.equal(tree.some((n) => n.type === "TextInput"), false);
   assert.equal(texts(tree).some((t) => t.startsWith("Listing ")), false);
 });
+
+test("a disabled Switch project says why, and an enabled one says nothing", async () => {
+  const off = await switcher({ disabled: true }).settle();
+  assert.ok(texts(off).includes("Waiting for the export to finish."));
+  assert.equal((off.find((n) => n.type === "Pressable")!.props as { disabled?: boolean }).disabled, true);
+  assert.equal(texts(await switcher().settle()).includes("Waiting for the export to finish."), false);
+});

@@ -68,7 +68,7 @@ test("DiscoverView says it is loading, calls get once, then draws the records", 
 
 test("DiscoverView Try again calls refresh, not get", async () => {
   const v = discoverView(() => ok());
-  press(await v.settle(), "Try again");
+  press(await v.settle(), "Refresh");
   await v.settle();
   assert.deepEqual(v.calls, [GET, REFRESH]);
 });
@@ -112,7 +112,7 @@ test("DiscoverView offers Settings when not configured", async () => {
 
 test("DiscoverView keeps the records and says why when a refresh fails", async () => {
   const v = discoverView((name) => (name === GET ? ok() : failed("BUSY")));
-  press(await v.settle(), "Try again");
+  press(await v.settle(), "Refresh");
   const tree = await v.settle();
   assert.ok(texts(tree).includes("Status: Rejected"));
   assert.equal(alerts(tree)[0]![0], discoverModel.discoverErrorView("BUSY").sentence);
@@ -153,7 +153,7 @@ test("the Planning screen switches to the Discover view and back, and from there
   assert.equal(typeof discoverProps.nowMs, "number");
   assert.equal(texts(tree).includes("Try again"), false, "the planning refresh button is not shown on Discover");
 
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await h.rt.settle(PlanningScreen, props);
   assert.equal(shows(tree, "DiscoverViewStub"), false);
 
@@ -193,9 +193,9 @@ test("Planning warns when État-major has changed records since the export, and 
   let tree = await h.rt.settle(PlanningScreen, props);
   assert.ok(h.calls.includes("etat-major.planning.changes"));
   assert.ok(texts(tree).includes("État-major has 2 changed records since this export."));
-  assert.ok(texts(tree).includes("Tap Try again to load them."));
+  assert.ok(texts(tree).includes("Tap Refresh to load them."));
   changed = { ok: false };
-  press(tree, "Try again");
+  press(tree, "Refresh");
   await h.rt.settle(PlanningScreen, props);
   tree = await h.rt.settle(PlanningScreen, props);
   assert.equal(texts(tree).some((t) => t.includes("changed record")), false);
@@ -350,4 +350,11 @@ test("DiscoverView hands the brief the configured project and this host's naviga
     const last = seen[seen.length - 1]!;
     assert.deepEqual(withSend ? { ...(last.send as object) } : last.send, withSend ? { hostId: "host-1", openAgent, project: "harbor" } : null);
   }
+});
+
+test("DiscoverView draws one reload button: Refresh, and Try again while its load shows an error", async () => {
+  const label = (tree: Node[]) => tree.filter((n) => n.type === "Pressable" && n.props.accessibilityRole === "button")
+    .flatMap((n) => texts(hosts(n.props.children))).filter((l) => ["Refresh", "Try again", "Refreshing", "Trying again"].includes(l));
+  assert.deepEqual(label(await discoverView(() => ok()).settle()), ["Refresh"]);
+  assert.deepEqual(label(await discoverView(() => failed("TIMEOUT")).settle()), ["Try again"]);
 });

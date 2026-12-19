@@ -242,7 +242,7 @@ for (const [name, make, ok, refresh, errorFor] of [
       const screen = make((rpc: string) => (failing && rpc === refresh ? { ok: false, code, ...(reason ? { reason } : {}), ...hostile } : ok()));
       let tree = await screen.settle();
       failing = true;
-      press(tree, "Try again");
+      press(tree, "Refresh");
       tree = await screen.settle();
       const all = texts(tree);
       assertCard(all, errorFor(code as never, reason), settingsFixable, `${name} refresh ${code} ${reason ?? ""}`);
@@ -256,7 +256,7 @@ test("Planning: Open Settings on a failed refresh navigates to Settings", async 
   const screen = planningScreen((rpc) => (failing && rpc === "etat-major.planning.refresh" ? { ok: false, code: "WORKSPACE_INVALID" } : planningOk()));
   let tree = await screen.settle();
   failing = true;
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   press(tree, "Open Settings");
   assert.ok(texts(await screen.settle()).includes("Settings page"));

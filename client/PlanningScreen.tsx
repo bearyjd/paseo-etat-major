@@ -17,6 +17,7 @@ import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
 import { Button, Pill } from "./controls.tsx";
+import { MILESTONES_REASON, TabBar, WAITING_REASON, type TopPage } from "./TabBar.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
 import { buildDecisionQueue, planningNeedCount, type QueueRow } from "./decision-queue.ts";
 import { FAILED, NOT_CHECKED, isCurrentLoad, proposalsFrom, shownProposals, type ProposalsLoaded } from "./proposals.ts";
@@ -32,6 +33,7 @@ import {
   errorView,
   footerSummary,
   freshness,
+  refreshLabel,
   settleLoad,
   type Loaded,
   type LaneVm,
@@ -250,9 +252,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const discoverToken = useRef(0);
   const discoverJobs = useRef(0);
   const returnTask = localId(params.task ?? "");
-  const [page, setPage] = useState<"planning" | "discover" | "milestones" | "brainstorm" | "settings">(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
+  const [page, setPage] = useState<TopPage>(!returnTask && params.initialPage === "settings" ? "settings" : "planning");
   // The page the brainstorm was opened from, to return to on close.
-  const [before, setBefore] = useState<"planning" | "discover" | "milestones">("planning");
+  const [before, setBefore] = useState<Exclude<TopPage, "brainstorm">>("planning");
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const loadedRef = useRef<Loaded>(loaded);
   const [running, setRunning] = useState(false);
@@ -446,32 +448,44 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setPage("milestones");
   };
   const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
+  // Tabs. A tab for the page already shown does nothing. Same rules as the buttons they replace:
+  // Discover and Brainstorm wait for the queue's Discover load, Milestones needs a loaded board.
+  const tabsDisabled: Partial<Record<TopPage, string>> = {
+    ...(page === "planning" && discoverBusy ? { discover: WAITING_REASON } : {}),
+    ...(discoverBusy ? { brainstorm: WAITING_REASON } : {}),
+    ...(vm ? {} : { milestones: MILESTONES_REASON }),
+  };
+  const goTo = (next: TopPage) => {
+    if (next === page) return;
+    if (next === "discover" || next === "planning") setFocusDecision(null);
+    if (next === "milestones") setFocusMilestone(null);
+    if (next === "brainstorm") setBefore(page as Exclude<TopPage, "brainstorm">);
+    setPage(next);
+  };
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.column}>
         <View style={styles.tight}>
+          {/* The brainstorm has no tab bar and its own Close, so that one tap here cannot discard its draft. */}
+          {page === "brainstorm" ? null : <TabBar styles={styles} page={page} disabled={tabsDisabled} onGo={goTo} />}
           <Text style={styles.text.title}>{vm ? `État-major · ${vm.project}` : "État-major"}</Text>
+          {page === "settings" || page === "brainstorm" ? null : (
+            <ProjectSwitcher styles={styles} disabled={running || traceRunning || discoverBusy}
+              request={params.root && params.at ? { root: params.root, at: params.at } : null} />
+          )}
           {vm && page !== "discover" && page !== "brainstorm" ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
-          {/* The brainstorm has its own Close, so that one tap here cannot discard its draft. */}
-          {page === "brainstorm" ? null : <View style={styles.row}>
-            {page === "discover" ? null : <Button styles={styles} label={running ? "Trying again" : traceRunning ? "Waiting for Discover" : "Try again"}
-              disabled={running || traceRunning || page === "settings"} onPress={() => {
+          {/* The one Refresh of the board and milestones pages (Discover draws its own, in its own view). */}
+          {page === "planning" || page === "milestones" ? <View style={styles.row}>
+            <Button styles={styles} label={refreshLabel(running, traceRunning ? "Waiting for Discover" : null, loaded.kind === "error" || (loaded.kind === "vm" && loaded.refreshError !== undefined))}
+              disabled={running || traceRunning} onPress={() => {
                 const before = loadedRef.current;
                 // A forced Planning export re-runs first; Discover then loads again (not forced).
                 // A new export does that by itself; when the export did not change, ask for it here.
                 void run(true).then(() => {
                   if (before.kind === "vm" && loadedRef.current.kind === "vm" && loadedRef.current.vm === before.vm) setReload((n) => n + 1);
                 });
-              }} />}
-            <Button styles={styles} label={page === "planning" ? "Discover" : "Planning"} disabled={page === "planning" && discoverBusy} onPress={() => { setFocusDecision(null); setPage(page === "planning" ? "discover" : "planning"); }} />
-            {page === "planning" && vm ? <Button styles={styles} label="Milestones" onPress={() => { setFocusMilestone(null); setPage("milestones"); }} /> : null}
-            {page === "settings" ? null : <Button styles={styles} label="Brainstorm" disabled={discoverBusy} onPress={() => { setBefore(page); setPage("brainstorm"); }} />}
-            {page === "settings" ? null : <Button styles={styles} label="Settings" onPress={() => setPage("settings")} />}
-          </View>}
-          {page === "settings" || page === "brainstorm" ? null : (
-            <ProjectSwitcher styles={styles} disabled={running || traceRunning || discoverBusy}
-              request={params.root && params.at ? { root: params.root, at: params.at } : null} />
-          )}
+              }} />
+          </View> : null}
         </View>
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
@@ -510,7 +524,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
             {newer > 0 ? (
               <View accessibilityRole="alert" style={styles.cardWarning}>
                 <Text style={styles.text.warningStrong}>{`État-major has ${newer} changed ${newer === 1 ? "record" : "records"} since this export.`}</Text>
-                <Text style={styles.text.body}>Tap Try again to load them.</Text>
+                <Text style={styles.text.body}>Tap Refresh to load them.</Text>
               </View>
             ) : null}
             {fresh!.stale ? (
