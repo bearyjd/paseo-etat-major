@@ -170,6 +170,18 @@ test("a tab that cannot be used says why: Discover and Brainstorm while the queu
   assert.ok(texts(first).includes("Milestones open once the board has loaded."));
 });
 
+test("Discover stays disabled from every page while the queue's Discover load runs (no second discover.get)", async () => {
+  const a = app({ discoverHangs: true });
+  let tree = await a.settle();
+  const off = (t: Node[]) => nav(t).filter((n) => (n.props.accessibilityState as { disabled: boolean }).disabled).map((n) => n.props.accessibilityLabel);
+  press(tree, "Milestones");
+  tree = await a.settle();
+  assert.ok(PAGE_MARK.Milestones!(tree));
+  assert.ok(off(tree).includes("Discover"), "Discover is disabled on Milestones");
+  const d = nav(tree).find((n) => n.props.accessibilityLabel === "Discover")!;
+  assert.equal(d.props.disabled, true, "the Discover tab is not pressable");
+});
+
 test("tab targets are 48 high at phone width, in one row, with a weight and underline on the selected tab", () => {
   for (const compact of [true, false]) {
     const s = styles.makeStyles(sentinelTheme, { compact });

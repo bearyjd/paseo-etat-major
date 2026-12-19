@@ -451,7 +451,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   // Tabs. A tab for the page already shown does nothing. Same rules as the buttons they replace:
   // Discover and Brainstorm wait for the queue's Discover load, Milestones needs a loaded board.
   const tabsDisabled: Partial<Record<TopPage, string>> = {
-    ...(page === "planning" && discoverBusy ? { discover: WAITING_REASON } : {}),
+    ...(discoverBusy ? { discover: WAITING_REASON } : {}),
     ...(discoverBusy ? { brainstorm: WAITING_REASON } : {}),
     ...(vm ? {} : { milestones: MILESTONES_REASON }),
   };
