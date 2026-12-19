@@ -3,6 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { DeliveryBoard, TaskTraceBoard } from "./TraceBoards.tsx";
 import { Button } from "./controls.tsx";
+import { FixTemplate } from "./FixTemplate.tsx";
 import { buildDiscoverVm, discoverErrorView, type DecisionRow } from "./discover-view-model.ts";
 import type { Styles } from "./styles.ts";
 import { decisionDelivery, taskTrace } from "./trace-view-model.ts";
@@ -27,6 +28,7 @@ function ErrorCard({ styles, view, extra, onOpenSettings }: { styles: Styles; vi
     <View accessibilityRole="alert" style={styles.cardDanger}>
       <Text style={styles.text.dangerStrong}>{view.sentence}</Text>
       <Text style={styles.text.body}>{`${view.hint} ${extra}`}</Text>
+      <FixTemplate styles={styles} lines={view.template} />
       {view.fix === "settings" ? <Button styles={styles} label="Open Settings" onPress={onOpenSettings} /> : null}
     </View>
   );

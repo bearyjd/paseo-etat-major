@@ -24,6 +24,12 @@ const HOST_ONLY_CODES = ["VERSION_UNSUPPORTED", "DISCOVER_UNSUPPORTED", "TIMEOUT
 const SETTINGS_FIXABLE_REASONS = ["BAD_PATH", "WRONG_NAME", "NOT_FILE_OR_MISSING"];
 const HOST_ONLY_REASONS = ["WRONG_OWNER", "OWNER_UNKNOWN", "FILE_WRITABLE", "UNTRUSTED_DIRECTORY", "INSIDE_WORKSPACE", "WILL_NOT_START"];
 const HOST_SENTENCE = "This is fixed on the host.";
+// The copyable command lines appear, with a copy control, exactly when the view has them.
+function assertTemplate(all: string[], template: readonly string[] | undefined, label: string) {
+  for (const line of template ?? []) assert.ok(all.includes(line), `${label}: ${line}`);
+  assert.equal(all.includes("Copy commands"), (template?.length ?? 0) > 0, `${label}: copy control`);
+  if (!template) assert.equal(all.some((t) => /chmod|-perm/.test(t)), false, `${label}: command text without a template`);
+}
 // Anything that looks like a host path, a user id or a filesystem error.
 const LEAK = /\/(?:home|opt|srv|usr|tmp|var|etc|root|bin)\b|\balice\b|\buid\b|uid=|EACCES|ENOENT|errno/i;
 // A hostile reply: extra fields a leaky host might add. None of them may reach the screen.
@@ -160,6 +166,7 @@ for (const [name, make, errorFor] of [
       const label = `${code} ${reason ?? ""}`;
       assert.ok(all.includes(view.sentence), label);
       assert.ok(all.includes(view.hint), label);
+      assertTemplate(all, view.template, label);
       assert.equal(all.join("\n").match(LEAK), null, label);
       if (settingsFixable) {
         assert.ok(all.includes("Open Settings"), label);
@@ -213,9 +220,10 @@ const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISO
 const planningOk = () => envelope(PlanningPayload.parse(fixture("harbor-prs.json")));
 const discoverOk = () => envelope(DiscoverPayload.parse(fixture("harbor-discover.json")));
 
-function assertCard(all: string[], view: { sentence: string; hint: string }, settingsFixable: boolean, label: string) {
+function assertCard(all: string[], view: { sentence: string; hint: string; template?: readonly string[] | undefined }, settingsFixable: boolean, label: string) {
   assert.ok(all.includes(view.sentence), label);
   assert.ok(all.some((t) => t.includes(view.hint)), label);
+  assertTemplate(all, view.template, label);
   assert.equal(all.join("\n").match(LEAK), null, label);
   if (settingsFixable) assert.ok(all.includes("Open Settings"), label);
   else {
@@ -309,6 +317,7 @@ test("the brainstorm context step has no Settings button: it says to close the b
     assert.equal(all.includes("Open Settings"), false, label);
     assert.equal(all.some((t) => t.includes("Close the brainstorm to open Settings.")), settingsFixable, label);
     if (!settingsFixable) assert.ok(all.some((t) => t.includes(HOST_SENTENCE)), label);
+    assertTemplate(all, view.template, label);
     assert.equal(all.join("\n").match(LEAK), null, label);
   }
 });
@@ -337,6 +346,7 @@ test("the brief failure card says who fixes each error and offers Open Settings 
     const all = texts(await briefCard(code, reason, () => {}).tree());
     const text = all.join("\n");
     assert.equal(text.match(LEAK), null, label);
+    assertTemplate(all, viewModel.errorView(code as never, reason).template, label);
     assert.equal(text.includes("Could not generate the brief"), false, label);
     assert.equal(all.includes("Open Settings"), settingsFixable, label);
     if (settingsFixable) assert.equal(/In Settings|Settings/.test(text), true, label);

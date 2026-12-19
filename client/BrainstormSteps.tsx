@@ -2,6 +2,7 @@ import { Text, TextInput, View } from "react-native";
 import { PROPOSAL_LIMIT, utf8Length } from "../shared/roadmap-preview-contract.ts";
 import { ProjectResearchBrief } from "./ProjectResearchBrief.tsx";
 import { Button } from "./controls.tsx";
+import { FixTemplate } from "./FixTemplate.tsx";
 import { MAX_APPROACHES, MAX_QUESTIONS, MIN_APPROACHES, addApproach, addQuestion, removeApproach, type Approach, type Draft, type Question } from "./brainstorm-model.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import type { WalkStyles } from "./styles.ts";
@@ -32,6 +33,7 @@ function Failed({ styles, view }: { styles: WalkStyles; view: ErrorView }) {
     <View accessibilityRole="alert" style={styles.cardDanger}>
       <Text style={styles.text.dangerStrong}>{view.sentence}</Text>
       <Text style={styles.text.body}>{view.fix === "settings" ? `${view.hint} Close the brainstorm to open Settings.` : view.hint}</Text>
+      <FixTemplate styles={styles} lines={view.template} />
     </View>
   );
 }

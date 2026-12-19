@@ -357,6 +357,12 @@ Run the installation and settings steps by hand.
    `PYTHONNOUSERSITE=1`, so packages installed in the user site are not loaded, and etat-major must find its dependencies next to it.
    When the executable is refused, the error names the failing rule in fixed words (not a clean absolute path, wrong file name, missing or not a
    regular file, owned by another user, writable by others, a parent directory not trusted, inside the workspace, or does not start). It never shows the path or the system error.
+   For the two permission refusals (writable by others, a parent directory not trusted) the error also shows two fixed lines with a **Copy commands** control, and the same lines sit under the Executable field in Settings. Fill in the folder that holds your install and run them in your own terminal as the daemon user. Nothing in the plugin runs them:
+
+       chmod -R go-w <the folder that holds your etat-major install>
+       find <that folder> -perm /022 -not -type l
+
+   The `find` line lists anything under the folder that group or world can still write to, so you can see what is left. If the host normally makes new files group writable, create the venv under `umask 022` next time. For an owner refusal the error says to install the exporter as the user that runs the Paseo daemon and shows no command.
 3. Verify with the environment the runner uses (`server/runner.ts`), run from the workspace, before configuring:
 
        cd <workspace> && env -i PATH=/usr/bin:/bin LANG=C.UTF-8 HOME="$(mktemp -d)" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 <venv>/bin/etat-major --version
