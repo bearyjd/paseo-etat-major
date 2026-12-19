@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { CAPS } from "../shared/sanitize.ts";
-import { buildDecisionQueue, planningNeedCount, type ProposalState, type QueueRow } from "../client/decision-queue.ts";
+import { buildDecisionQueue, planningNeedCount, TYPE_LABELS, type ProposalState, type QueueRow } from "../client/decision-queue.ts";
 import { buildDiscoverVm, type DiscoverVm } from "../client/discover-view-model.ts";
 import { buildPlanningVm, EVIDENCE_KEYS, type PlanningVm } from "../client/view-model.ts";
 
@@ -83,7 +83,7 @@ test("the live-shaped fixture yields exactly the rows spec section 3 lists", () 
 test("the queue carries no action, verdict, score, dismiss or seen field", () => {
   const r = q(LIVE_PLAN, LIVE_DISC);
   assert.deepEqual(Object.keys(r).sort(), ["blockedCount", "incomplete", "partial", "rows", "sourcesMissing"]);
-  const allowed = ["id", "key", "kind", "linkId", "proposal", "reasons", "title", "type", "typeLabel", "types"];
+  const allowed = ["detail", "id", "key", "kind", "kindLabel", "linkId", "proposal", "reasons", "title", "type", "typeLabel", "types"];
   for (const row of r.rows) assert.deepEqual(Object.keys(row).sort(), allowed);
 });
 
@@ -321,4 +321,33 @@ test("planningNeedCount counts rows of types 1 to 3 only, from the Planning expo
     [{ state: "open", number: 4, title: "t", kind: "review", subject: `${P}/0003` }]);
   assert.equal(full.rows.length, 3 + 1 + 1 + 1 + 1);
   assert.equal(full.rows.filter((r) => r.type <= 3).length, planningNeedCount(plan));
+});
+
+test("every row carries its record id, a kind label that is not the reason, and the date or finding count the view model has", () => {
+  const r = q(LIVE_PLAN, LIVE_DISC, [{ kind: "review", subject: `${P}/0003`, number: 17, state: "open", title: "Review 0003" }]);
+  assert.deepEqual(r.rows.map((x) => `${x.kindLabel}|${x.id}|${x.detail}`), [
+    "Proposal|17|",
+    "Feature|netlens/0092|", "Feature|netlens/0093|", "Feature|netlens/0094|", "Feature|netlens/0091|",
+    "Research|0091|0 findings", "Research|0093|0 findings", "Research|0092|2 findings, 1 unsourced",
+  ]);
+  for (const x of r.rows) {
+    assert.ok(!Object.values(TYPE_LABELS).includes(x.kindLabel));
+    assert.equal(x.typeLabel, TYPE_LABELS[x.type], "typeLabel keeps its meaning");
+  }
+  const d = q({}, { decisions: [decision("0050", "proposed")] });
+  assert.equal(d.rows[0]!.kindLabel, "Decision");
+  assert.equal(d.rows[0]!.id, "0050");
+  assert.equal(d.rows[0]!.detail, "No decision date");
+  const t = q({ tasks: [task("0001", "review")] }, null);
+  assert.deepEqual([t.rows[0]!.kindLabel, t.rows[0]!.id], ["Task", "netlens/0001"]);
+  const issue = q({ issues: [{ path: "tasks/0001.yaml", field: "state", message: "bad", severity: "error", blocking: true }] }, null);
+  assert.deepEqual([issue.rows[0]!.kindLabel, issue.rows[0]!.id], ["Records error", "tasks/0001.yaml"]);
+});
+
+test("rows with identical titles stay distinguishable by id, and a hostile or long id, title or detail is sanitized and capped", () => {
+  const same = q({}, { research: [research("0091", "unreviewed", { title: "ChatGPT research" }), research("0093", "unreviewed", { title: "ChatGPT research" })] });
+  assert.deepEqual(same.rows.map((x) => [x.title, x.id]), [["ChatGPT research", "0091"], ["ChatGPT research", "0093"]]);
+  const evil = q({}, { research: [research("00\u202e91\u0007" + "9".repeat(400), "unreviewed", { title: "T\u202e" + "t".repeat(500) })] }).rows[0]!;
+  assert.doesNotMatch(evil.id + evil.title, /[\u202e\u0007]/u);
+  assert.ok(evil.id.length <= CAPS.ref && evil.title.length <= CAPS.title);
 });

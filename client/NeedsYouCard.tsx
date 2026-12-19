@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { Button, Pill } from "./controls.tsx";
 import type { DecisionQueue, QueueRow } from "./decision-queue.ts";
 import type { ProposalsState } from "./proposals.ts";
@@ -28,6 +29,25 @@ interface Props {
   readonly onShowBlocked: () => void;
   readonly onOpenSettings: () => void;
 }
+
+// The identity line under the title: the record's id as the rest of the app writes it (a task or feature
+// "netlens/0093", research and decisions "0093", a proposal "#12"), then its date or finding count when known.
+// Everything is sanitized again here, so a hand-built row cannot put raw text on the screen.
+const clean = (s: string, cap: number): string => sanitizeText(s, cap);
+export function rowIdentity(row: QueueRow): { readonly id: string; readonly title: string; readonly line: string } {
+  const title = clean(row.title, CAPS.title);
+  const raw = clean(row.id, CAPS.ref).trim();
+  const id = row.kind === "proposal" && raw !== "" ? `#${raw}` : raw;
+  const detail = clean(row.detail, CAPS.ref).trim();
+  // A records error is identified by its path, which is also its title: do not print it twice.
+  const line = [id === title ? "" : id, detail].filter((p) => p !== "").join(" · ");
+  return { id, title, line };
+}
+
+export const rowLabel = (row: QueueRow): string => {
+  const { id, title } = rowIdentity(row);
+  return [clean(row.kindLabel, CAPS.ref), id, title, ...row.reasons.map((r) => clean(r, CAPS.prose))].map((p) => p.trim().replace(/\.$/, "")).filter((p) => p !== "").join(". ");
+};
 
 const checkedText = (age: string): string => (age === "unknown" ? "check time unknown" : `checked ${age}`);
 
@@ -63,15 +83,17 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
       {shown.length === 0 ? null : (
         <View style={styles.stack}>
           {shown.map((row) => {
+            const ident = rowIdentity(row);
             const open = row.kind === "issue" ? expanded === row.key : false;
             return (
-              <Pressable key={row.key} accessibilityRole="button" style={styles.decisionRow}
+              <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={rowLabel(row)} style={styles.decisionRow}
                 onPress={() => (row.kind === "issue" ? setExpanded(open ? null : row.key) : onOpenRow(row))}>
                 {row.reasons.map((reason, i) => (
                   <Text key={i} style={styles.text.strong} numberOfLines={row.kind === "issue" && !open ? 2 : undefined}>{reason}</Text>
                 ))}
-                <Text style={styles.text.body}>{row.title}</Text>
-                <Pill styles={styles} text={row.typeLabel} />
+                <Text style={styles.text.body} numberOfLines={2}>{ident.title}</Text>
+                {ident.line === "" ? null : <Text style={styles.text.muted} numberOfLines={1}>{ident.line}</Text>}
+                <Pill styles={styles} text={clean(row.kindLabel, CAPS.ref)} />
               </Pressable>
             );
           })}

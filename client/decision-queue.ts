@@ -25,6 +25,16 @@ export const TYPE_LABELS: Readonly<Record<RowType, string>> = {
   9: "Unsourced finding",
 };
 
+// What the chip on a row prints: the kind of record, never the reason (the reason line says why it is listed).
+export const KIND_LABELS: Readonly<Record<RowKind, string>> = {
+  issue: "Records error",
+  task: "Task",
+  proposal: "Proposal",
+  decision: "Decision",
+  feature: "Feature",
+  research: "Research",
+};
+
 // GitHub state of a proposal PR made through this plugin; an empty list means no type 4 rows.
 export interface ProposalState {
   // Which record the PR proposes a change to, so a tap can open that record's own detail. Both are optional:
@@ -42,6 +52,8 @@ export interface QueueRow {
   readonly kind: RowKind;
   readonly type: RowType;
   readonly typeLabel: string;
+  // The kind chip text (KIND_LABELS[kind]); typeLabel stays the reason-type name.
+  readonly kindLabel: string;
   readonly types: readonly RowType[];
   readonly id: string;
   // A validated id to open the record with, or null (the row then opens the list view only).
@@ -49,6 +61,8 @@ export interface QueueRow {
   // Type 4 rows only: which detail screen holds the PR link. null for every other row.
   readonly proposal: "review" | "milestone" | null;
   readonly title: string;
+  // Date (decisions) or finding count (research) when the view model already carries it, else "".
+  readonly detail: string;
   readonly reasons: readonly string[];
 }
 
@@ -81,6 +95,7 @@ interface Draft {
   readonly linkId: string | null;
   readonly proposal: "review" | "milestone" | null;
   readonly title: string;
+  readonly detail: string;
   readonly types: Map<RowType, string>;
   // Fixed two-tier order inside type 8 only: research a proposed feature cites comes first.
   tier: 0 | 1;
@@ -88,10 +103,10 @@ interface Draft {
 
 class Drafts {
   readonly byRecord = new Map<string, Draft>();
-  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string; proposal?: "review" | "milestone" }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
+  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string; detail?: string; proposal?: "review" | "milestone" }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
     let d = this.byRecord.get(record);
     if (d === undefined) {
-      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, proposal: init.proposal ?? null, title: title(init.title), types: new Map(), tier: 1 };
+      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, proposal: init.proposal ?? null, title: title(init.title), detail: ref(init.detail ?? ""), types: new Map(), tier: 1 };
       this.byRecord.set(record, d);
     }
     if (!d.types.has(type)) d.types.set(type, prose(reason));
@@ -148,7 +163,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     for (const d of discover.decisions) for (const f of d.features) if (f.linkId !== null) decisionFeatureIds.add(f.linkId);
 
     discover.decisions.forEach((d, i) => {
-      const init = { kind: "decision" as const, id: d.id, linkId: d.linkId, title: `Decision ${d.id}` };
+      const init = { kind: "decision" as const, id: d.id, linkId: d.linkId, title: `Decision ${d.id}`, detail: d.dateText };
       if (d.statusText === PROPOSED || d.statusText === POSTPONED) {
         const postponed = d.statusText === POSTPONED;
         const date = d.dateText === NO_DATE ? "" : d.dateText.replace(/^Decided /, "");
@@ -157,7 +172,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     });
 
     discover.research.forEach((r, i) => {
-      const init = { kind: "research" as const, id: r.id, linkId: r.linkId, title: r.title };
+      const init = { kind: "research" as const, id: r.id, linkId: r.linkId, title: r.title, detail: r.findingsText };
       if (r.statusText === UNREVIEWED) {
         const cited = r.features.some((f) => { const id = localId(f); return id !== null && proposedFeatures.has(id); });
         drafts.add(`research:${i}`, init, 8, `Research not source-reviewed (${r.provenanceText.replace(/^Provenance: /, "")})`, cited ? 0 : 1);
@@ -195,7 +210,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     const base = `${d.kind}:${d.id}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, proposal: d.proposal, title: d.title, reasons };
+    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], kindLabel: KIND_LABELS[d.kind], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, proposal: d.proposal, title: d.title, detail: d.detail, reasons };
   });
 
   return {

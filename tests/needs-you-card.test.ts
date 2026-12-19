@@ -7,10 +7,11 @@ import * as discoverModel from "../client/discover-view-model.ts";
 import * as links from "../client/links.ts";
 import * as projectSwitch from "../client/project-switch.ts";
 import * as styles from "../client/styles.ts";
+import * as sanitizeModule from "../shared/sanitize.ts";
 import * as summaryStore from "../client/summary-store.ts";
 import * as traceModel from "../client/trace-view-model.ts";
 import * as viewModel from "../client/view-model.ts";
-import { TYPE_LABELS } from "../client/decision-queue.ts";
+import { KIND_LABELS, TYPE_LABELS } from "../client/decision-queue.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { hookRuntime, hosts, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
@@ -110,10 +111,12 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
     } };
 }
 
-const LABELS = Object.values(TYPE_LABELS);
+const LABELS = Object.values(KIND_LABELS);
 // A card row is a pressable that carries a type chip; lane rows never do.
 const cardRows = (tree: Node[]) => tree.filter((n) => n.type === "Pressable" && texts(hosts(n.props.children)).some((t) => LABELS.includes(t)));
-const rowTitle = (row: Node) => { const t = texts(hosts(row.props.children)); return t[t.length - 2]!; };
+// The title is the one two-line Text in a row; the identity line under it is a one-line Text.
+const rowText = (row: Node, lines: number) => texts(hosts(row.props.children).filter((n) => n.props.numberOfLines === lines))[0]!;
+const rowTitle = (row: Node) => rowText(row, 2);
 const titles = (tree: Node[]) => cardRows(tree).map(rowTitle);
 const tabs = (tree: Node[]) => tree.filter((n) => n.props.accessibilityRole === "tab");
 const selectedTab = (tree: Node[]) => texts(hosts(tabs(tree).find((t) => (t.props.accessibilityState as { selected: boolean }).selected)!.props.children))[0]!;
@@ -130,7 +133,8 @@ test("the card renders above the lanes with its count and the export age", async
   const lines = texts(hosts(row.props.children));
   assert.match(lines[0]!, /^In review\. 7 of 7 evidence items unverified/);
   assert.equal(lines[1], "Task 0001");
-  assert.equal(lines[2], "In review", "reason first, title second, type chip last");
+  assert.equal(lines[2], "netlens/0001", "the record id sits under the title");
+  assert.equal(lines[3], "Task", "reason first, title second, id third, kind chip last");
   assert.equal(row.props.accessibilityRole, "button");
   assert.ok((row.props.style as { minHeight: number }).minHeight >= 48);
 });
@@ -169,7 +173,7 @@ test("a merged task that is not accepted opens like any task, and says so", asyn
   const merged = task({ n: "0009", state: "done", refs: { merged: ["PR #9"] } });
   const s = screen(() => exportOf([merged]));
   let tree = await s.settle();
-  assert.ok(texts(hosts(cardRows(tree)[0]!.props.children)).includes("Merged, not accepted"));
+  assert.ok(texts(hosts(cardRows(tree)[0]!.props.children)).some((t) => t.startsWith("Merged, but no human acceptance")));
   pressRow(tree, "Task 0009");
   tree = await s.settle();
   assert.equal((s.seen.trace!.task as { id: string }).id, `${P}/0009`);
@@ -248,10 +252,10 @@ test("the card has no control but opening, Show all, the blocked link and Open S
   const extras = inCard.filter((n) => !rows.includes(n)).map((n) => texts(hosts(n.props.children)).join(" "));
   assert.deepEqual(extras, ["Show all 7", "1 task is blocked"]);
   for (const label of extras) assert.doesNotMatch(label, dismissy);
-  // Rows are named by their type and title, never by an action.
+  // Rows are named by their kind, id, title and reason, never by an action.
   for (const row of rows) {
     assert.equal(row.props.accessibilityRole, "button");
-    assert.equal(row.props.accessibilityLabel, undefined);
+    assert.match(String(row.props.accessibilityLabel), /^Task\. netlens\/\d{4}\. Task \d{4}\. In review\. /);
   }
   // Nothing in the card sets swipe or drag handlers.
   for (const n of tree.slice(start, end)) for (const key of Object.keys(n.props)) assert.doesNotMatch(key, /swipe|drag|pan|longPress|onPressIn|onPressOut/i);
@@ -319,8 +323,8 @@ test("the live-shaped export lists features, the approved-but-proposed row, rese
   press(tree, "Show all 7");
   tree = await s.settle();
   assert.deepEqual([...titles(tree)], ["Feature 0092", "Feature 0093", "Feature 0094", "Feature 0091", "Research 0091", "Research 0093", "Research 0092"]);
-  assert.deepEqual([...chips(tree)], ["No decision recorded", "No decision recorded", "No decision recorded", "Decision and feature differ", "Research not reviewed", "Research not reviewed", "Unsourced finding"]);
-  const lines = (title: string) => texts(hosts(cardRows(tree).find((r) => rowTitle(r) === title)!.props.children)).slice(0, -2);
+  assert.deepEqual([...chips(tree)], ["Feature", "Feature", "Feature", "Feature", "Research", "Research", "Research"]);
+  const lines = (title: string) => texts(hosts(cardRows(tree).find((r) => rowTitle(r) === title)!.props.children)).slice(0, -3);
   assert.deepEqual([...lines("Feature 0091")], ["Decision approved; the feature record still says proposed"]);
   assert.deepEqual([...lines("Research 0092")], ["Reviewed, but finding f2 has no source"]);
   assert.deepEqual([...lines("Research 0091")], ["Research not source-reviewed (AI-generated)"]);
@@ -581,7 +585,7 @@ test("a pending review proposal PR is a row that opens its task, and only after 
   assert.equal(log.filter((l) => l === "start proposals.pending").length, 1);
   assert.deepEqual([...titles(tree)], ["Task 0003"]);
   const lines = texts(hosts(cardRows(tree)[0]!.props.children));
-  assert.deepEqual([...lines], ["Your proposal PR #17 is open. Merge it on GitHub, then pull the workspace on the host", "Task 0003", "Proposal waiting"]);
+  assert.deepEqual([...lines], ["Your proposal PR #17 is open. Merge it on GitHub, then pull the workspace on the host", "Task 0003", "#17", "Proposal"]);
   pressRow(tree, "Task 0003");
   tree = await s.settle();
   assert.ok(texts(tree).includes("Back to list"));
@@ -594,7 +598,7 @@ test("a pending milestone proposal PR is a row that opens that milestone", async
   const s = screen(() => exportOf([ready("0003")]), { "./MilestoneView.tsx": { MilestoneView: (p: Props) => ((seen.milestone = p), { type: "MilestoneStub", props: {} }) } },
     { proposals: () => pending(milestonePr(21, "m1", "draft")) });
   let tree = await s.settle();
-  assert.deepEqual([...chips(tree)], ["Proposal waiting"]);
+  assert.deepEqual([...chips(tree)], ["Proposal"]);
   assert.match(texts(hosts(cardRows(tree)[0]!.props.children))[0]!, /^Your proposal PR #21 is a draft\./);
   pressRow(tree, `${P}/m1`);
   tree = await s.settle();
@@ -757,7 +761,8 @@ test("the card keeps its order with a proposal row between the planning rows and
     discover: () => discoverExport({ decisions: [decision("0050", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
   });
   const tree = await s.settle();
-  assert.deepEqual([...chips(tree)], ["In review", "Proposal waiting", "Decision open"]);
+  assert.deepEqual([...chips(tree)], ["Task", "Proposal", "Decision"]);
+  assert.deepEqual(cardRows(tree).map((r) => texts(hosts(r.props.children))[0]!.split(/[.:]/)[0]), ["In review", "Your proposal PR #17 is open", "Decision open"], "the order of the reasons is unchanged");
   const buttons = tree.filter((n) => n.type === "Pressable").flatMap((n) => texts(hosts(n.props.children)));
   for (const word of ["Approve", "Accept", "Dismiss", "Snooze", "Seen", "Reject", "Mark"]) assert.ok(!buttons.some((b) => b.includes(word)), word);
 });
@@ -770,7 +775,7 @@ test("the sidebar label counts only planning-derived rows, matches the card's ty
     values: () => values, discover: () => discoverExport({ decisions: [decision("0050", "proposed"), decision("0051", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
   });
   const tree = await s.settle();
-  const cardCount = cardRows(tree).filter((r) => ["In review", "Merged, not accepted", "Records error"].includes(texts(hosts(r.props.children)).at(-1)!)).length;
+  const cardCount = cardRows(tree).filter((r) => ["Task", "Records error"].includes(texts(hosts(r.props.children)).at(-1)!)).length;
   assert.equal(cardCount, 3);
   assert.ok(texts(tree).includes("Needs you (6)"), "Discover and the PR rows are in the card");
   const summary = summaryStore.getSummary("test-host", P)!;
@@ -889,4 +894,84 @@ test("a proposals answer that arrives while Planning is not on screen is dropped
   tree = await s.settle();
   assert.equal(count(log, "proposals.pending"), 2, "the answer given while away was not kept");
   assert.deepEqual([...titles(tree)], ["Task 0003"]);
+});
+
+// --- Row identity (simplified-UX slice 1): kind, id and date or count beside each title ---
+
+const SAME = "ChatGPT research";
+const sameTitleDiscover = () => discoverExport({
+  research: [
+    research("0091", "unreviewed", { title: SAME }),
+    research("0092", "reviewed", { title: SAME, findings: [finding("f1", true), finding("f2", false)] }),
+    research("0093", "unreviewed", { title: SAME }),
+  ],
+});
+const rowLines = (row: Node) => texts(hosts(row.props.children));
+
+test("three research rows with the same title show three different ids, each with kind, and the chip is the kind, not the reason", async () => {
+  const tree = await screen(() => exportOf([], 0), {}, { discover: sameTitleDiscover }).settle();
+  const rows = cardRows(tree);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => rowText(r, 2)), [SAME, SAME, SAME], "the titles really are identical");
+  // Order and set are the module's: type 8 by id, then type 9.
+  assert.deepEqual(rows.map((r) => rowText(r, 1).split(" · ")[0]), ["0091", "0093", "0092"]);
+  assert.equal(new Set(rows.map((r) => rowText(r, 1))).size, 3);
+  // Research rows add the finding count the Discover view model already holds.
+  assert.equal(rowText(rows[2]!, 1), "0092 · 2 findings, 1 unsourced");
+  for (const row of rows) {
+    const lines = rowLines(row);
+    assert.equal(lines.at(-1), "Research");
+    for (const reason of lines.slice(0, -3)) assert.notEqual(lines.at(-1), reason);
+    assert.ok(!Object.values(TYPE_LABELS).includes(lines.at(-1)!), "the chip no longer prints a reason-type name");
+  }
+});
+
+test("a decision row shows its id and date, a feature and a task row show the scoped id, a proposal row shows its PR number", async () => {
+  const s = screen(() => exportOf([ready("0003"), ...review(1).map(task)], 0, { features: [feature("0094")] }), {}, {
+    discover: () => discoverExport({ decisions: [decision("0050", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
+  });
+  const rows = cardRows(await s.settle());
+  const byKind = Object.fromEntries(rows.map((r) => [rowLines(r).at(-1)!, rowText(r, 1)]));
+  assert.equal(byKind["Task"], "netlens/0001");
+  assert.equal(byKind["Proposal"], "#17");
+  assert.equal(byKind["Decision"], "0050 · No decision date");
+  assert.equal(byKind["Feature"], "netlens/0094");
+});
+
+test("the accessibility label of every row names the kind, id, title and reason", async () => {
+  const tree = await screen(() => exportOf([], 0), {}, { discover: sameTitleDiscover }).settle();
+  const labels = cardRows(tree).map((r) => String(r.props.accessibilityLabel));
+  assert.deepEqual(labels, [
+    "Research. 0091. ChatGPT research. Research not source-reviewed (AI-generated)",
+    "Research. 0093. ChatGPT research. Research not source-reviewed (AI-generated)",
+    "Research. 0092. ChatGPT research. Reviewed, but finding f2 has no source",
+  ]);
+  assert.equal(new Set(labels).size, 3);
+});
+
+test("a hostile or very long id and title is sanitized and truncated before it is shown, in the label too", async () => {
+  const hostile = "00\u202e91\u200b\u0007" + "9".repeat(400);
+  const title = "Evil\u202e\u0000 title " + "x".repeat(500);
+  const tree = await screen(() => exportOf([], 0), {}, { discover: () => discoverExport({ research: [research(hostile, "unreviewed", { title })] }) }).settle();
+  const row = cardRows(tree)[0]!;
+  const shown = rowLines(row).join("\n") + String(row.props.accessibilityLabel);
+  assert.doesNotMatch(shown, /[\u202e\u200b\u0000\u0007]/u);
+  assert.ok(rowText(row, 2).length <= 200, "title is capped");
+  assert.ok(rowText(row, 1).split(" · ")[0]!.length <= 256, "id is capped");
+  assert.equal(rowText(row, 1).startsWith("0091"), true);
+});
+
+test("the card itself sanitizes a hand-built row, so raw id, title and detail never reach the screen", () => {
+  const rt = hookRuntime();
+  const { NeedsYouCard } = load("NeedsYouCard.tsx", { react: rt.react, "../shared/sanitize.ts": sanitizeModule, "./controls.tsx": load("controls.tsx") }) as { NeedsYouCard: unknown };
+  const row = {
+    key: "k", kind: "research", type: 8, typeLabel: "Research not reviewed", kindLabel: "Research", types: [8], id: "0001\u202e" + "7".repeat(400), linkId: null, proposal: null,
+    title: "T\u202e" + "t".repeat(500), detail: "d\u0007".repeat(400), reasons: ["Research not source-reviewed (AI-generated)"],
+  };
+  const tree = rt.render(NeedsYouCard, { styles: styles.makeStyles(sentinelTheme, { compact: true }), queue: { rows: [row], blockedCount: 0, partial: false, sourcesMissing: 0, incomplete: false }, discoverState: "ok", proposalsState: "ok", exportedAtText: "just now", onOpenRow: () => {}, onShowBlocked: () => {}, onOpenSettings: () => {}} as unknown as Props);
+  const r = tree.find((n) => n.type === "Pressable")!;
+  const out = rowLines(r).join("\n") + String(r.props.accessibilityLabel);
+  assert.doesNotMatch(out, /[\u202e\u0007]/u);
+  assert.ok(rowText(r, 2).length <= 200);
+  assert.ok(rowText(r, 1).length <= 256 * 2 + 3);
 });
