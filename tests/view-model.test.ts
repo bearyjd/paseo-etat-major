@@ -140,7 +140,7 @@ test("staleness is computed from the injected clock", () => {
   assert.equal(vm(undefined, T0 + STALE_AFTER_MS - 1).stale, null);
   const s = vm(undefined, T0 + STALE_AFTER_MS + 1).stale!;
   assert.match(s.sentence, /^Possibly stale: exported /);
-  assert.match(s.hint, /Try again/);
+  assert.match(s.hint, /Refresh/);
   const old = vm(undefined, T0 + 3 * 3600_000 + 5);
   assert.equal(old.exportedAtText, "3 h ago");
   assert.match(old.stale!.sentence, /3 h ago/);

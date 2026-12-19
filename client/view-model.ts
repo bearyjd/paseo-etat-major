@@ -104,14 +104,14 @@ export function freshness(exportedAt: string, nowMs: number): Pick<PlanningVm, "
   if (!Number.isFinite(at)) {
     return {
       exportedAtText: "unknown",
-      stale: { sentence: "Export time unknown, so freshness cannot be checked.", hint: "Tap Try again to export again." },
+      stale: { sentence: "Export time unknown, so freshness cannot be checked.", hint: "Tap Refresh to export again." },
     };
   }
   const age = Math.max(0, nowMs - at); // a future time (clock skew) counts as just now
   const exportedAtText = ageText(age);
   const stale =
     age > STALE_AFTER_MS
-      ? { sentence: `Possibly stale: exported ${exportedAtText}.`, hint: "Tap Try again to export again." }
+      ? { sentence: `Possibly stale: exported ${exportedAtText}.`, hint: "Tap Refresh to export again." }
       : null;
   return { exportedAtText, stale };
 }
@@ -269,4 +269,12 @@ export type Loaded<T = PlanningVm> =
 export function settleLoad<T = PlanningVm>(prev: Loaded<T>, next: Loaded<T>, force: boolean): Loaded<T> {
   if (force && prev.kind === "vm" && next.kind === "error") return { kind: "vm", vm: prev.vm, refreshError: next.view };
   return next;
+}
+
+// The label of a page's one reload button. It reads "Refresh"; while the page shows an error card
+// (a failed load, or a failed refresh that kept the last export) it reads "Try again", the words
+// every error hint uses. "waiting" names the other export it is waiting for.
+export function refreshLabel(running: boolean, waiting: string | null, error: boolean): string {
+  if (running) return error ? "Trying again" : "Refreshing";
+  return waiting ?? (error ? "Try again" : "Refresh");
 }

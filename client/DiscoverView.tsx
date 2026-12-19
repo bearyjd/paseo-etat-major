@@ -14,7 +14,7 @@ import { findOne } from "./links.ts";
 import { clientSettings } from "./settings-def.ts";
 import type { Styles } from "./styles.ts";
 import { useExport } from "./use-export.ts";
-import { freshness } from "./view-model.ts";
+import { freshness, refreshLabel } from "./view-model.ts";
 
 // Loads the Discover export and keeps the selection; DiscoverBoard draws it.
 interface DiscoverViewProps {
@@ -86,7 +86,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
         <Text style={styles.text.heading}>Discover</Text>
         {vm ? <Text style={styles.text.muted}>{`Exported ${fresh!.exportedAtText} · ${vm.version}`}</Text> : null}
         <View style={styles.row}>
-          <Button styles={styles} label={running ? "Trying again" : deliveryRunning ? "Waiting for Planning" : "Try again"}
+          <Button styles={styles} label={refreshLabel(running, deliveryRunning ? "Waiting for Planning" : null, loaded.kind === "error" || (loaded.kind === "vm" && loaded.refreshError !== undefined))}
             disabled={running || deliveryRunning} onPress={() => void run(true)} />
         </View>
       </View>

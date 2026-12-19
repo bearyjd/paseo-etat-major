@@ -224,7 +224,7 @@ test("refresh keeps a task opened from a lane focused by its project-qualified I
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Back to list"));
 
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("harbor/0003 · Review"));
   assert.ok(tree.some((node) => node.type === "ReviewStub"));
@@ -242,7 +242,7 @@ test("a duplicate task can be inspected by row only until the next export", asyn
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Back to list"));
 
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."));
   assert.ok(!texts(tree).includes("Back to list"));
@@ -266,7 +266,7 @@ test("a task opened by row stays open after leaving Planning and coming back", a
 
   press(tree, "Discover");
   tree = await screen.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Back to list"), "navigation alone does not expire the task");
   assert.ok(!texts(tree).includes("Choose the task again after refreshing Planning."));
@@ -283,7 +283,7 @@ test("a task opened by row stays open when the time away crosses minutes of age 
   const realNow = Date.now;
   Date.now = () => realNow() + 5 * 60_000;
   try {
-    press(tree, "Planning");
+    press(tree, "Board");
     tree = await screen.settle();
   } finally {
     Date.now = realNow;
@@ -301,11 +301,11 @@ test("a task opened by row still expires after navigation when a refresh changes
   tree = await screen.settle();
   press(tree, "Discover");
   tree = await screen.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Back to list"));
 
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."));
   assert.ok(!texts(tree).includes("Back to list"));
@@ -324,7 +324,7 @@ test("a task opened by row expires when a plain reload on navigation returns a c
   press(tree, "Discover");
   tree = await screen.settle();
   served = changed;
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."), "a changed export replaces the vm");
   assert.ok(!texts(tree).includes("Back to list"));
@@ -338,14 +338,14 @@ test("an identical reload on navigation clears the banner from a failed refresh 
   openTaskRow(tree, "Sketch the silent sensor rule");
   tree = await screen.settle();
   refreshFails = true;
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   assert.ok(texts(tree).some((t) => t.includes("The board below is the last export that loaded.")), "failed refresh shows the banner");
   assert.ok(texts(tree).includes("Back to list"));
 
   press(tree, "Discover");
   tree = await screen.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await screen.settle();
   assert.ok(!texts(tree).some((t) => t.includes("The board below is the last export that loaded.")), "a successful reload clears the banner");
   assert.ok(texts(tree).includes("Back to list"), "the open task stays open");
@@ -359,7 +359,7 @@ test("a forced refresh that returns an identical export still replaces the vm an
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Back to list"));
 
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await screen.settle();
   assert.ok(texts(tree).includes("Choose the task again after refreshing Planning."), "Try again replaces the vm even when the export is identical");
   assert.ok(!texts(tree).includes("Back to list"));
@@ -388,7 +388,7 @@ test("Planning waits for the open task's Discover export before offering refresh
   assert.equal(waiting?.props.disabled, true);
   report(false);
   const refresh = (await screen.settle()).find((node) => node.type === "Pressable" &&
-    texts(hosts(node.props.children)).includes("Try again"));
+    texts(hosts(node.props.children)).includes("Refresh"));
   assert.equal(refresh?.props.disabled, false);
 });
 
@@ -437,7 +437,7 @@ test("Discover waits for the selected decision's Planning export before offering
   assert.equal(waiting?.props.disabled, true);
   report(false);
   const refresh = (await screen.settle()).find((node) => node.type === "Pressable" &&
-    texts(hosts(node.props.children)).includes("Try again"));
+    texts(hosts(node.props.children)).includes("Refresh"));
   assert.equal(refresh?.props.disabled, false);
 });
 
@@ -449,7 +449,7 @@ test("Discover refresh keeps a reordered decision or research record open", asyn
   const answer = (name: string) => name === "etat-major.discover.refresh" ? next : previous;
   const decisionScreen = discoverViewWith("0002", answer);
   let tree = await decisionScreen.settle();
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await decisionScreen.settle();
   assert.ok(texts(tree).includes("Back to list"));
   assert.ok(texts(tree).includes(discover.decisions[1]!.question));
@@ -458,7 +458,7 @@ test("Discover refresh keeps a reordered decision or research record open", asyn
   tree = await researchScreen.settle();
   press(tree, "Research 3");
   press(await researchScreen.settle(), "How do small teams monitor sensor fleets?");
-  press(await researchScreen.settle(), "Try again");
+  press(await researchScreen.settle(), "Refresh");
   tree = await researchScreen.settle();
   assert.ok(texts(tree).includes("Back to list"));
   assert.ok(texts(tree).includes("How do small teams monitor sensor fleets?"));
@@ -470,7 +470,7 @@ test("Discover refresh clears a selection whose ID becomes ambiguous", async () 
   const duplicate = next.data.decisions.find((row) => row.id === "0002")!;
   next.data.decisions.unshift({ ...duplicate, question: "A different question with the same ID" });
   const screen = discoverViewWith("0002", (name) => name === "etat-major.discover.refresh" ? next : previous);
-  press(await screen.settle(), "Try again");
+  press(await screen.settle(), "Refresh");
   const tree = await screen.settle();
   assert.ok(!texts(tree).includes("Back to list"));
   assert.ok(texts(tree).includes("More than one decision has the id 0002."));

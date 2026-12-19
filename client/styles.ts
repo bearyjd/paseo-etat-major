@@ -37,6 +37,11 @@ function viewStyles(c: Colors, compact: boolean) {
     buttonTall: { ...button, minHeight: 48 },
     cardLink: { ...tab, minHeight: 48 },
     buttonDisabled: { ...button, borderColor: c.border, backgroundColor: c.surface2 },
+    // The page navigation bar: every target at least 48 high, one row (no wrapping, no scrolling) at 360 wide.
+    navBar: { flexDirection: "row", borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface0 },
+    navTab: { flex: 1, minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.surface0, backgroundColor: c.surface0 },
+    navTabSelected: { flex: 1, minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.accent, backgroundColor: c.surface0 },
+    navGear: { flex: 0, width: 48, borderColor: c.border, backgroundColor: c.surface0 },
     tab,
     tabSelected: { ...tab, borderColor: c.accent, backgroundColor: c.accent },
     reviewApprove: { ...review, borderColor: c.statusSuccess },
@@ -90,6 +95,9 @@ function textStyles(c: Colors) {
     buttonDisabled: { ...muted, fontWeight: "600" },
     tab: body,
     tabSelected: { color: c.accentForeground, fontWeight: "700" },
+    navTab: { ...body, fontSize: 13 },
+    navTabSelected: { ...body, fontSize: 13, fontWeight: "700", textDecorationLine: "underline" },
+    navTabDisabled: { ...muted, fontSize: 13 },
     badge: muted,
   } satisfies Record<string, TextStyle>;
 }

@@ -185,7 +185,7 @@ test("moves are not offered before the first status arrives", async () => {
   assert.ok(!shown.includes("MOVE CONTROLS"));
 });
 
-test("a draft or open milestone PR says to merge it, pull the workspace on the host and tap Try again; other states add nothing", async () => {
+test("a draft or open milestone PR says to merge it, pull the workspace on the host and tap Refresh; other states add nothing", async () => {
   for (const state of ["draft", "open"]) {
     const shown = texts(await panel(linked(state, { milestone: "project/m1", horizon: "next" })).settle());
     assert.equal(steps(shown).length, 1, state);

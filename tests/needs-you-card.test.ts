@@ -118,7 +118,8 @@ const cardRows = (tree: Node[]) => tree.filter((n) => n.type === "Pressable" && 
 const rowText = (row: Node, lines: number) => texts(hosts(row.props.children).filter((n) => n.props.numberOfLines === lines))[0]!;
 const rowTitle = (row: Node) => rowText(row, 2);
 const titles = (tree: Node[]) => cardRows(tree).map(rowTitle);
-const tabs = (tree: Node[]) => tree.filter((n) => n.props.accessibilityRole === "tab");
+// The lane tabs; the page navigation bar's tabs carry an accessibility label and are not lanes.
+const tabs = (tree: Node[]) => tree.filter((n) => n.props.accessibilityRole === "tab" && !n.props.accessibilityLabel);
 const selectedTab = (tree: Node[]) => texts(hosts(tabs(tree).find((t) => (t.props.accessibilityState as { selected: boolean }).selected)!.props.children))[0]!;
 const pressRow = (tree: Node[], title: string) => (cardRows(tree).find((r) => rowTitle(r) === title)!.props.onPress as () => void)();
 
@@ -273,7 +274,7 @@ test("going to Discover and back keeps a task opened from the card", async () =>
   press(tree, "Discover");
   tree = await s.settle();
   assert.ok(tree.some((n) => n.type === "DiscoverViewStub"));
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.ok(texts(tree).includes("Back to list"));
   assert.ok(!texts(tree).includes("Choose the task again after refreshing Planning."));
@@ -425,7 +426,7 @@ test("a forced Try again runs Planning first and then loads Discover again, neve
   const s = screen(() => exportOf(review(1).map(task)), {}, { log });
   let tree = await s.settle();
   const before = log.length;
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await s.settle();
   const after = log.slice(before);
   assert.equal(after[0], "start planning.refresh");
@@ -470,7 +471,7 @@ test("a decision row opens Discover on that decision; Back returns to Planning o
   tree = await s.settle();
   assert.ok(tree.some((n) => n.type === "DiscoverViewStub"));
   assert.equal(s.seen.discover!.focusDecision, "0051");
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.deepEqual([...titles(tree)], ["Decision 0050", "Decision 0051"]);
   assert.ok(selectedTab(tree).startsWith("Ready"));
@@ -485,7 +486,7 @@ test("research and feature rows open Discover without a focus; the plain Discove
     tree = await s.settle();
     assert.ok(tree.some((n) => n.type === "DiscoverViewStub"), title);
     assert.equal(s.seen.discover!.focusDecision, null, title);
-    press(tree, "Planning");
+    press(tree, "Board");
     tree = await s.settle();
   }
   press(tree, "Discover");
@@ -501,7 +502,7 @@ test("a decision opened from a task trace and left with Planning still shows tha
   (s.seen.trace!.onOpenDecision as (id: string) => void)("0050");
   tree = await s.settle();
   assert.equal(s.seen.discover!.focusDecision, "0050");
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.ok(texts(tree).includes("Back to list"));
   assert.equal((s.seen.trace!.task as { id: string }).id, `${P}/0002`);
@@ -605,7 +606,7 @@ test("a pending milestone proposal PR is a row that opens that milestone", async
   assert.ok(tree.some((n) => n.type === "MilestoneStub"));
   assert.equal(seen.milestone!.focus, `${P}/m1`);
   // The plain Milestones button carries no focus.
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   press(tree, "Milestones");
   tree = await s.settle();
@@ -654,7 +655,7 @@ test("a failed proposal check stays failed until Try again, which asks once more
   let tree = await s.settle();
   assert.ok(texts(tree).includes(PROPOSAL_FAILED));
   assert.deepEqual([...titles(tree)], []);
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await s.settle();
   assert.equal(log.filter((l) => l === "start proposals.pending").length, 2);
   assert.deepEqual([...titles(tree)], ["Task 0003"]);
@@ -676,17 +677,17 @@ test("the proposals are asked once per Planning export: not again for another ta
   assert.equal(count(log, "proposals.pending"), 1, "a task opened and closed");
   press(tree, "Discover");
   tree = await s.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   press(tree, "Milestones");
   tree = await s.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.equal(count(log, "proposals.pending"), 1, "another tab and back");
   assert.equal(count(log, "discover.get"), 1);
   assert.deepEqual([...titles(tree)], ["Task 0003"], "the row is still there");
   // A forced Try again replaces the export on screen and asks once more.
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await s.settle();
   assert.equal(count(log, "proposals.pending"), 2);
 });
@@ -699,7 +700,7 @@ test("a forced Try again that fails keeps the board, and Discover and the propos
   assert.equal(count(log, "discover.get"), 1);
   assert.equal(count(log, "proposals.pending"), 1);
   fail = true;
-  press(tree, "Try again");
+  press(tree, "Refresh");
   tree = await s.settle();
   assert.ok(log.includes("end planning.refresh"));
   assert.deepEqual([...titles(tree)], ["Task 0003"], "the last export that loaded is still on screen");
@@ -850,7 +851,7 @@ test("a Discover answer that arrives while Planning is not on screen is dropped;
   press(tree, "Milestones");
   held.release(discoverExport());
   tree = await s.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.equal(count(log, "discover.get"), 2, "the answer given while away was not kept");
   assert.deepEqual([...titles(tree)], ["Task 0001", "Decision 0050"]);
@@ -890,7 +891,7 @@ test("a proposals answer that arrives while Planning is not on screen is dropped
   press(tree, "Milestones");
   held.release(pending());
   tree = await s.settle();
-  press(tree, "Planning");
+  press(tree, "Board");
   tree = await s.settle();
   assert.equal(count(log, "proposals.pending"), 2, "the answer given while away was not kept");
   assert.deepEqual([...titles(tree)], ["Task 0003"]);

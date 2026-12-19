@@ -652,7 +652,7 @@ test("next steps follow a copied patch or a created draft PR, and appear before 
   const copied = texts(await w.tap("Copy Git patch"));
   assert.equal(steps(copied).length, 1);
   assert.ok(isBrainstormStep(steps(copied)[0]!));
-  assert.ok(copied.some((line) => line.includes("close Brainstorm, then tap Try again")));
+  assert.ok(copied.some((line) => line.includes("close Brainstorm, then tap Refresh")));
   assertNoReassurance(copied);
   // Changing the proposals drops the patch and its next steps.
   await w.goTo(7);
