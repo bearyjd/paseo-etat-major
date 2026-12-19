@@ -88,6 +88,19 @@ type OpenTask =
   | { readonly by: "key"; readonly value: string; readonly snapshot: PlanningVm }
   | null;
 
+// Said in the human block on every task: a merged pull request or a delivered state is never acceptance.
+export const NOT_ACCEPTANCE = "Human acceptance is a separate human record. A merged pull request or a delivered state is not human acceptance.";
+
+// What the "n of 7" count counts, from the export's own rung names.
+function evidenceCount(task: TaskRow): string {
+  const names = (unverified: boolean) => {
+    const list = task.evidence.filter((e) => e.unverified === unverified).map((e) => e.label.toLowerCase());
+    return list.length === 0 ? "none" : list.join(", ");
+  };
+  const done = task.evidence.filter((e) => !e.unverified).length;
+  return `${done} of ${task.evidence.length} evidence steps verified. Verified: ${names(false)}. Not verified: ${names(true)}.`;
+}
+
 function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
   styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode;
 }) {
@@ -97,19 +110,26 @@ function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
       <Button styles={styles} label="Back to list" onPress={onBack} />
       <Text style={styles.text.detailTitle}>{task.title}</Text>
       <Text style={styles.text.muted}>{`${task.id} · ${lane}`}</Text>
-      <View style={accepted.warning === null ? styles.card : styles.cardWarning}>
-        <Text style={styles.text.strong}>{accepted.text}</Text>
-        {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
-      </View>
-      {criteria}
-      {review}
-      {task.evidence.map((e) => (
-        <View key={e.key} style={styles.card}>
-          <Text style={styles.text.strong}>{e.label}</Text>
-          {e.unverified ? <Pill styles={styles} text="unverified" /> : e.refs.map((r, i) => <Text key={`${r}:${i}`} style={styles.text.body}>{r}</Text>)}
-        </View>
-      ))}
       {trace}
+      <Section styles={styles} title="What the evidence shows">
+        <Text style={styles.text.body}>{evidenceCount(task)}</Text>
+        {task.evidence.map((e) => (
+          <View key={e.key} style={styles.card}>
+            <Text style={styles.text.strong}>{e.label}</Text>
+            {e.unverified ? <Pill styles={styles} text="unverified" /> : e.refs.map((r, i) => <Text key={`${r}:${i}`} style={styles.text.body}>{r}</Text>)}
+            <Text style={styles.text.muted}>{e.unverified ? "Not verified: nothing is recorded for this step." : "Verified: recorded in the export."}</Text>
+          </View>
+        ))}
+        <View style={accepted.warning === null ? styles.card : styles.cardWarning}>
+          <Text style={styles.text.strong}>{accepted.text}</Text>
+          {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
+        </View>
+      </Section>
+      <Section styles={styles} title="What still needs a human">
+        <Text style={styles.text.muted}>{NOT_ACCEPTANCE}</Text>
+        {criteria}
+        {review}
+      </Section>
     </View>
   );
 }
