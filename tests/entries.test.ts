@@ -246,4 +246,7 @@ test("the workspace command opens the screen with that workspace's project folde
   assert.equal(opened[0]!.params.root, "/work/harbor");
   assert.ok(opened[0]!.params.at);
   assert.equal(Object.keys(components).length, 0);
+  // A workspace with no project (Paseo 0.22: projectRootPath is null) opens the screen without a root.
+  command.onSelect({ workspace: { projectRootPath: null }, openScreen: (o: never) => opened.push(o) });
+  assert.equal(JSON.stringify(opened[1]), JSON.stringify({ screenId: ids.PLANNING_SCREEN_ID }));
 });

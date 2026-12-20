@@ -1,6 +1,6 @@
 # paseo-etat-major
 
-The Paseo interface to État-major. État-major is where you brainstorm and build roadmaps and milestones. This plugin is how you navigate and explore a project from Paseo and propose changes to it. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. [How the work is split](docs/PRODUCT-SPLIT.md) The plugin supports Paseo `>=0.17.4 <0.22.0` (sending needs 0.18.2) and uses SDK 0.19.1.
+The Paseo interface to État-major. État-major is where you brainstorm and build roadmaps and milestones. This plugin is how you navigate and explore a project from Paseo and propose changes to it. Open the project from the sidebar to see Planning, trace tasks back to decisions and research in Discover, and prepare review changes for Git. Discover also generates a project research brief for use in a research tool. [How the work is split](docs/PRODUCT-SPLIT.md) The plugin supports Paseo `>=0.17.4 <0.23.0` (sending needs 0.18.2) and uses SDK 0.22.1.
 
 [Latest release](https://github.com/bearyjd/paseo-etat-major/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Code maps](docs/CODEMAPS/architecture.md)
 
@@ -321,16 +321,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.11
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.13
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.11 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.13 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.21, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.11.11`.
+On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.11.13`.
 
 To try the v0.11.12 walk build of the simplified UI (not the pilot build), run `paseo plugin update etat-major --ref v0.11.12 --yes`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
