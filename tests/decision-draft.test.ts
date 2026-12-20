@@ -33,9 +33,28 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
   const discover = buildDiscoverVm({ data, exportedAt: "2026-12-19T00:00:00Z", version: "1" });
   const rt = hookRuntime();
   const calls: unknown[] = [], copied: string[] = [], sent: unknown[] = [];
+  const reads: unknown[] = [];
+  const session = { id: "session", labels: { "etat-major-research": "harbor" } };
+  const sdk = {
+    matches: [session], messageId: "", agentId: session.id, failSend: false,
+    snapshot: { ...session, status: "idle" } as null | (typeof session & { status: string; nextTurnPending?: boolean }),
+    activeSegmentStartSeq: undefined as number | undefined,
+    rows: (messageId: string): unknown[] => [promptRow(messageId), replyRow(JSON.stringify(good))],
+  };
   const agents = {
-    list: async () => ({ pageInfo: {}, entries: [{ agent: { id: "session", labels: { "etat-major-research": "harbor" } } }] }),
-    ref: (id: string) => ({ send: async (...args: unknown[]) => { sent.push([id, ...args]); } }),
+    list: async () => ({ pageInfo: {}, entries: sdk.matches.map(agent => ({ agent })) }),
+    ref: (id: string) => ({
+      id,
+      send: async (text: string, options: { messageId: string }) => {
+        if (sdk.failSend) throw new Error("hidden failure");
+        sdk.messageId = options.messageId;
+        sent.push([id, text, options]);
+      },
+      timeline: { refetch: async (options: unknown) => {
+        reads.push([id, options]);
+        return { agentId: sdk.agentId, agent: sdk.snapshot, activeSegmentStartSeq: sdk.activeSegmentStartSeq, entries: sdk.rows(sdk.messageId) };
+      } },
+    }),
   };
   const modules = {
     react: rt.react,
@@ -53,11 +72,11 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
     "./controls.tsx": load("controls.tsx"),
   };
   const { DecisionPropose } = load("DecisionPropose.tsx", {
-    ...modules, "./ProposalPreview.tsx": load("ProposalPreview.tsx", modules), "./BriefSend.tsx": load("BriefSend.tsx", modules),
+    ...modules, "./ProposalPreview.tsx": load("ProposalPreview.tsx", modules),
   });
   const props = { styles: makeStyles(sentinelTheme, { compact: true }), revision: "1", discover,
-    project: "harbor", send: { project: "harbor", hostId: "host" } };
-  return { calls, copied, sent, settle: () => rt.settle(DecisionPropose, props) };
+    project: "harbor", hostId: "host" };
+  return { calls, copied, sent, reads, sdk, session, unmount: rt.unmount, settle: () => rt.settle(DecisionPropose, props) };
 }
 const input = (t: Node[], name: string) => t.find(n => n.type === "TextInput" && n.props.accessibilityLabel === name)!.props;
 const change = (t: Node[], name: string, value: string) => (input(t, name).onChangeText as (v: string) => void)(value);
@@ -70,7 +89,7 @@ function wording(tree: Node[]) {
   assert.doesNotMatch(texts(tree).filter(t => t !== intro).join(" "), /approv|accept|dismiss|recommended/i);
 }
 
-test("only the undecided proposal opens a prefilled question and reviewed evidence, with a confirmed send", async () => {
+test("only the undecided proposal opens a prefilled question and reviewed evidence, with a single queued send", async () => {
   const p = mount();
   const first = await p.settle();
   wording(first);
@@ -85,14 +104,11 @@ test("only the undecided proposal opens a prefilled question and reviewed eviden
   for (const fact of ["Timeline 1", "Find events offline", "Needs offline access", ref, "why_not"]) assert.ok(prompt.includes(fact));
   assert.doesNotMatch(prompt, /Private|0008|0009|\u202e/);
   press(t, "Copy prompt");
-  press(t, "Send to session");
-  const confirm = await p.settle();
-  assert.deepEqual(p.copied, [prompt]);
-  assert.deepEqual(p.sent, []);
-  assert.equal(input(confirm, "Prompt to send").value, prompt);
-  press(confirm, "Send prompt");
   await p.settle();
-  assert.equal(JSON.stringify(p.sent), JSON.stringify([["session", prompt, { activeTurnBehavior: "queue" }]]));
+  assert.deepEqual(p.copied, [prompt]);
+  assert.match(p.sdk.messageId, /^[a-f0-9-]{36}$/);
+  assert.deepEqual(p.sent, [["session", prompt, { activeTurnBehavior: "queue", messageId: p.sdk.messageId }]]);
+  assert.deepEqual(p.reads, []);
 });
 
 test("without reviewed findings preview stays disabled even with all text filled", async () => {
@@ -100,6 +116,7 @@ test("without reviewed findings preview stays disabled even with all text filled
   press(await p.settle(), "Draft decision");
   const t = await p.settle();
   assert.ok(texts(t).some(s => s.includes("Review research first")));
+  assert.deepEqual(p.sent, []);
   assert.ok(input(t, "Question").value);
   for (const name of ["Chosen option", "Rationale", "Alternative option", "Why not"]) change(t, name, "text");
   press(await p.settle(), "Add alternative");
@@ -176,4 +193,183 @@ test("partial decision exports cannot offer a feature as undecided", async () =>
     assert.ok(!texts(t).includes("Draft decision"));
     assert.ok(texts(t).includes("Write manually"));
   }
+});
+
+const check = "Check for the answer";
+const promptRow = (clientMessageId: string) => ({ seqStart: 10, seqEnd: 10, turnId: "turn", item: { type: "user_message", clientMessageId } });
+const replyRow = (text: string) => ({ seqStart: 11, seqEnd: 11, turnId: "turn", item: { type: "assistant_message", text } });
+const visible = (t: Node[]) => [...texts(t), ...t.filter(n => n.type === "TextInput").map(n => String(n.props.value))];
+
+test("one check tap reads only the successful decision send and fills fields without surfacing the raw answer", async () => {
+  const p = mount();
+  const initial = await p.settle();
+  assert.ok(!texts(initial).includes(check));
+  assert.deepEqual([p.sent.length, p.reads.length], [0, 0]);
+  press(initial, "Draft decision");
+  press(initial, "Draft decision");
+  const ready = await p.settle();
+  assert.equal(p.sent.length, 1);
+  assert.equal(p.reads.length, 0);
+  let olderRead = false;
+  const raw = JSON.stringify(good);
+  p.sdk.rows = id => [
+    { seqStart: 1, turnId: "old", item: { type: "assistant_message", get text() { olderRead = true; return raw; } } },
+    promptRow(id), replyRow(raw),
+  ];
+  press(ready, check);
+  press(ready, check);
+  const t = await p.settle();
+  assert.deepEqual(p.reads, [["session", { direction: "tail", limit: 8, projection: "projected", wholeTurns: false }]]);
+  assert.equal(olderRead, false);
+  assert.equal(input(t, "Chosen option").value, good.chosen);
+  assert.equal(input(t, "Rationale").value, good.rationale);
+  assert.equal(input(t, "Paste the answer").value, "");
+  assert.ok(texts(t).includes("AI draft, not reviewed"));
+  assert.ok(texts(t).includes("Cloud: Needs connectivity"));
+  assert.ok(!visible(t).some(s => s.includes(raw)));
+  assert.ok(!texts(t).includes(check));
+  assert.deepEqual([p.calls, p.copied], [[], []]);
+});
+
+test("no send or read with zero, multiple or wrong labels, including changes between taps", async () => {
+  const p = mount();
+  const other = { ...p.session, id: "other" };
+  for (const matches of [[], [p.session, other], [{ ...p.session, labels: { "etat-major-research": "other" } }]]) {
+    p.sdk.matches = matches;
+    press(await p.settle(), "Draft decision");
+    const t = await p.settle();
+    assert.ok(!texts(t).includes(check));
+    assert.ok(texts(t).some(s => /No research session|More than one/.test(s)));
+    press(t, "Close form");
+  }
+  assert.deepEqual(p.sent, []);
+  p.sdk.matches = [p.session];
+  press(await p.settle(), "Draft decision");
+  for (const matches of [[], [p.session, other], [other], [{ ...p.session, labels: { "etat-major-research": "wrong" } }]]) {
+    p.sdk.matches = matches;
+    press(await p.settle(), check);
+    const t = await p.settle();
+    assert.ok(texts(t).some(s => /No research session|More than one|session changed/.test(s)));
+    assert.deepEqual(p.reads, []);
+  }
+});
+
+test("earlier, unrelated, misordered, missing and ambiguous turns cannot populate a decision", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  await p.settle();
+  const prompt = promptRow(p.sdk.messageId);
+  const reply = replyRow(JSON.stringify(good));
+  for (const rows of [
+    [reply, prompt], [prompt, { ...reply, seqStart: 9, seqEnd: 9 }],
+    [promptRow("older-send"), reply], [prompt, { ...reply, turnId: "other" }],
+    [prompt, promptRow("different"), reply], [prompt, reply, reply], [reply], [],
+    [...Array(7).fill(reply), prompt, reply],
+  ]) {
+    p.sdk.rows = () => rows;
+    press(await p.settle(), check);
+    assert.equal(input(await p.settle(), "Chosen option").value, "");
+  }
+  p.sdk.agentId = "other";
+  p.sdk.rows = () => [prompt, reply];
+  press(await p.settle(), check);
+  assert.equal(input(await p.settle(), "Chosen option").value, "");
+  assert.equal(p.reads.length, 10);
+});
+
+test("replies are bounded and validated without exposing hostile strings, unknown keys, raw errors or unoffered refs", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  change(await p.settle(), "Chosen option", "Mine");
+  for (const raw of ["RAW_SECRET", JSON.stringify({ ...good, RAW_SECRET: 3 }), JSON.stringify({ ...good, chosen: "RAW_SECRET\u202e" }),
+    JSON.stringify({ ...good, rationale: "x".repeat(1001) }), JSON.stringify({ ...good, evidence: ["research:0008#f1"] }),
+    " ".repeat(65536) + JSON.stringify(good)]) {
+    p.sdk.rows = id => [promptRow(id), replyRow(raw)];
+    press(await p.settle(), check);
+    const t = await p.settle();
+    assert.equal(input(t, "Chosen option").value, "Mine");
+    assert.ok(!texts(t).includes("AI draft, not reviewed"));
+    assert.ok(texts(t).some(s => s.includes("does not match")));
+    assert.ok(!visible(t).some(s => s.includes("RAW_SECRET") || s.includes(raw)));
+  }
+  p.sdk.rows = () => { throw new Error("RAW_SECRET"); };
+  press(await p.settle(), check);
+  assert.ok(!visible(await p.settle()).some(s => s.includes("RAW_SECRET")));
+  assert.deepEqual([p.calls, p.copied], [[], []]);
+});
+
+test("failed delivery, closing, switching forms and leaving the screen cannot authorize a read", async () => {
+  const p = mount();
+  p.sdk.failSend = true;
+  press(await p.settle(), "Draft decision");
+  const failed = await p.settle();
+  assert.ok(!texts(failed).includes(check));
+  press(failed, "Close form");
+  p.sdk.failSend = false;
+  press(await p.settle(), "Draft decision");
+  const first = await p.settle();
+  press(first, "Close form");
+  press(await p.settle(), "Write manually");
+  assert.ok(!texts(await p.settle()).includes(check));
+  press(first, check);
+  press(await p.settle(), "Close form");
+  press(await p.settle(), "Draft decision");
+  const second = await p.settle();
+  press(first, check);
+  await p.settle();
+  p.unmount();
+  press(second, check);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(p.reads, []);
+});
+
+test("the project brief can never check an answer, and the decision path has no polling, logging or persistence", async () => {
+  let reads = 0;
+  const agents = { ref: () => ({ send: async () => {}, timeline: { refetch: () => { reads++; } } }) } as never;
+  assert.equal(await send.sendBrief(agents, "session", "Brief"), undefined);
+  assert.equal(reads, 0);
+  for (const file of ["DecisionPropose.tsx", "research-send.ts", "decision-draft.ts", "BriefSend.tsx"]) {
+    const src = readFileSync(new URL(`../client/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /setTimeout|setInterval|\.subscribe\(|console\.|localStorage|sessionStorage|AsyncStorage|writeFile|setMetadata|useStorage/);
+    if (file === "BriefSend.tsx") assert.doesNotMatch(src, /sendDecisionPrompt|\.check\(|\.timeline|Check for the answer/);
+  }
+});
+
+test("a missing or stale session snapshot and an unfinished turn leave assistant text unread", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  let accessed = false;
+  p.sdk.rows = id => [promptRow(id), { ...replyRow(""), item: {
+    type: "assistant_message", get text() { accessed = true; return JSON.stringify(good); },
+  } }];
+  for (const snapshot of [null,
+    { ...p.session, labels: { "etat-major-research": "other" }, status: "idle" },
+    { ...p.session, status: "running" },
+    { ...p.session, status: "idle", nextTurnPending: true },
+  ]) {
+    p.sdk.snapshot = snapshot;
+    press(await p.settle(), check);
+    assert.equal(input(await p.settle(), "Chosen option").value, "");
+    assert.equal(accessed, false);
+  }
+  p.sdk.snapshot = { ...p.session, status: "idle" };
+  p.sdk.activeSegmentStartSeq = 10;
+  press(await p.settle(), check);
+  assert.equal(input(await p.settle(), "Chosen option").value, "");
+  assert.equal(accessed, false);
+  p.sdk.activeSegmentStartSeq = undefined;
+  press(await p.settle(), check);
+  assert.equal(input(await p.settle(), "Chosen option").value, good.chosen);
+  assert.equal(accessed, true);
+});
+
+test("the automatic read measures the reply in UTF-8 bytes", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  const multibyte = "林".repeat(1000);
+  const raw = JSON.stringify({ ...good, alternatives: Array.from({ length: 20 }, () => ({option: multibyte, why_not: multibyte})) });
+  assert.ok(raw.length < 65536 && Buffer.byteLength(raw, "utf8") > 65536);
+  p.sdk.rows = id => [promptRow(id), replyRow(raw)];
+  press(await p.settle(), check);
+  assert.equal(input(await p.settle(), "Chosen option").value, "");
 });

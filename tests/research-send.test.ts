@@ -157,11 +157,13 @@ test("a rejected send falls back to copy and open with a plain message", async (
   assert.equal(p.sent.length, 1);
 });
 
-test("the send module passes no env, starts no session and reads no reply", () => {
+test("only the decision send can read a reply, no environment or session creation", () => {
   const src = readFileSync(new URL("../client/research-send.ts", import.meta.url), "utf8");
-  for (const re of [/\benv\b/, /\.create\s*\(/, /\.run\s*\(/, /\.timeline\b/, /\.queue\b/, /\bsourceAgent/, /activeTurnBehavior:\s*"(?:steer|interrupt)"/]) {
+  for (const re of [/\benv\b/, /\.create\s*\(/, /\.run\s*\(/, /\.queue\b/, /\bsourceAgent/, /activeTurnBehavior:\s*"(?:steer|interrupt)"/]) {
     assert.doesNotMatch(src, re);
   }
+  assert.doesNotMatch(src.split("export async function sendDecisionPrompt")[0]!, /\.timeline\b/);
+  assert.equal(src.match(/\.timeline\b/g)?.length, 1);
   assert.equal(src.match(/\.send\s*\(/g)?.length, 1);
   assert.match(src, /activeTurnBehavior:\s*"queue"/);
 });

@@ -1,4 +1,7 @@
 import type { usePaseo } from "@getpaseo/plugin/client";
+import { ANSWER_LIMIT, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
+import { utf8Length } from "../shared/roadmap-preview-contract.ts";
+import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 
 type Agents = ReturnType<typeof usePaseo>["agents"];
 export const RESEARCH_LABEL = "etat-major-research";
@@ -19,15 +22,85 @@ export async function findResearchSession(agents: Pick<Agents, "list">, project:
   });
   if (pageInfo.hasMore || entries.length > 1) return { kind: "ambiguous" } as const;
   const session = entries[0]?.agent;
-  if (!session?.id || session.labels[RESEARCH_LABEL] !== project || session.archivedAt || session.internal || session.background) {
+  if (!session?.id || session.id !== sanitizeText(session.id, CAPS.ref) || session.labels[RESEARCH_LABEL] !== project || session.archivedAt || session.internal || session.background) {
     return { kind: "missing" } as const;
   }
   return { kind: "found", agentId: session.id, title: session.title ?? "" } as const;
 }
 
-// The only place this plugin sends a message to a session. One call per tap, queued behind any
-// running turn (never interrupting or steering it), with no other option: no credential, no
-// working directory, no reply read. The caller shows the full text and the target first.
-export async function sendBrief(agents: Pick<Agents, "ref">, agentId: string, text: string): Promise<void> {
-  await agents.ref(agentId).send(text, { activeTurnBehavior: "queue" });
+// One queued send per tap. A decision send also supplies its own client message ID.
+async function enqueue(agents: Pick<Agents, "ref">, agentId: string, text: string, messageId?: string) {
+  const handle = agents.ref(agentId);
+  await handle.send(text, { activeTurnBehavior: "queue", ...(messageId ? { messageId } : {}) });
+  return handle;
 }
+
+// The brief never exposes a handle or an answer check to its caller.
+export async function sendBrief(agents: Pick<Agents, "ref">, agentId: string, text: string): Promise<void> {
+  await enqueue(agents, agentId, text);
+}
+
+const PAGE_LIMIT = 8;
+const unavailable = { ok: false, error: "No matching answer yet. Check again or paste the answer." } as const;
+const invalid = { ok: false, error: "The answer does not match the prompt format or reviewed findings. Check the session." } as const;
+const failed = (error: string) => ({ ok: false, error } as const);
+
+function labelError(kind: string) {
+  return failed(kind === "ambiguous" ? "More than one research session is labelled for this project."
+    : kind === "missing" ? "No research session is labelled for this project."
+    : "The labelled research session changed. Close the form and start again.");
+}
+
+// A check is issued only after this screen's own decision send succeeds. No public
+// reader takes a session ID, cursor, arbitrary prompt or reply text from the UI.
+export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, project: string,
+  draft: DecisionDraft, active: () => boolean) {
+  if (!draft.prompt || !draft.findings.length || !active()) return unavailable;
+  const found = await findResearchSession(agents, project);
+  if (found.kind !== "found") return labelError(found.kind);
+  if (!active()) return unavailable;
+  const messageId = crypto.randomUUID();
+  const foundId = found.agentId;
+  const handle = await enqueue(agents, foundId, draft.prompt, messageId);
+  if (!active()) return unavailable;
+
+  async function check() {
+    if (!active()) return unavailable;
+    const current = await findResearchSession(agents, project);
+    if (current.kind !== "found") return labelError(current.kind);
+    if (current.agentId !== handle.id || current.agentId !== foundId) return labelError("changed");
+    if (!active()) return unavailable;
+    // wholeTurns can expand past the limit. Inspect routing metadata only until
+    // the unique prompt and the following assistant row have both been proved.
+    const page = await handle.timeline.refetch({ direction: "tail", limit: PAGE_LIMIT, projection: "projected", wholeTurns: false });
+    if (!active() || page.agentId !== foundId || page.error || page.gap || page.staleCursor || page.hasNewer
+        || page.entries.length > PAGE_LIMIT) return unavailable;
+    const snapshot = page.agent;
+    if (!snapshot || snapshot.id !== foundId || snapshot.labels[RESEARCH_LABEL] !== project ||
+        snapshot.archivedAt || snapshot.internal || snapshot.background) return labelError("changed");
+    // A complete-looking JSON row can arrive while the provider is still streaming.
+    if (snapshot.status !== "idle" || snapshot.activeTurn || snapshot.nextTurnPending) return unavailable;
+
+    const matches = page.entries.filter(({ item }) => item.type === "user_message"
+      && (item.clientMessageId ?? item.messageId) === messageId);
+    const prompt = matches[0];
+    if (matches.length !== 1 || !prompt?.turnId || prompt.turnId !== sanitizeText(prompt.turnId, CAPS.ref)
+        || !Number.isSafeInteger(prompt.seqEnd)
+        || (page.activeSegmentStartSeq !== undefined && prompt.seqStart <= page.activeSegmentStartSeq)) return unavailable;
+    const later = page.entries.slice(page.entries.indexOf(prompt) + 1);
+    if (later.some(row => row.item.type === "user_message" || row.item.type === "error" || row.turnId !== prompt.turnId)) return unavailable;
+    const answers = later.filter(row => row.item.type === "assistant_message");
+    const answer = answers[0];
+    if (answers.length !== 1 || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
+        || answer.seqStart <= prompt.seqEnd) return unavailable;
+    const text = answer.item.text;
+    if (typeof text !== "string" || text.length > ANSWER_LIMIT || utf8Length(text) > ANSWER_LIMIT) return invalid;
+    const parsed = parseAnswer(text, draft);
+    // Even an unknown key or SDK error may contain arbitrary session text.
+    return parsed.ok ? parsed : invalid;
+  }
+
+  return { ok: true, check } as const;
+}
+
+export type PendingDecision = Extract<Awaited<ReturnType<typeof sendDecisionPrompt>>, { ok: true }>;

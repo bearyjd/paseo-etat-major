@@ -126,7 +126,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
           {revision && <ProjectResearchBrief styles={styles} revision={revision} onOpenSettings={onOpenSettings} send={send ? { ...send, project } : null} />}
           {revision && <DecisionPropose key={loaded.vm.exportedAt} styles={styles} revision={revision}
             project={project} discover={loaded.vm}
-            send={send && project ? { ...send, project } : null} />}
+            hostId={send?.hostId} />}
           <DiscoverBoard
             styles={styles}
             vm={loaded.vm}
