@@ -203,7 +203,7 @@ const decision = (answers: Record<string, unknown> = { "etat-major.decision.prep
   mount("DecisionPropose.tsx", "DecisionPropose", { styles, revision: "1" }, answers);
 
 async function fillDecision(p: ReturnType<typeof decision>, opened = false) {
-  if (!opened) press(await p.settle(), "Propose a decision");
+  if (!opened) press(await p.settle(), "Write manually");
   input(await p.settle(), "Question")("Which timeline?");
   input(await p.settle(), "Chosen option")("Local");
   input(await p.settle(), "Rationale")("Simple");
@@ -216,10 +216,10 @@ async function fillDecision(p: ReturnType<typeof decision>, opened = false) {
 
 test("the decision form says it only proposes, sends the fields as typed, and never sends a status, decider or id", async () => {
   const p = decision();
-  press(await p.settle(), "Propose a decision");
+  press(await p.settle(), "Write manually");
   const open = await p.settle();
-  assert.ok(texts(open).some((t) => t.includes("Only reviewed research can back a decision")));
-  assert.ok(texts(open).some((t) => t.includes("You record the decision yourself")));
+  assert.ok(texts(open).some((t) => t.includes("Back it with findings from research you have reviewed.")));
+  assert.ok(texts(open).some((t) => t.includes("You review and merge it, then set approved or rejected yourself.")));
   press(open, "Preview patch");
   assert.equal(p.calls.length, 0);
   await fillDecision(p, true);
@@ -237,7 +237,7 @@ test("the decision form says it only proposes, sends the fields as typed, and ne
 
 test("an evidence reference that is not a research reference is not added, and an alternative needs both fields", async () => {
   const p = decision();
-  press(await p.settle(), "Propose a decision");
+  press(await p.settle(), "Write manually");
   input(await p.settle(), "Research reference, for example research:0007#f1")("https://example.com");
   press(await p.settle(), "Add evidence");
   const after = await p.settle();

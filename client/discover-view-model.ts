@@ -64,6 +64,7 @@ export interface ResearchRow {
   readonly findings: readonly FindingRow[];
   readonly findingsText: string;
   readonly features: readonly string[];
+  readonly featureLinks: readonly (string | null)[];
   readonly omitted: readonly string[];
 }
 export interface DiscoverVm {
@@ -196,6 +197,7 @@ function researchRow(r: Research, i: number): ResearchRow {
     findings,
     findingsText: unsourced === 0 ? total : `${total}, ${unsourced} unsourced`,
     features: r.features.map(ref),
+    featureLinks: r.features.map(localId),
     omitted: omitted(r.omitted_findings, "finding"),
   };
 }

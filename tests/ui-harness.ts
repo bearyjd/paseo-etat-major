@@ -1,3 +1,6 @@
+import * as contracts from "../shared/contracts.ts";
+import * as viewModel from "../client/view-model.ts";
+import * as decisionDraft from "../client/decision-draft.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -39,6 +42,13 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
         "@getpaseo/plugin/client/ui": { copyText: async (text: string) => void fixCopies.push(text) },
         "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
       }),
+    } : {}),
+    ...(file === "DecisionPropose.tsx" ? {
+      "./decision-draft.ts": decisionDraft,
+      "../shared/contracts.ts": contracts,
+      "./view-model.ts": viewModel,
+      "./use-export.ts": load("use-export.ts", { react: modules.react, "./view-model.ts": viewModel }),
+      "./BriefSend.tsx": () => null,
     } : {}),
     ...modules,
   };

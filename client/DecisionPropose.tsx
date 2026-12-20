@@ -6,6 +6,13 @@ import { DECISION_LIST_LIMIT, EvidenceRef, TEXT_LIMIT, decisionCreateDraft, deci
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
+import { BriefSend } from "./BriefSend.tsx";
+import type { SendTarget } from "./ProjectResearchBrief.tsx";
+import { candidates, decisionDraft, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
+import type { DiscoverVm } from "./discover-view-model.ts";
+import { planningGet } from "../shared/contracts.ts";
+import { useExport } from "./use-export.ts";
+import { buildPlanningVm, errorView, type FeatureRow } from "./view-model.ts";
 import type { Styles } from "./styles.ts";
 
 type Prepared = Extract<ProposalPatchResult, { ok: true }>;
@@ -14,7 +21,19 @@ type Alternative = { readonly option: string; readonly why_not: string };
 // Proposes a Decision from the person's own fields as a patch for Git review. The patch is always `proposed`: the person
 // records the decision themselves where they apply it, and État-major refuses evidence that is not reviewed research.
 // Shown and copied only, or published as a draft pull request when that is configured.
-export function DecisionPropose({ styles, revision }: { styles: Styles; revision: string }) {
+export function DecisionPropose({ styles, revision, project, discover, send }: {
+  styles: Styles; revision: string; project: string; discover: DiscoverVm; send?: SendTarget | null;
+}) {
+  // Discover has already settled. Use the existing cached Planning export, independently of the queue.
+  const getPlanning = useRpc(planningGet);
+  const planning = useExport({
+    get: () => getPlanning({}), refresh: () => getPlanning({}), build: buildPlanningVm, errorFor: errorView,
+  }, !discover);
+  const features = planning.loaded.kind === "vm" && planning.loaded.vm.project === project ? planning.loaded.vm.features : [];
+  const [source, setSource] = useState<DecisionDraft | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [ai, setAi] = useState(false);
   const prepare = useRpc(decisionPrepare);
   const createDraft = useRpc(decisionCreateDraft);
   const busy = useRef(false);
@@ -36,6 +55,41 @@ export function DecisionPropose({ styles, revision }: { styles: Styles; revision
   const refValue = ref.trim();
   const refOk = EvidenceRef.safeParse(refValue).success && !evidence.includes(refValue) && evidence.length < DECISION_LIST_LIMIT;
   const altOk = option.trim() !== "" && whyNot.trim() !== "" && alternatives.length < DECISION_LIST_LIMIT;
+
+  function fill(value: DecisionInput, fromAI: boolean) {
+    edit();
+    setAi(fromAI);
+    setQuestion(value.question);
+    setChosen(value.chosen);
+    setRationale(value.rationale);
+    setAlternatives(value.alternatives);
+    setEvidence(value.evidence);
+    setOption("");
+    setWhyNot("");
+    setRef("");
+    setAnswer("");
+    setFeedback("");
+  }
+
+  function start(feature?: FeatureRow) {
+    const draft = feature ? decisionDraft(feature, discover) : null;
+    setSource(draft);
+    fill({ question: draft?.question ?? "", chosen: "", rationale: "", alternatives: [],
+      evidence: draft?.findings.map(f => f.ref) ?? [] }, false);
+    setOpen(true);
+  }
+
+  function applyAnswer() {
+    if (!source || busy.current) return;
+    const parsed = parseAnswer(answer, source);
+    if (!parsed.ok) { setFeedback(parsed.error); return; }
+    fill(parsed.value, true);
+  }
+
+  async function copyPrompt(prompt: string) {
+    try { await copyText(prompt); setFeedback("Prompt copied."); }
+    catch { setFeedback("Select and copy the prompt text."); }
+  }
 
   async function preview() {
     if (busy.current || !ready) return;
@@ -88,11 +142,39 @@ export function DecisionPropose({ styles, revision }: { styles: Styles; revision
 
   return (
     <View style={styles.card}>
-      <Text style={styles.text.heading}>Decision</Text>
-      <Button styles={styles} label={open ? "Hide decision form" : "Propose a decision"} onPress={() => setOpen(!open)} />
-      {open ? (
+      <Text style={styles.text.heading}>Propose a decision</Text>
+      <Text style={styles.text.body}>This makes a patch that adds a proposed decision to the repo. It does not decide anything. You review and merge it, then set approved or rejected yourself.</Text>
+      <Text style={styles.text.muted}>Back it with findings from research you have reviewed.</Text>
+      {!open ? (
         <View style={styles.stack}>
-          <Text style={styles.text.muted}>This prepares a Git patch for a decision that is only proposed. Only reviewed research can back a decision. You record the decision yourself where you apply the patch: the plugin never approves it or writes who decided and when.</Text>
+          {planning.loaded.kind === "error" ? (
+            <Button styles={styles} label="Try loading features again" disabled={planning.running} onPress={() => void planning.run(false)} />
+          ) : null}
+          {features.length ? candidates(features, discover).map(feature => (
+            <View key={feature.linkId} style={styles.tight}>
+              <Text style={styles.text.strong}>{`Draft for: ${feature.title} (${feature.id})`}</Text>
+              <Button styles={styles} label="Draft decision" accessibilityLabel={`Draft decision for ${feature.title}`} onPress={() => start(feature)} />
+            </View>
+          )) : null}
+          <Button styles={styles} label="Write manually" onPress={() => start()} />
+        </View>
+      ) : (
+        <View style={styles.stack}>
+          <Button styles={styles} label="Close form" disabled={working} onPress={() => { setOpen(false); setSource(null); setAnswer(""); }} />
+          {source?.prompt ? (
+            <View style={styles.tight}>
+              <Text style={styles.text.strong}>Draft the recommendation</Text>
+              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
+              <Button styles={styles} label="Copy prompt" onPress={() => void copyPrompt(source.prompt!)} />
+              {send ? <BriefSend decision styles={styles} {...send} text={source.prompt} copy={copyText} /> : null}
+              <Text style={styles.text.strong}>Paste the answer</Text>
+              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Paste the answer" multiline autoCorrect={false} autoCapitalize="none"
+                editable={!working} value={answer} onChangeText={v => { setAnswer(v); setFeedback(""); }} style={[styles.reviewInput, styles.text.body]} />
+              <Button styles={styles} label="Fill from answer" disabled={working || !answer} onPress={applyAnswer} />
+              {feedback ? <Text accessibilityRole="alert" style={styles.text.body}>{feedback}</Text> : null}
+            </View>
+          ) : null}
+          {ai ? <Text style={styles.text.warningStrong}>AI draft, not reviewed</Text> : null}
           {field("Question", question, setQuestion)}
           {field("Chosen option", chosen, setChosen)}
           {field("Rationale", rationale, setRationale, true)}
@@ -108,15 +190,30 @@ export function DecisionPropose({ styles, revision }: { styles: Styles; revision
           <Button styles={styles} label="Add alternative" disabled={working || !altOk}
             onPress={() => { if (!altOk) return; edit(); setAlternatives([...alternatives, { option: option.trim(), why_not: whyNot.trim() }]); setOption(""); setWhyNot(""); }} />
           <Text style={styles.text.strong}>Evidence</Text>
-          {evidence.map((e) => (
-            <View key={e} style={styles.row}>
-              <Text style={styles.text.body}>{e}</Text>
-              <Button styles={styles} label={`Remove evidence ${e}`} disabled={working} onPress={() => { edit(); setEvidence(evidence.filter((x) => x !== e)); }} />
-            </View>
-          ))}
-          <TextInput accessibilityLabel="Research reference, for example research:0007#f1" placeholder="research:0007#f1" placeholderTextColor={styles.text.muted.color} maxLength={32}
-            autoCapitalize="none" autoCorrect={false} value={ref} editable={!working} onChangeText={setRef} style={[styles.reviewInput, styles.text.body]} />
-          <Button styles={styles} label="Add evidence" disabled={working || !refOk} onPress={() => { if (!refOk) return; edit(); setEvidence([...evidence, refValue]); setRef(""); }} />
+          {source ? source.findings.length === 0 ? (
+            <Text style={styles.text.warning}>No reviewed findings are linked to this feature. Review research first, then refresh Discover to preview a patch.</Text>
+          ) : source.findings.map(({ ref, claim }) => {
+            const included = evidence.includes(ref);
+            return (
+              <View key={ref} style={styles.tight}>
+                <Text style={styles.text.body}>{`${ref} · ${claim}`}</Text>
+                <Button styles={styles} label={`${included ? "Remove" : "Add"} evidence ${ref}`} disabled={working}
+                  onPress={() => { edit(); setEvidence(included ? evidence.filter(e => e !== ref) : [...evidence, ref]); }} />
+              </View>
+            );
+          }) : (
+            <>
+              {evidence.map((e) => (
+                <View key={e} style={styles.row}>
+                  <Text style={styles.text.body}>{e}</Text>
+                  <Button styles={styles} label={`Remove evidence ${e}`} disabled={working} onPress={() => { edit(); setEvidence(evidence.filter((x) => x !== e)); }} />
+                </View>
+              ))}
+              <TextInput accessibilityLabel="Research reference, for example research:0007#f1" placeholder="research:0007#f1" placeholderTextColor={styles.text.muted.color} maxLength={32}
+                autoCapitalize="none" autoCorrect={false} value={ref} editable={!working} onChangeText={setRef} style={[styles.reviewInput, styles.text.body]} />
+              <Button styles={styles} label="Add evidence" disabled={working || !refOk} onPress={() => { if (!refOk) return; edit(); setEvidence([...evidence, refValue]); setRef(""); }} />
+            </>
+          )}
           <Button styles={styles} label={working && !prepared ? "Preparing Git patch" : "Preview patch"} disabled={working || !ready} onPress={() => void preview()} />
           {prepared ? (
             <ProposalPreview styles={styles} patch={prepared.result.patch} busy={working} canCopy={typeof copyText === "function"} notice={notice}
@@ -125,7 +222,7 @@ export function DecisionPropose({ styles, revision }: { styles: Styles; revision
               onCopy={() => void copy(prepared.result.patch)} onDraft={() => void draft()} />
           ) : notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
