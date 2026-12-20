@@ -8,11 +8,10 @@ import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
 import { BriefSend } from "./BriefSend.tsx";
 import type { SendTarget } from "./ProjectResearchBrief.tsx";
-import { candidates, decisionDraft, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
+import { ANSWER_LIMIT, candidates, decisionDraft, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
-import { planningGet } from "../shared/contracts.ts";
-import { useExport } from "./use-export.ts";
-import { buildPlanningVm, errorView, type FeatureRow } from "./view-model.ts";
+import { usePlanningFeatures } from "./planning-features.ts";
+import type { FeatureRow } from "./view-model.ts";
 import type { Styles } from "./styles.ts";
 
 type Prepared = Extract<ProposalPatchResult, { ok: true }>;
@@ -24,12 +23,7 @@ type Alternative = { readonly option: string; readonly why_not: string };
 export function DecisionPropose({ styles, revision, project, discover, send }: {
   styles: Styles; revision: string; project: string; discover: DiscoverVm; send?: SendTarget | null;
 }) {
-  // Discover has already settled. Use the existing cached Planning export, independently of the queue.
-  const getPlanning = useRpc(planningGet);
-  const planning = useExport({
-    get: () => getPlanning({}), refresh: () => getPlanning({}), build: buildPlanningVm, errorFor: errorView,
-  }, !discover);
-  const features = planning.loaded.kind === "vm" && planning.loaded.vm.project === project ? planning.loaded.vm.features : [];
+  const features = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
   const [source, setSource] = useState<DecisionDraft | null>(null);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -147,9 +141,6 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
       <Text style={styles.text.muted}>Back it with findings from research you have reviewed.</Text>
       {!open ? (
         <View style={styles.stack}>
-          {planning.loaded.kind === "error" ? (
-            <Button styles={styles} label="Try loading features again" disabled={planning.running} onPress={() => void planning.run(false)} />
-          ) : null}
           {features.length ? candidates(features, discover).map(feature => (
             <View key={feature.linkId} style={styles.tight}>
               <Text style={styles.text.strong}>{`Draft for: ${feature.title} (${feature.id})`}</Text>
@@ -161,6 +152,10 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
       ) : (
         <View style={styles.stack}>
           <Button styles={styles} label="Close form" disabled={working} onPress={() => { setOpen(false); setSource(null); setAnswer(""); }} />
+          {source?.more ? <Text style={styles.text.muted}>{`Only the first ${DECISION_LIST_LIMIT} reviewed findings are included.`}</Text> : null}
+          {source && source.findings.length > 0 && !source.prompt ? (
+            <Text style={styles.text.warning}>The prompt exceeds the sending limit. Fill in the decision below.</Text>
+          ) : null}
           {source?.prompt ? (
             <View style={styles.tight}>
               <Text style={styles.text.strong}>Draft the recommendation</Text>
@@ -168,7 +163,7 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
               <Button styles={styles} label="Copy prompt" onPress={() => void copyPrompt(source.prompt!)} />
               {send ? <BriefSend decision styles={styles} {...send} text={source.prompt} copy={copyText} /> : null}
               <Text style={styles.text.strong}>Paste the answer</Text>
-              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Paste the answer" multiline autoCorrect={false} autoCapitalize="none"
+              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Paste the answer" maxLength={ANSWER_LIMIT + 1} multiline autoCorrect={false} autoCapitalize="none"
                 editable={!working} value={answer} onChangeText={v => { setAnswer(v); setFeedback(""); }} style={[styles.reviewInput, styles.text.body]} />
               <Button styles={styles} label="Fill from answer" disabled={working || !answer} onPress={applyAnswer} />
               {feedback ? <Text accessibilityRole="alert" style={styles.text.body}>{feedback}</Text> : null}

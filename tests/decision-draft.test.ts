@@ -17,11 +17,12 @@ const ref = "research:0007#f1";
 const good = { question: "How to build it?", chosen: "Local", rationale: "Works offline",
   alternatives: [{ option: "Cloud", why_not: "Needs connectivity" }], evidence: [ref] };
 
-function mount(reviewed = true) {
+function mount(reviewed = true, extraClaims: readonly string[] = []) {
   const data = DiscoverPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-discover.json", import.meta.url), "utf8")));
   data.decisions = [{ ...data.decisions[0]!, features: [feature(2).id] }];
   const record = { ...data.research[0]!, id: "0007", features: [feature(1).id],
     findings: [{ ...data.research[0]!.findings[0]!, id: "f1", text: "Needs\u202e offline access" }] };
+  record.findings.push(...extraClaims.map((text, index) => ({ ...record.findings[0]!, id: `f${index + 2}`, text })));
   data.research = [
     { ...record, status: reviewed ? "reviewed" : "superseded" },
     { ...record, id: "0008", status: "unreviewed", findings: [{ ...record.findings[0]!, text: "Private" }] },
@@ -38,16 +39,15 @@ function mount(reviewed = true) {
     react: rt.react,
     "react-native": { Text: "Text", View: "View", TextInput: "TextInput", Pressable: "Pressable" },
     "@getpaseo/plugin/client": { usePaseo: () => ({ agents }), useRpc: (c: { name: string }) => async (input: unknown) => {
-      if (c.name === "etat-major.planning.get") {
-        const data = JSON.parse(readFileSync(new URL("../fixtures/exports/harbor.json", import.meta.url), "utf8"));
-        data.features = [feature(1), feature(2), feature(3, "active")].map(f => ({ ...f, tasks: [], architecture: [], state: "" }));
-        return { ok: true, data, exportedAt: discover.exportedAt, version: "1" };
-      }
       calls.push([c.name, JSON.parse(JSON.stringify(input))]); return { ok: false, code: "unavailable" };
     } },
     "@getpaseo/plugin/client/ui": { copyText: async (v: string) => void copied.push(v) },
     "../shared/discover-proposal-contract.ts": contract,
     "../shared/sanitize.ts": sanitize, "./research-send.ts": send,
+    "./planning-features.ts": { usePlanningFeatures: () => [
+      feature(1), feature(2), feature(3, "active"), feature(4), { ...feature(4), title: "Duplicate" },
+      { ...feature(5), linkId: null }, { ...feature(6), linkId: "other/0006" },
+    ] },
     "./controls.tsx": load("controls.tsx"),
   };
   const { DecisionPropose } = load("DecisionPropose.tsx", {
@@ -143,4 +143,24 @@ test("invalid answers name the problem and preserve edits, alternatives and evid
     assert.ok(t.some(n => n.props.accessibilityRole === "alert" && String(n.props.children).includes(field)), field);
   }
   assert.deepEqual(p.calls, []);
+});
+
+test("drafting reuses loaded features and tells the user when it includes only the first 20 findings", async () => {
+  const p = mount(true, Array.from({ length: 20 }, (_, i) => `Claim ${i + 2}`));
+  press(await p.settle(), "Draft decision");
+  const t = await p.settle();
+  assert.equal(texts(t).filter(s => s.startsWith("Remove evidence")).length, 20);
+  assert.ok(texts(t).includes("Only the first 20 reviewed findings are included."));
+  assert.ok(!String(input(t, "Decision prompt").value).includes("research:0007#f21"));
+  assert.deepEqual(p.calls, []);
+});
+
+test("an oversized UTF-8 prompt is unavailable even when it fits the character limit", async () => {
+  const p = mount(true, Array(19).fill("𠮷".repeat(2000)));
+  press(await p.settle(), "Draft decision");
+  const t = await p.settle();
+  assert.ok(texts(t).some(s => s.includes("The prompt exceeds the sending limit")));
+  assert.equal(t.some(n => n.props.accessibilityLabel === "Decision prompt"), false);
+  assert.equal(texts(t).filter(s => s.startsWith("Remove evidence")).length, 20);
+  assert.deepEqual([p.calls, p.sent], [[], []]);
 });

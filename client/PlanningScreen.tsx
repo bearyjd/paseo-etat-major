@@ -5,6 +5,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPending } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
+import { PlanningFeatures } from "./planning-features.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
@@ -512,15 +513,17 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         ) : page === "brainstorm" ? (
           <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
         ) : page === "discover" ? (
-          <DiscoverView
-            key={selection ?? ""}
-            styles={styles}
-            nowMs={nowMs}
-            onOpenSettings={() => setPage("settings")}
-            focusDecision={focusDecision}
-            onOpenTask={openTask}
-            send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
-          />
+          <PlanningFeatures value={vm}>
+            <DiscoverView
+              key={selection ?? ""}
+              styles={styles}
+              nowMs={nowMs}
+              onOpenSettings={() => setPage("settings")}
+              focusDecision={focusDecision}
+              onOpenTask={openTask}
+              send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
+            />
+          </PlanningFeatures>
         ) : loaded.kind === "loading" ? (
           <Text style={styles.text.muted}>Loading the planning export.</Text>
         ) : loaded.kind === "error" ? (

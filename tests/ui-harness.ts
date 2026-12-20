@@ -1,5 +1,3 @@
-import * as contracts from "../shared/contracts.ts";
-import * as viewModel from "../client/view-model.ts";
 import * as decisionDraft from "../client/decision-draft.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -29,6 +27,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
     ...(file === "PlanningScreen.tsx" ? {
+      "./planning-features.ts": { PlanningFeatures: (props: Props) => props.children },
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,
@@ -45,10 +44,8 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     } : {}),
     ...(file === "DecisionPropose.tsx" ? {
       "./decision-draft.ts": decisionDraft,
-      "../shared/contracts.ts": contracts,
-      "./view-model.ts": viewModel,
-      "./use-export.ts": load("use-export.ts", { react: modules.react, "./view-model.ts": viewModel }),
-      "./BriefSend.tsx": () => null,
+      "./planning-features.ts": { usePlanningFeatures: () => [] },
+      "./BriefSend.tsx": { BriefSend: () => null },
     } : {}),
     ...modules,
   };
