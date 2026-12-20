@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **Draft decision in Discover.** Start from a proposed feature with no decision recorded. The form fills in the question and linked reviewed findings. Copy or send a prompt to a labelled session, then paste its answer to edit an AI draft before previewing the Git patch.
+
 ## 0.11.13 (2026-12-20)
 
 - **Works with Paseo 0.22.** The plugin was built against Paseo plugin SDK 0.19.1 and declared support only below Paseo 0.22.0, so Paseo 0.22 refused to load it. It now builds against SDK 0.22.1 (`@getpaseo/client`, `@getpaseo/plugin` and `@getpaseo/protocol`, all pinned to the same version) and declares Paseo `>=0.17.4 <0.23.0`. The lower bound is unchanged because État-major uses no API added after SDK 0.19.1, and every SDK symbol it imports has the same type in 0.19.1 and 0.22.1. The one API change that touched the plugin is that a workspace can now belong to no project: the Command Center item **État-major for this workspace** then opens État-major without a project folder instead of passing a null one. Verified without a Paseo 0.22 daemon: type check and the full test suite pass against SDK 0.22.1, and the published 0.19.1 and 0.22.1 type definitions were compared. Not verified: loading, Planning, Discover, refresh and Send to session on a live Paseo 0.22 daemon or app, and any behaviour change inside 0.22 that its type definitions do not show; the host this was prepared on still runs Paseo 0.21. This build also carries the simplified-UI changes first shipped as 0.11.12.

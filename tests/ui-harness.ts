@@ -1,3 +1,4 @@
+import * as decisionDraft from "../client/decision-draft.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -22,10 +23,16 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
   const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
   const mod = { exports: {} as Record<string, unknown> };
   const stubs: Record<string, unknown> = {
+    ...(file === "DecisionPropose.tsx" ? {
+      "./planning-features.ts": { usePlanningFeatures: () => [] },
+      "./decision-draft.ts": decisionDraft,
+      "./BriefSend.tsx": { BriefSend: () => null },
+    } : {}),
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
     ...(file === "PlanningScreen.tsx" ? {
+      "./planning-features.ts": { PlanningFeatures: (p: Props) => p.children },
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,

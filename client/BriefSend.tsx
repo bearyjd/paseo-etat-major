@@ -7,6 +7,7 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import type { Styles } from "./styles.ts";
 
 interface Props {
+  readonly decision?: boolean;
   readonly styles: Styles;
   readonly hostId: string;
   readonly project: string;
@@ -27,7 +28,7 @@ type Step =
 
 // One explicit send of the shown brief to the one session labelled for this project. Nothing is
 // looked up in the background and nothing is sent without the Send brief tap.
-export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Props) {
+export function BriefSend({ decision, styles, hostId, project, text, copy, openAgent }: Props) {
   const { agents } = usePaseo();
   const operation = useRef<symbol | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -70,7 +71,7 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
   async function copyBrief(value: string) {
     try {
       await copy(value);
-      setNotice("Research brief copied.");
+      setNotice(decision ? "Decision prompt copied." : "Research brief copied.");
     } catch {
       setNotice("Clipboard unavailable. Select and copy the brief text.");
     }
@@ -116,7 +117,7 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
       {target.kind === "sent" ? (
         <>
           <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`Brief sent to ${name}. It waits for any running turn to end.`}</Text>
-          <Text style={styles.text.muted}>État-major does not read the reply. Save the answer yourself, then bring it back with research import.</Text>
+          <Text style={styles.text.muted}>{decision ? "Copy the answer from the session and paste it into the decision form." : "État-major does not read the reply. Save the answer yourself, then bring it back with research import."}</Text>
           <View style={styles.row}>
             <Button styles={styles} label="Open session" onPress={() => open(target.agentId)} />
             <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
