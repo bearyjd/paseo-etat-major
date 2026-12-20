@@ -52,7 +52,9 @@ export default function contribute(client: PluginClientContext) {
     icon: "Compass",
     context: "workspace",
     onSelect({ workspace, openScreen }) {
-      openScreen({ screenId: PLANNING_SCREEN_ID, params: { root: workspace.projectRootPath, at: String(Date.now()) } });
+      // Paseo 0.22 lets a workspace belong to no project (projectRootPath is null); open the screen without a root then.
+      const root = workspace.projectRootPath;
+      openScreen(root ? { screenId: PLANNING_SCREEN_ID, params: { root, at: String(Date.now()) } } : { screenId: PLANNING_SCREEN_ID });
     },
   });
   return () => {
