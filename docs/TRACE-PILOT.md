@@ -58,7 +58,7 @@ The proposal’s late-reply criterion has a baseline in NetLens already. At the 
 
 ## Live decision-draft rehearsal
 
-On 2026-12-21, the desktop web client used an isolated Paseo 0.22.1 host with plugin commit `5998970` and État-major 0.8.0. A disposable copy of the public `paseo-etat-major` pilot included a proposed feature about checking the permission-fix hint at Android’s largest font size. Its two reviewed findings came from the project’s acceptance note and Android’s font scaling guide. [Permission-fix acceptance note](EXE-FIX-HINT.md#native-device-verification) · [Android testing guidance](https://developer.android.com/about/versions/14/features#non-linear-font-scaling)
+On 2026-12-21, the desktop web client used an isolated Paseo 0.22.1 host with plugin commit `5998970` and État-major 0.8.0. A disposable copy of the public `paseo-etat-major` pilot included a proposed feature about checking the permission-fix hint at Android’s largest font size. Its two reviewed findings came from the project’s acceptance note and Android’s font scaling guide. [Permission-fix acceptance criteria](EXE-FIX-HINT.md#7-tests-first-and-exit-evidence) · [Android testing guidance](https://developer.android.com/about/versions/14/features#non-linear-font-scaling)
 
 In Discover, **Draft decision** queued the feature and both findings to a dedicated labelled Claude session. After it finished, one **Check for the answer** tap filled the editable fields under **AI draft, not reviewed**. The draft recommended a short manual phone check and cited both offered findings. **Preview patch** produced a `proposed` decision. The rehearsal stopped at the Git patch preview and left the public pilot records as they were.
 
