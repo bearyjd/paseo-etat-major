@@ -9,6 +9,7 @@ import { findOne } from "./links.ts";
 import { hasDuplicateKeys } from "./research-links.ts";
 
 export function candidates(features: readonly FeatureRow[], discover: DiscoverVm) {
+  if (!discover.decisionLinksComplete) return [];
   const listed = new Set(discover.decisions.flatMap(d => d.features.map(f => f.linkId)));
   return features.filter(f => f.status === "proposed" && f.linkId && !listed.has(f.linkId)
     && findOne(features, row => row.linkId, f.linkId).kind === "one");
@@ -45,7 +46,7 @@ export function decisionDraft(feature: FeatureRow, discover: DiscoverVm) {
     JSON.stringify(facts),
   ].join("\n");
   const prompt = findings.length > 0 && utf8Length(text) <= PROJECT_BRIEF_LIMIT && ProjectBriefText.safeParse(text).success ? text : null;
-  return { question, findings, more, prompt };
+  return { question, featureId: feature.linkId, findings, more, prompt };
 }
 
 export type DecisionDraft = ReturnType<typeof decisionDraft>;

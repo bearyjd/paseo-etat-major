@@ -75,6 +75,8 @@ export interface DiscoverVm {
   readonly notices: readonly string[];
   // True when the workspace reports issues in research or decisions, or records were left out of the export.
   readonly incomplete: boolean;
+  // At the feature cap, the export cannot prove whether additional links exist.
+  readonly decisionLinksComplete: boolean;
   readonly decisionsLabel: string;
   readonly researchLabel: string;
   readonly decisions: readonly DecisionRow[];
@@ -228,6 +230,7 @@ export function buildDiscoverVm(input: DiscoverInput, now: () => number = Date.n
     ...freshness(input.exportedAt, now()),
     notices: notices(data),
     incomplete: data.issue_count + data.omitted_decisions + data.omitted_research > 0 || data.research.some((r) => r.omitted_findings > 0),
+    decisionLinksComplete: data.omitted_decisions === 0 && data.decisions.every(d => d.features.length < FEATURE_CAP),
     decisionsLabel: `Decisions ${data.decisions.length}${rejected === 0 ? "" : ` (${rejected} rejected)`}`,
     researchLabel: `Research ${data.research.length}`,
     decisions: data.decisions.map(decisionRow),

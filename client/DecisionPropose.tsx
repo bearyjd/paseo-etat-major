@@ -141,6 +141,9 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
       <Text style={styles.text.muted}>Back it with findings from research you have reviewed.</Text>
       {!open ? (
         <View style={styles.stack}>
+          {features.length && !discover.decisionLinksComplete ? (
+            <Text style={styles.text.warning}>Discover cannot show all decision links. Check the feature’s decisions before writing a new one.</Text>
+          ) : null}
           {features.length ? candidates(features, discover).map(feature => (
             <View key={feature.linkId} style={styles.tight}>
               <Text style={styles.text.strong}>{`Draft for: ${feature.title} (${feature.id})`}</Text>
@@ -161,7 +164,7 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
               <Text style={styles.text.strong}>Draft the recommendation</Text>
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
               <Button styles={styles} label="Copy prompt" onPress={() => void copyPrompt(source.prompt!)} />
-              {send ? <BriefSend decision styles={styles} {...send} text={source.prompt} copy={copyText} /> : null}
+              {send ? <BriefSend key={`${send.hostId}/${send.project}`} decision styles={styles} {...send} text={source.prompt} copy={copyText} /> : null}
               <Text style={styles.text.strong}>Paste the answer</Text>
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Paste the answer" maxLength={ANSWER_LIMIT + 1} multiline autoCorrect={false} autoCapitalize="none"
                 editable={!working} value={answer} onChangeText={v => { setAnswer(v); setFeedback(""); }} style={[styles.reviewInput, styles.text.body]} />
@@ -213,7 +216,9 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
           {prepared ? (
             <ProposalPreview styles={styles} patch={prepared.result.patch} busy={working} canCopy={typeof copyText === "function"} notice={notice}
               repository={prepared.result.draft?.repository}
-              note="Apply this patch on a branch and open a pull request for review. The decision is proposed: to record it, you set its status and add who decided and when."
+              note={source?.featureId
+                ? `Link the proposed decision to feature ${source.featureId} in Git during review. To record the outcome, set its status and add who decided and when.`
+                : "Apply this patch on a branch and open a pull request for review. The decision is proposed: to record it, you set its status and add who decided and when."}
               onCopy={() => void copy(prepared.result.patch)} onDraft={() => void draft()} />
           ) : notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
         </View>

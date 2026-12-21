@@ -60,6 +60,14 @@ export function BriefSend({ decision = false, styles, hostId, project, text, cop
     setStep({ ...target, kind: "sending" });
     let next: "sent" | "failed" = "sent";
     try {
+      const current = await findResearchSession(agents, project);
+      if (operation.current !== id) return;
+      if (current.kind !== "found" || current.agentId !== target.agentId) {
+        operation.current = null;
+        setStep({ kind: "idle" });
+        setNotice("The labelled session changed. Nothing was sent. Check the target again.");
+        return;
+      }
       await sendBrief(agents, target.agentId, target.text);
     } catch {
       next = "failed";

@@ -50,8 +50,9 @@ function panel(options: { agents?: readonly unknown[]; hasMore?: boolean; sendFa
   const copied: string[] = [];
   const opened: Record<string, string>[] = [];
   let lookups = 0;
+  let matches = options.agents ?? [session];
   const agents = {
-    list: async () => (lookups++, reply(options.agents ?? [session], options.hasMore)),
+    list: async () => (lookups++, reply(matches, options.hasMore)),
     ref: () => ({
       send: async (...args: unknown[]) => {
         sent.push(args);
@@ -73,7 +74,7 @@ function panel(options: { agents?: readonly unknown[]; hasMore?: boolean; sendFa
     copy: async (value: string) => { copied.push(value); },
     openAgent: (input: Record<string, string>) => opened.push(input),
   };
-  return { sent, copied, opened, lookups: () => lookups, settle: () => rt.settle(BriefSend, props) };
+  return { sent, copied, opened, matches: (value: readonly unknown[]) => { matches = value; }, lookups: () => lookups, settle: () => rt.settle(BriefSend, props) };
 }
 
 test("nothing is looked up or sent until Send to session, and nothing is sent until the confirming tap", async () => {
@@ -127,6 +128,18 @@ test("several labelled sessions send nothing", async () => {
   const view = await p.settle();
   assert(texts(view).some((t) => t.includes("More than one session")));
   assert.deepEqual(p.sent, []);
+});
+
+test("confirmation refuses a missing, ambiguous or replaced label", async () => {
+  for (const next of [[], [session, { ...session, id: "another" }], [{ ...session, id: "another" }]]) {
+    const p = panel();
+    press(await p.settle(), "Send to session");
+    const confirmation = await p.settle();
+    p.matches(next);
+    press(confirmation, "Send brief");
+    assert.deepEqual(p.sent, []);
+    assert.ok(texts(await p.settle()).some(t => t.includes("Nothing was sent")));
+  }
 });
 
 test("a rejected send falls back to copy and open with a plain message", async () => {

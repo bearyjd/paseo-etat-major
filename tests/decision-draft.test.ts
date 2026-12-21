@@ -17,9 +17,11 @@ const ref = "research:0007#f1";
 const good = { question: "How to build it?", chosen: "Local", rationale: "Works offline",
   alternatives: [{ option: "Cloud", why_not: "Needs connectivity" }], evidence: [ref] };
 
-function mount(reviewed = true, extraClaims: readonly string[] = []) {
+function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?: "records" | "links") {
   const data = DiscoverPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-discover.json", import.meta.url), "utf8")));
   data.decisions = [{ ...data.decisions[0]!, features: [feature(2).id] }];
+  if (incomplete === "records") data.omitted_decisions = 1;
+  if (incomplete === "links") data.decisions[0]!.features = Array.from({ length: 20 }, (_, i) => `harbor/${i + 30}`);
   const record = { ...data.research[0]!, id: "0007", features: [feature(1).id],
     findings: [{ ...data.research[0]!.findings[0]!, id: "f1", text: "Needs\u202e offline access" }] };
   record.findings.push(...extraClaims.map((text, index) => ({ ...record.findings[0]!, id: `f${index + 2}`, text })));
@@ -163,4 +165,15 @@ test("an oversized UTF-8 prompt is unavailable even when it fits the character l
   assert.equal(t.some(n => n.props.accessibilityLabel === "Decision prompt"), false);
   assert.equal(texts(t).filter(s => s.startsWith("Remove evidence")).length, 20);
   assert.deepEqual([p.calls, p.sent], [[], []]);
+});
+
+
+test("partial decision exports cannot offer a feature as undecided", async () => {
+  for (const incomplete of ["records", "links"] as const) {
+    const p = mount(true, [], incomplete);
+    const t = await p.settle();
+    assert.ok(texts(t).some(s => s.includes("cannot show all decision links")));
+    assert.ok(!texts(t).includes("Draft decision"));
+    assert.ok(texts(t).includes("Write manually"));
+  }
 });
