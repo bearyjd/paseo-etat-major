@@ -82,14 +82,20 @@ The README says to use `umask 022`. Cost: the refusal stays opaque for the next 
 - One closed map, `EXE_REASON_VIEWS` in `client/view-model.ts`, from every `ExeReason` to a constant sentence and hint. It is a `Record<ExeReason, ...>`, so a reason without a hint does not compile, and `tests/exe-fix-hint.test.ts` also checks it at run time. Only `FILE_WRITABLE` and `UNTRUSTED_DIRECTORY` carry the two template lines (`PERMISSION_FIX_TEMPLATE`).
 - `client/FixTemplate.tsx` draws the lines as selectable plain text with one **Copy commands** button, labelled for screen readers. The text wraps, so it stays readable at the largest font size and a phone width.
 - No path, user name, id or system error text enters a hint, response or log. The refusal (`code` and `reason`), the validator and the accepted modes are unchanged. No button runs anything, and no process, network call or write was added (`tests/guard.test.ts` passes unmodified).
-- Human acceptance still needed: a check on a phone at the largest font size that the lines and the button fit and read well. No agent can record that.
+- The [native device check](#native-device-verification) supplies evidence for the maintainer’s acceptance decision.
 
 ## 7. Tests first and exit evidence
 
 - A test per reason: the hint is exactly the expected constant text, and no refusal response, log line or message gains a path, user name or system error text.
 - For B only: hostile paths (spaces, quotes, `$()`, backticks, newlines, a leading `-`, non-ASCII) never produce a command, and a clean path produces exactly the expected quoted command.
 - The source guard still passes: no new process, no new network call, no write.
-- A phone-width check that the template and the copy control fit and are readable at the largest system font size. That is human acceptance, and no agent can record it.
+- Check that the template and copy control fit and are readable at the largest system font size. The maintainer records the acceptance decision.
+
+### Native device verification
+
+On 2026-12-21, a Pixel 8 Pro running Android 17 and Paseo 0.22.1 displayed the `FILE_WRITABLE` refusal at 200% system font scale. The isolated Paseo 0.22.1 host loaded plugin commit `5998970` and used a disposable group-writable executable to trigger the refusal.
+
+The refusal text and both command lines wrapped inside the card. A short scroll brought the entire **Copy commands** button into view. Pasting into an unsent test composer confirmed the clipboard matched the two-line template exactly, including the newline. The test stopped at copying and restored the original font scale.
 
 ## 8. Out of scope
 

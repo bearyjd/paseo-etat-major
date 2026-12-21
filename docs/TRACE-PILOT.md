@@ -56,6 +56,14 @@ The proposal cites Fing’s documented online and offline event durations and Pi
 
 The proposal’s late-reply criterion has a baseline in NetLens already. At the merge commit, the timeout filler upgrades an inferred timeout row in place when a late reply arrives, with regression tests for replacement and duplicate row keys. Review this behavior as existing coverage when deciding what work to adopt. [Engine regression test](https://github.com/bearyjd/netlens-android/blob/dbdab1d90882299fbafa157e9ab23eb13d659e28/feature/ping/src/test/kotlin/com/ventouxlabs/netlens/feature/ping/engine/PingTimeoutFillerTest.kt#L59) · [View model regression test](https://github.com/bearyjd/netlens-android/blob/dbdab1d90882299fbafa157e9ab23eb13d659e28/feature/ping/src/test/kotlin/com/ventouxlabs/netlens/feature/ping/PingViewModelTest.kt#L520)
 
+## Live decision-draft rehearsal
+
+On 2026-12-21, the desktop web client used an isolated Paseo 0.22.1 host with plugin commit `5998970` and État-major 0.8.0. A disposable copy of the public `paseo-etat-major` pilot included a proposed feature about checking the permission-fix hint at Android’s largest font size. Its two reviewed findings came from the project’s acceptance note and Android’s font scaling guide. [Permission-fix acceptance note](EXE-FIX-HINT.md#native-device-verification) · [Android testing guidance](https://developer.android.com/about/versions/14/features#non-linear-font-scaling)
+
+In Discover, **Draft decision** queued the feature and both findings to a dedicated labelled Claude session. After it finished, one **Check for the answer** tap filled the editable fields under **AI draft, not reviewed**. The draft recommended a short manual phone check and cited both offered findings. **Preview patch** produced a `proposed` decision. The rehearsal stopped at the Git patch preview and left the public pilot records as they were.
+
+The [Pixel 8 Pro device check](EXE-FIX-HINT.md#native-device-verification) then exercised that proposed test method. The device evidence is available for the maintainer’s acceptance decision.
+
 ## Pilot readiness
 
 The recorded trace fixtures were produced with exporter `v0.3.0`. Plugin `v0.8.0` verified that a reviewer can prepare the public GitHub editor handoff for the pilot repository and its `pilot` folder. Planning and Discover return one milestone, two tasks in Review, and two decisions. Both real-case merge commits and passing checks match GitHub. Human acceptance is still unverified on both tasks.
