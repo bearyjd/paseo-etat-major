@@ -62,7 +62,7 @@ On 2026-12-21, the desktop web client used an isolated Paseo 0.22.1 host with pl
 
 In Discover, **Draft decision** queued the feature and both findings to a dedicated labelled Claude session. After it finished, one **Check for the answer** tap filled the editable fields under **AI draft, not reviewed**. The draft recommended a short manual phone check and cited both offered findings. **Preview patch** produced a `proposed` decision. The rehearsal stopped at the Git patch preview and left the public pilot records as they were.
 
-The [Pixel 8 Pro device check](EXE-FIX-HINT.md#native-device-verification) then exercised that proposed test method. The device evidence is available for the maintainer’s acceptance decision.
+The [Pixel 8 Pro device check](EXE-FIX-HINT.md#native-device-verification) then exercised that proposed test method. The maintainer [accepted the device verification](EXE-FIX-HINT.md#maintainer-acceptance) on 2026-12-21.
 
 ## Pilot readiness
 

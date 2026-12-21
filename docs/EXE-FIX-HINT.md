@@ -82,7 +82,7 @@ The README says to use `umask 022`. Cost: the refusal stays opaque for the next 
 - One closed map, `EXE_REASON_VIEWS` in `client/view-model.ts`, from every `ExeReason` to a constant sentence and hint. It is a `Record<ExeReason, ...>`, so a reason without a hint does not compile, and `tests/exe-fix-hint.test.ts` also checks it at run time. Only `FILE_WRITABLE` and `UNTRUSTED_DIRECTORY` carry the two template lines (`PERMISSION_FIX_TEMPLATE`).
 - `client/FixTemplate.tsx` draws the lines as selectable plain text with one **Copy commands** button, labelled for screen readers. The text wraps, so it stays readable at the largest font size and a phone width.
 - No path, user name, id or system error text enters a hint, response or log. The refusal (`code` and `reason`), the validator and the accepted modes are unchanged. No button runs anything, and no process, network call or write was added (`tests/guard.test.ts` passes unmodified).
-- The [native device check](#native-device-verification) supplies evidence for the maintainer’s acceptance decision.
+- The [maintainer accepted the native device check](#maintainer-acceptance).
 
 ## 7. Tests first and exit evidence
 
@@ -96,6 +96,10 @@ The README says to use `umask 022`. Cost: the refusal stays opaque for the next 
 On 2026-12-21, a Pixel 8 Pro running Android 17 and Paseo 0.22.1 displayed the `FILE_WRITABLE` refusal at 200% system font scale. The isolated Paseo 0.22.1 host loaded plugin commit `5998970` and used a disposable group-writable executable to trigger the refusal.
 
 The refusal text and both command lines wrapped inside the card. A short scroll brought the entire **Copy commands** button into view. Pasting into an unsent test composer confirmed the clipboard matched the two-line template exactly, including the newline. The test stopped at copying and restored the original font scale.
+
+### Maintainer acceptance
+
+On 2026-12-21, the maintainer accepted the [Pixel 8 Pro verification](#native-device-verification) of the copyable permission hint at 200% font scale.
 
 ## 8. Out of scope
 
