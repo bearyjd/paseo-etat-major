@@ -7,7 +7,6 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import type { Styles } from "./styles.ts";
 
 interface Props {
-  readonly decision?: boolean;
   readonly styles: Styles;
   readonly hostId: string;
   readonly project: string;
@@ -28,8 +27,7 @@ type Step =
 
 // One explicit send of the shown brief to the one session labelled for this project. Nothing is
 // looked up in the background and nothing is sent without the Send brief tap.
-export function BriefSend({ decision = false, styles, hostId, project, text, copy, openAgent }: Props) {
-  const noun = decision ? "prompt" : "brief";
+export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Props) {
   const { agents } = usePaseo();
   const operation = useRef<symbol | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -80,9 +78,9 @@ export function BriefSend({ decision = false, styles, hostId, project, text, cop
   async function copyBrief(value: string) {
     try {
       await copy(value);
-      setNotice(decision ? "Prompt copied." : "Research brief copied.");
+      setNotice("Research brief copied.");
     } catch {
-      setNotice(`Clipboard unavailable. Select and copy the ${noun} text.`);
+      setNotice("Clipboard unavailable. Select and copy the brief text.");
     }
   }
 
@@ -125,8 +123,8 @@ export function BriefSend({ decision = false, styles, hostId, project, text, cop
     <View style={styles.tight}>
       {target.kind === "sent" ? (
         <>
-          <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`${decision ? "Prompt" : "Brief"} sent to ${name}. It waits for any running turn to end.`}</Text>
-          <Text style={styles.text.muted}>État-major does not read the reply. {decision ? "Paste the answer below." : "Save the answer yourself, then bring it back with research import."}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`Brief sent to ${name}. It waits for any running turn to end.`}</Text>
+          <Text style={styles.text.muted}>État-major does not read the reply. Save the answer yourself, then bring it back with research import.</Text>
           <View style={styles.row}>
             <Button styles={styles} label="Open session" onPress={() => open(target.agentId)} />
             <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
@@ -135,10 +133,10 @@ export function BriefSend({ decision = false, styles, hostId, project, text, cop
       ) : target.kind === "failed" ? (
         <>
           <Text accessibilityRole="alert" style={styles.text.warning}>
-            {`Paseo could not confirm the ${noun} reached ${name}. It may not be queued on a host before Paseo 0.18.2, and a timeout may still have delivered it. Open the session and check the session before pasting the ${noun} again.`}
+            {`Paseo could not confirm the brief reached ${name}. It may not be queued on a host before Paseo 0.18.2, and a timeout may still have delivered it. Open the session and check the session before pasting the brief again.`}
           </Text>
           <View style={styles.row}>
-            <Button styles={styles} label={`Copy ${noun}`} onPress={() => void copyBrief(target.text)} />
+            <Button styles={styles} label="Copy brief" onPress={() => void copyBrief(target.text)} />
             <Button styles={styles} label="Open session" onPress={() => open(target.agentId)} />
             <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
           </View>
@@ -146,12 +144,12 @@ export function BriefSend({ decision = false, styles, hostId, project, text, cop
         </>
       ) : (
         <>
-          <Text style={styles.text.heading}>{`Send this ${noun} to a session`}</Text>
+          <Text style={styles.text.heading}>Send this brief to a session</Text>
           <Text style={styles.text.body}>{`Target: ${name}. Your own login in that session runs it. The message waits for any running turn to end.`}</Text>
-          <TextInput accessibilityLabel={decision ? "Prompt to send" : "Brief to send"} editable={false} multiline value={target.text}
+          <TextInput accessibilityLabel="Brief to send" editable={false} multiline value={target.text}
             placeholderTextColor={styles.text.muted.color} style={styles.text.brief} />
           <View style={styles.row}>
-            <Button styles={styles} label={target.kind === "sending" ? `Sending ${noun}` : `Send ${noun}`} disabled={target.kind === "sending"} onPress={() => void confirm(target)} />
+            <Button styles={styles} label={target.kind === "sending" ? "Sending brief" : "Send brief"} disabled={target.kind === "sending"} onPress={() => void confirm(target)} />
             <Button styles={styles} label="Cancel" disabled={target.kind === "sending"} onPress={() => setStep({ kind: "idle" })} />
           </View>
         </>

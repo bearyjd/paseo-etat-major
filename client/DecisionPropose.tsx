@@ -1,13 +1,12 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { DECISION_LIST_LIMIT, EvidenceRef, TEXT_LIMIT, decisionCreateDraft, decisionPrepare, type DecisionInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
-import { BriefSend } from "./BriefSend.tsx";
-import type { SendTarget } from "./ProjectResearchBrief.tsx";
+import { sendDecisionPrompt, type PendingDecision } from "./research-send.ts";
 import { ANSWER_LIMIT, candidates, decisionDraft, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { usePlanningFeatures } from "./planning-features.ts";
@@ -20,10 +19,26 @@ type Alternative = { readonly option: string; readonly why_not: string };
 // Proposes a Decision from the person's own fields as a patch for Git review. The patch is always `proposed`: the person
 // records the decision themselves where they apply it, and État-major refuses evidence that is not reviewed research.
 // Shown and copied only, or published as a draft pull request when that is configured.
-export function DecisionPropose({ styles, revision, project, discover, send }: {
-  styles: Styles; revision: string; project: string; discover: DiscoverVm; send?: SendTarget | null;
-}) {
-  const features = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
+type Props = {
+  styles: Styles; revision: string; project: string; discover: DiscoverVm; hostId?: string;
+};
+
+export function DecisionPropose(props: Props) {
+  return props.hostId ? <ConnectedDecision key={props.hostId} {...props} /> : <DecisionForm {...props} />;
+}
+
+function ConnectedDecision(props: Props) {
+  const { agents } = usePaseo();
+  return <DecisionForm {...props} agents={agents} />;
+}
+
+function DecisionForm({ styles, revision, project, discover, agents }: Props & { agents?: ReturnType<typeof usePaseo>["agents"] }) {
+  const generation = useRef<symbol | null>(null);
+  const [pending, setPending] = useState<PendingDecision | null>(null);
+  const [sessionNote, setSessionNote] = useState("");
+  useEffect(() => () => { generation.current = null; }, []);
+  const planningFeatures = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
+  const features = planningFeatures.length ? candidates(planningFeatures, discover) : [];
   const [source, setSource] = useState<DecisionDraft | null>(null);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -43,6 +58,7 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
   const [prepared, setPrepared] = useState<{ readonly result: Prepared; readonly input: DecisionInput } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [working, setWorking] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   const edit = () => { setPrepared(null); setNotice(null); };
   const ready = question.trim() !== "" && chosen.trim() !== "" && rationale.trim() !== "" && alternatives.length > 0 && evidence.length > 0;
@@ -65,18 +81,63 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
     setFeedback("");
   }
 
-  function start(feature?: FeatureRow) {
+  function clearSession() {
+    generation.current = null;
+    setPending(null);
+    setSessionNote("");
+  }
+
+  async function start(feature?: FeatureRow) {
+    if (generation.current || busy.current) return;
     const draft = feature ? decisionDraft(feature, discover) : null;
     setSource(draft);
     fill({ question: draft?.question ?? "", chosen: "", rationale: "", alternatives: [],
       evidence: draft?.findings.map(f => f.ref) ?? [] }, false);
     setOpen(true);
+    if (!agents || !draft?.prompt) return;
+    const id = Symbol();
+    generation.current = id;
+    const active = () => generation.current === id;
+    setSessionNote("Looking for the labelled research session…");
+    try {
+      const sent = await sendDecisionPrompt(agents, project, draft, active);
+      if (!active()) return;
+      if (sent.ok) {
+        setPending(sent);
+        setSessionNote("Prompt sent. Check for the answer when the session has finished.");
+      } else setSessionNote(sent.error);
+    } catch {
+      if (active()) setSessionNote("Could not confirm delivery. Check the session before sending again.");
+    }
+  }
+
+  async function checkAnswer(request: PendingDecision) {
+    const id = generation.current;
+    if (!id || busy.current) return;
+    busy.current = true;
+    setWorking(true);
+    setChecking(true);
+    setSessionNote("Checking for the answer…");
+    try {
+      const result = await request.check();
+      if (generation.current !== id) return;
+      if (!result.ok) { setSessionNote(result.error); return; }
+      clearSession();
+      fill(result.value, true);
+    } catch {
+      if (generation.current === id) setSessionNote("Could not check for the answer. Try again or paste it.");
+    } finally {
+      busy.current = false;
+      setWorking(false);
+      setChecking(false);
+    }
   }
 
   function applyAnswer() {
     if (!source || busy.current) return;
     const parsed = parseAnswer(answer, source);
     if (!parsed.ok) { setFeedback(parsed.error); return; }
+    clearSession();
     fill(parsed.value, true);
   }
 
@@ -141,20 +202,23 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
       <Text style={styles.text.muted}>Back it with findings from research you have reviewed.</Text>
       {!open ? (
         <View style={styles.stack}>
-          {features.length && !discover.decisionLinksComplete ? (
+          {planningFeatures.length && !discover.decisionLinksComplete ? (
             <Text style={styles.text.warning}>Discover cannot show all decision links. Check the feature’s decisions before writing a new one.</Text>
           ) : null}
-          {features.length ? candidates(features, discover).map(feature => (
+          {agents && features.length ? (
+            <Text style={styles.text.muted}>{`Draft decision sends the feature and reviewed findings to the session labelled etat-major-research=${project}. The form opens either way.`}</Text>
+          ) : null}
+          {features.map(feature => (
             <View key={feature.linkId} style={styles.tight}>
               <Text style={styles.text.strong}>{`Draft for: ${feature.title} (${feature.id})`}</Text>
-              <Button styles={styles} label="Draft decision" accessibilityLabel={`Draft decision for ${feature.title}`} onPress={() => start(feature)} />
+              <Button styles={styles} label="Draft decision" accessibilityLabel={`Draft decision for ${feature.title}`} onPress={() => void start(feature)} />
             </View>
-          )) : null}
-          <Button styles={styles} label="Write manually" onPress={() => start()} />
+          ))}
+          <Button styles={styles} label="Write manually" onPress={() => void start()} />
         </View>
       ) : (
         <View style={styles.stack}>
-          <Button styles={styles} label="Close form" disabled={working} onPress={() => { setOpen(false); setSource(null); setAnswer(""); }} />
+          <Button styles={styles} label="Close form" disabled={working} onPress={() => { clearSession(); setOpen(false); setSource(null); setAnswer(""); }} />
           {source?.more ? <Text style={styles.text.muted}>{`Only the first ${DECISION_LIST_LIMIT} reviewed findings are included.`}</Text> : null}
           {source && source.findings.length > 0 && !source.prompt ? (
             <Text style={styles.text.warning}>The prompt exceeds the sending limit. Fill in the decision below.</Text>
@@ -162,9 +226,11 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
           {source?.prompt ? (
             <View style={styles.tight}>
               <Text style={styles.text.strong}>Draft the recommendation</Text>
+              {sessionNote ? <Text accessibilityLiveRegion="polite" style={styles.text.body}>{sessionNote}</Text> : null}
+              {pending ? <Button styles={styles} label="Check for the answer" disabled={working} onPress={() => void checkAnswer(pending)} /> : null}
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
               <Button styles={styles} label="Copy prompt" onPress={() => void copyPrompt(source.prompt!)} />
-              {send ? <BriefSend key={`${send.hostId}/${send.project}`} decision styles={styles} {...send} text={source.prompt} copy={copyText} /> : null}
+
               <Text style={styles.text.strong}>Paste the answer</Text>
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Paste the answer" maxLength={ANSWER_LIMIT + 1} multiline autoCorrect={false} autoCapitalize="none"
                 editable={!working} value={answer} onChangeText={v => { setAnswer(v); setFeedback(""); }} style={[styles.reviewInput, styles.text.body]} />
@@ -212,7 +278,7 @@ export function DecisionPropose({ styles, revision, project, discover, send }: {
               <Button styles={styles} label="Add evidence" disabled={working || !refOk} onPress={() => { if (!refOk) return; edit(); setEvidence([...evidence, refValue]); setRef(""); }} />
             </>
           )}
-          <Button styles={styles} label={working && !prepared ? "Preparing Git patch" : "Preview patch"} disabled={working || !ready} onPress={() => void preview()} />
+          <Button styles={styles} label={working && !checking && !prepared ? "Preparing Git patch" : "Preview patch"} disabled={working || !ready} onPress={() => void preview()} />
           {prepared ? (
             <ProposalPreview styles={styles} patch={prepared.result.patch} busy={working} canCopy={typeof copyText === "function"} notice={notice}
               repository={prepared.result.draft?.repository}

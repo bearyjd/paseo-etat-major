@@ -4,7 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
-- Discover can draft a proposed decision from a feature and reviewed findings. Copy or confirm sending the prompt, then paste a JSON answer to fill the editable fields before Git review.
+- Discover can draft a proposed decision from a feature and reviewed findings. With reviewed findings, Draft decision queues the prompt in the uniquely labelled session. Check for the answer reads a matching decision reply into editable fields before Git review. Copy and paste remain available. Project briefs still read no reply.
 
 ## 0.11.13 (2026-12-20)
 

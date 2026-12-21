@@ -1,3 +1,4 @@
+import * as researchSend from "../client/research-send.ts";
 import * as decisionDraft from "../client/decision-draft.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -48,7 +49,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     ...(file === "DecisionPropose.tsx" ? {
       "./decision-draft.ts": decisionDraft,
       "./planning-features.ts": { usePlanningFeatures: () => [] },
-      "./BriefSend.tsx": { BriefSend: () => null },
+      "./research-send.ts": researchSend,
     } : {}),
     ...modules,
   };

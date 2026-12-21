@@ -103,3 +103,12 @@ test("CHANGELOG records the Discover view in the first release", () => {
   const release = changelog.split(/^## /m).find((section) => section.startsWith("0.1.0")) ?? "";
   assert.match(release, /Discover view[\s\S]*`DISCOVER_UNSUPPORTED`/);
 });
+
+test("both guides scope the new read to the open decision draft and preserve brief privacy", () => {
+  for (const doc of [readme, security]) {
+    for (const phrase of ["Draft decision", "Check for the answer", "etat-major-research=<project>", "open form",
+      "at most 8", "message ID", "turn", "65,536", "raw reply", "The project brief never reads a reply"]) {
+      assert.ok(doc.includes(phrase), phrase);
+    }
+  }
+});

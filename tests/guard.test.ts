@@ -22,6 +22,7 @@ const files = sources(root).map((p) => ({ rel: relative(root, p), text: readFile
 const SEND_MODULE = "client/research-send.ts";
 const ALLOWED: Readonly<Record<string, string>> = {
   "network fetch outside the GitHub review adapter": "server/github-review.ts",
+  "timeline outside the decision send module": SEND_MODULE,
   "message send outside the research send module": SEND_MODULE,
   "session handle outside the research send module": SEND_MODULE,
 };
@@ -39,6 +40,7 @@ const FORBIDDEN: ReadonlyArray<readonly [string, RegExp, string]> = [
   ["node:dgram", /["'](?:node:)?dgram["']/, 'import d from "node:dgram"'],
   ["node:worker_threads", /["'](?:node:)?worker_threads["']/, 'import w from "node:worker_threads"'],
   ["network fetch outside the GitHub review adapter", /\bfetch\s*\(|\bglobalThis\.fetch\b/, "await fetch(url)"],
+  ["timeline outside the decision send module", /\.timeline\b/, "handle.timeline.refetch()"],
   ["message send outside the research send module", /\.send\s*\(/, "agents.ref(id).send(text)"],
   ["session handle outside the research send module", /\bagents\.ref\s*\(/, "agents.ref(id)"],
   ["WebSocket", /\bWebSocket\b/, "new WebSocket(u)"],
@@ -90,7 +92,7 @@ test("the research send module is the one allowed place that sends, and it only 
   assert.ok(module, "the send module must exist at its allow-listed path");
   assert.equal(module.text.match(/\.send\s*\(/g)?.length, 1, "exactly one send call");
   assert.equal(module.text.match(/\bagents\.ref\s*\(/g)?.length, 1, "exactly one session handle");
-  assert.match(module.text, /\.send\([^)]*\{\s*activeTurnBehavior:\s*"queue"\s*\}\s*\)/);
+  assert.match(module.text, /\.send\(text, \{ activeTurnBehavior: "queue", \.\.\.\(messageId \? \{ messageId \} : \{\}\) \}\)/);
   assert.doesNotMatch(module.text, /\bsteer\b|\binterrupt\b|\benv\b|\.create\s*\(|\.run\s*\(/);
 });
 
