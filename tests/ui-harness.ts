@@ -1,3 +1,4 @@
+import * as decisionDraft from "../client/decision-draft.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -26,6 +27,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
     ...(file === "PlanningScreen.tsx" ? {
+      "./planning-features.ts": { PlanningFeatures: (props: Props) => props.children },
       "./decision-queue.ts": decisionQueue,
       "./discover-view-model.ts": discoverModel,
       "./proposals.ts": proposalsModel,
@@ -39,6 +41,14 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
         "@getpaseo/plugin/client/ui": { copyText: async (text: string) => void fixCopies.push(text) },
         "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
       }),
+    } : {}),
+    ...(file === "DiscoverView.tsx" ? {
+      "./planning-features.ts": { useExportLane: () => (job: () => Promise<unknown>) => job() },
+    } : {}),
+    ...(file === "DecisionPropose.tsx" ? {
+      "./decision-draft.ts": decisionDraft,
+      "./planning-features.ts": { usePlanningFeatures: () => [] },
+      "./BriefSend.tsx": { BriefSend: () => null },
     } : {}),
     ...modules,
   };

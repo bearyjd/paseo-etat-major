@@ -7,6 +7,7 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import type { Styles } from "./styles.ts";
 
 interface Props {
+  readonly decision?: boolean;
   readonly styles: Styles;
   readonly hostId: string;
   readonly project: string;
@@ -27,7 +28,8 @@ type Step =
 
 // One explicit send of the shown brief to the one session labelled for this project. Nothing is
 // looked up in the background and nothing is sent without the Send brief tap.
-export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Props) {
+export function BriefSend({ decision = false, styles, hostId, project, text, copy, openAgent }: Props) {
+  const noun = decision ? "prompt" : "brief";
   const { agents } = usePaseo();
   const operation = useRef<symbol | null>(null);
   const [step, setStep] = useState<Step>({ kind: "idle" });
@@ -58,6 +60,14 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
     setStep({ ...target, kind: "sending" });
     let next: "sent" | "failed" = "sent";
     try {
+      const current = await findResearchSession(agents, project);
+      if (operation.current !== id) return;
+      if (current.kind !== "found" || current.agentId !== target.agentId) {
+        operation.current = null;
+        setStep({ kind: "idle" });
+        setNotice("The labelled session changed. Nothing was sent. Check the target again.");
+        return;
+      }
       await sendBrief(agents, target.agentId, target.text);
     } catch {
       next = "failed";
@@ -70,9 +80,9 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
   async function copyBrief(value: string) {
     try {
       await copy(value);
-      setNotice("Research brief copied.");
+      setNotice(decision ? "Prompt copied." : "Research brief copied.");
     } catch {
-      setNotice("Clipboard unavailable. Select and copy the brief text.");
+      setNotice(`Clipboard unavailable. Select and copy the ${noun} text.`);
     }
   }
 
@@ -115,8 +125,8 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
     <View style={styles.tight}>
       {target.kind === "sent" ? (
         <>
-          <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`Brief sent to ${name}. It waits for any running turn to end.`}</Text>
-          <Text style={styles.text.muted}>État-major does not read the reply. Save the answer yourself, then bring it back with research import.</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`${decision ? "Prompt" : "Brief"} sent to ${name}. It waits for any running turn to end.`}</Text>
+          <Text style={styles.text.muted}>État-major does not read the reply. {decision ? "Paste the answer below." : "Save the answer yourself, then bring it back with research import."}</Text>
           <View style={styles.row}>
             <Button styles={styles} label="Open session" onPress={() => open(target.agentId)} />
             <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
@@ -125,10 +135,10 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
       ) : target.kind === "failed" ? (
         <>
           <Text accessibilityRole="alert" style={styles.text.warning}>
-            {`Paseo could not confirm the brief reached ${name}. It may not be queued on a host before Paseo 0.18.2, and a timeout may still have delivered it. Open the session and check the session before pasting the brief again.`}
+            {`Paseo could not confirm the ${noun} reached ${name}. It may not be queued on a host before Paseo 0.18.2, and a timeout may still have delivered it. Open the session and check the session before pasting the ${noun} again.`}
           </Text>
           <View style={styles.row}>
-            <Button styles={styles} label="Copy brief" onPress={() => void copyBrief(target.text)} />
+            <Button styles={styles} label={`Copy ${noun}`} onPress={() => void copyBrief(target.text)} />
             <Button styles={styles} label="Open session" onPress={() => open(target.agentId)} />
             <Button styles={styles} label="Close" onPress={() => setStep({ kind: "idle" })} />
           </View>
@@ -136,12 +146,12 @@ export function BriefSend({ styles, hostId, project, text, copy, openAgent }: Pr
         </>
       ) : (
         <>
-          <Text style={styles.text.heading}>Send this brief to a session</Text>
+          <Text style={styles.text.heading}>{`Send this ${noun} to a session`}</Text>
           <Text style={styles.text.body}>{`Target: ${name}. Your own login in that session runs it. The message waits for any running turn to end.`}</Text>
-          <TextInput accessibilityLabel="Brief to send" editable={false} multiline value={target.text}
+          <TextInput accessibilityLabel={decision ? "Prompt to send" : "Brief to send"} editable={false} multiline value={target.text}
             placeholderTextColor={styles.text.muted.color} style={styles.text.brief} />
           <View style={styles.row}>
-            <Button styles={styles} label={target.kind === "sending" ? "Sending brief" : "Send brief"} disabled={target.kind === "sending"} onPress={() => void confirm(target)} />
+            <Button styles={styles} label={target.kind === "sending" ? `Sending ${noun}` : `Send ${noun}`} disabled={target.kind === "sending"} onPress={() => void confirm(target)} />
             <Button styles={styles} label="Cancel" disabled={target.kind === "sending"} onPress={() => setStep({ kind: "idle" })} />
           </View>
         </>

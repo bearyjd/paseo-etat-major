@@ -5,6 +5,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPending } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
+import { PlanningFeatures } from "./planning-features.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
@@ -49,7 +50,7 @@ const TICK_MS = 60_000;
 const BUSY_RETRY_MS = 1500;
 
 // Exporters run one at a time. Every export call on this screen goes through one lane, so the Planning
-// export, the changes check and the queue's Discover load never overlap.
+// export, the changes check and Discover loads never overlap.
 function makeLane() {
   let tail: Promise<unknown> = Promise.resolve();
   return <T,>(job: () => Promise<T>): Promise<T> => {
@@ -365,7 +366,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setProposals(null);
     setFocusMilestone(null);
     publishSummary(host.id, null, null);
-    if (page === "planning" || page === "milestones") void run(false);
+    // Discover's decision form needs the matching feature rows after an in-place switch.
+    if (page === "planning" || page === "milestones" || page === "discover") void run(false);
   }, [loadedSelection]);
 
   // Records changed in the workspace since this export. Checked after each load and with the minute tick; a failed check says nothing.
@@ -512,15 +514,17 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         ) : page === "brainstorm" ? (
           <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
         ) : page === "discover" ? (
-          <DiscoverView
-            key={selection ?? ""}
-            styles={styles}
-            nowMs={nowMs}
-            onOpenSettings={() => setPage("settings")}
-            focusDecision={focusDecision}
-            onOpenTask={openTask}
-            send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
-          />
+          <PlanningFeatures value={{ planning: shownSelection.current === loadedSelection ? vm : null, runExport: exclusive }}>
+            <DiscoverView
+              key={selection ?? ""}
+              styles={styles}
+              nowMs={nowMs}
+              onOpenSettings={() => setPage("settings")}
+              focusDecision={focusDecision}
+              onOpenTask={openTask}
+              send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
+            />
+          </PlanningFeatures>
         ) : loaded.kind === "loading" ? (
           <Text style={styles.text.muted}>Loading the planning export.</Text>
         ) : loaded.kind === "error" ? (

@@ -64,6 +64,7 @@ export interface ResearchRow {
   readonly findings: readonly FindingRow[];
   readonly findingsText: string;
   readonly features: readonly string[];
+  readonly featureLinks: readonly (string | null)[];
   readonly omitted: readonly string[];
 }
 export interface DiscoverVm {
@@ -74,6 +75,8 @@ export interface DiscoverVm {
   readonly notices: readonly string[];
   // True when the workspace reports issues in research or decisions, or records were left out of the export.
   readonly incomplete: boolean;
+  // At the feature cap, the export cannot prove whether additional links exist.
+  readonly decisionLinksComplete: boolean;
   readonly decisionsLabel: string;
   readonly researchLabel: string;
   readonly decisions: readonly DecisionRow[];
@@ -196,6 +199,7 @@ function researchRow(r: Research, i: number): ResearchRow {
     findings,
     findingsText: unsourced === 0 ? total : `${total}, ${unsourced} unsourced`,
     features: r.features.map(ref),
+    featureLinks: r.features.map(localId),
     omitted: omitted(r.omitted_findings, "finding"),
   };
 }
@@ -226,6 +230,7 @@ export function buildDiscoverVm(input: DiscoverInput, now: () => number = Date.n
     ...freshness(input.exportedAt, now()),
     notices: notices(data),
     incomplete: data.issue_count + data.omitted_decisions + data.omitted_research > 0 || data.research.some((r) => r.omitted_findings > 0),
+    decisionLinksComplete: data.omitted_decisions === 0 && data.decisions.every(d => d.features.length < FEATURE_CAP),
     decisionsLabel: `Decisions ${data.decisions.length}${rejected === 0 ? "" : ` (${rejected} rejected)`}`,
     researchLabel: `Research ${data.research.length}`,
     decisions: data.decisions.map(decisionRow),
