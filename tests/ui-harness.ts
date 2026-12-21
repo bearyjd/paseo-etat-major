@@ -42,6 +42,9 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
         "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
       }),
     } : {}),
+    ...(file === "DiscoverView.tsx" ? {
+      "./planning-features.ts": { useExportLane: () => (job: () => Promise<unknown>) => job() },
+    } : {}),
     ...(file === "DecisionPropose.tsx" ? {
       "./decision-draft.ts": decisionDraft,
       "./planning-features.ts": { usePlanningFeatures: () => [] },

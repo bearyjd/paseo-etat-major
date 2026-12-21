@@ -13,6 +13,7 @@ import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { findOne } from "./links.ts";
 import { clientSettings } from "./settings-def.ts";
 import type { Styles } from "./styles.ts";
+import { useExportLane } from "./planning-features.ts";
 import { useExport } from "./use-export.ts";
 import { freshness, refreshLabel } from "./view-model.ts";
 
@@ -36,6 +37,7 @@ export function DiscoverView(props: DiscoverViewProps) {
 
 function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, onOpenTask, revision, project, send = null }:
   DiscoverViewProps & { readonly revision: string | null; readonly project: string }) {
+  const runExport = useExportLane();
   const getRpc = useRpc(discoverGet);
   const refreshRpc = useRpc(discoverRefresh);
   const pending = useRef(focusDecision);
@@ -44,8 +46,8 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
   const [deliveryRunning, setDeliveryRunning] = useState(false);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const { loaded, running, run } = useExport({
-    get: () => getRpc({}),
-    refresh: () => refreshRpc({}),
+    get: () => runExport(() => getRpc({})),
+    refresh: () => runExport(() => refreshRpc({})),
     build: buildDiscoverVm,
     errorFor: discoverErrorView,
     onSettled: (next, prev) => {

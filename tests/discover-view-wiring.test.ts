@@ -39,9 +39,10 @@ function host(reply: (name: string) => unknown) {
   return { rt, calls, modules };
 }
 
-function discoverView(reply: (name: string) => unknown) {
+function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: () => Promise<T>) => Promise<T>) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
+    ...(exportLane ? { "./planning-features.ts": { useExportLane: () => exportLane } } : {}),
     "./ProjectResearchBrief.tsx": { ProjectResearchBrief: () => null },
     "./DecisionPropose.tsx": { DecisionPropose: (p: Props) => ({ type: "Text", props: { children: `decision form ${String(p.revision)}` } }) },
     "./ResearchReview.tsx": { ResearchReview: (p: Props) => ({ type: "Text", props: { children: `review form ${String((p.row as { id: string }).id)} ${String(p.revision)}` } }) },
@@ -64,6 +65,17 @@ test("DiscoverView says it is loading, calls get once, then draws the records", 
   assert.ok(texts(tree).includes("Status: Rejected"));
   assert.equal(texts(tree).includes("Loading the Discover export."), false);
   assert.deepEqual(alerts(tree), []);
+});
+
+test("Discover waits for the screen's exporter before fetching records", async () => {
+  let finishPlanning!: () => void;
+  const planning = new Promise<void>(resolve => { finishPlanning = resolve; });
+  const view = discoverView(() => ok(), async job => { await planning; return job(); });
+  assert.ok(texts(await view.settle()).includes("Loading the Discover export."));
+  assert.deepEqual(view.calls, []);
+  finishPlanning();
+  assert.ok(texts(await view.settle()).includes("Status: Rejected"));
+  assert.deepEqual(view.calls, [GET]);
 });
 
 test("DiscoverView Try again calls refresh, not get", async () => {

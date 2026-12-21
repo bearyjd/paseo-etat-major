@@ -50,7 +50,7 @@ const TICK_MS = 60_000;
 const BUSY_RETRY_MS = 1500;
 
 // Exporters run one at a time. Every export call on this screen goes through one lane, so the Planning
-// export, the changes check and the queue's Discover load never overlap.
+// export, the changes check and Discover loads never overlap.
 function makeLane() {
   let tail: Promise<unknown> = Promise.resolve();
   return <T,>(job: () => Promise<T>): Promise<T> => {
@@ -366,7 +366,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setProposals(null);
     setFocusMilestone(null);
     publishSummary(host.id, null, null);
-    if (page === "planning" || page === "milestones") void run(false);
+    // Discover's decision form needs the matching feature rows after an in-place switch.
+    if (page === "planning" || page === "milestones" || page === "discover") void run(false);
   }, [loadedSelection]);
 
   // Records changed in the workspace since this export. Checked after each load and with the minute tick; a failed check says nothing.
@@ -513,7 +514,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         ) : page === "brainstorm" ? (
           <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
         ) : page === "discover" ? (
-          <PlanningFeatures value={vm}>
+          <PlanningFeatures value={{ planning: shownSelection.current === loadedSelection ? vm : null, runExport: exclusive }}>
             <DiscoverView
               key={selection ?? ""}
               styles={styles}
