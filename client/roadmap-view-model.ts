@@ -46,8 +46,13 @@ export function buildRoadmapVm(roadmap: RoadmapPayload, planning: Pick<PlanningV
       if (found.kind === "one") {
         for (const task of found.row.tasks) if (task.linkId !== null) taskIds.add(task.linkId);
       }
+      // A title that is missing, empty or only repeats the id is not shown beside the id.
+      const named = found.kind === "one" && found.row.title.trim() !== "" && found.row.title !== ref(id) ? found.row.title : null;
       return {
         id: ref(id),
+        // The same id and title head the feature card and its item rows, so a reader can match them.
+        name: named === null ? ref(id) : `${ref(id)} · ${named}`,
+        spokenName: named === null ? ref(id) : `${ref(id)}, ${named}`,
         title: found.kind === "one" ? found.row.title : null,
         items: details.kind === "one" ? details.row.acceptance.map((item) => ({ id: shownId(item.id), text: prose(item.text) })) : null,
         edit: details.kind === "one" && details.row.revision ? { id, acceptance: details.row.acceptance.map(({ id: itemId, text }) => ({ id: itemId, text })) } : null,
