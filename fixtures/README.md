@@ -92,3 +92,8 @@ describes scan and build. The [pilot workspace](../pilot/README.md) holds a late
 Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 control characters, `<script>`,
 `[x](javascript:alert(1))`, invisible, tag and variation-selector characters, long combining runs, newline runs, Markdown and HTML, a 10,000-character title, oversized refs. It carries a `_note` key
 (stripped by the schema) saying so. It is never produced by the exporter.
+
+## exports/netlens-m4.handcrafted.json (HAND-CRAFTED, not recorded)
+Planning payload shape, written by hand from the public NetLens records at `netlens-android` commit `92ceb5b`: milestone `m4`
+with checkpoints `c1` and `c2`, and feature `0092` with acceptance items `a1` to `a3`. The five draft tasks are left out.
+Tests use it to show acceptance items beside checkpoints. It carries a `_note` key saying so.

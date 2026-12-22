@@ -35,6 +35,46 @@ function TaskCard({ styles, task, exportedAt, onOpenTask }: { styles: Styles; ta
   );
 }
 
+// Two independent lists, never rows: a row would suggest that an item belongs to the checkpoint next to it.
+function Comparison({ styles, row }: { styles: Styles; row: Milestone }) {
+  return (
+    <View style={styles.stack}>
+      <Text accessibilityRole="header" style={styles.text.heading}>Acceptance items and checkpoints, for a person to compare</Text>
+      <Text style={styles.text.muted}>The records do not link an item to a checkpoint, and the order here says nothing about it.</Text>
+      {row.comparisonIncomplete ? <Text style={styles.text.warning}>The export left some data out, so this list may be incomplete.</Text> : null}
+      <View style={styles.lanes}>
+        <View style={styles.lane}>
+          <Text accessibilityRole="header" style={styles.text.strong}>Acceptance items</Text>
+          {row.features.length === 0 ? <Text style={styles.text.muted}>This export lists no features for this milestone.</Text> : null}
+          {row.features.map((feature, index) => (
+            <View key={index} style={styles.stack}>
+              {feature.items === null ? <Text style={styles.text.warning}>{`The acceptance items of feature ${feature.id} are not available in this export.`}</Text> : null}
+              {feature.items?.length === 0 ? <Text style={styles.text.muted}>{`This export lists no acceptance items for feature ${feature.id}.`}</Text> : null}
+              {feature.items?.map((item, itemIndex) => (
+                <View key={itemIndex} accessible accessibilityLabel={`Acceptance item ${item.id} of feature ${feature.id}${feature.title ? `, ${feature.title}` : ""}. Unverified. ${item.text}`} style={styles.card}>
+                  <Text style={styles.text.strong}>{`${item.id} · Feature ${feature.id}`}</Text>
+                  <Text style={styles.text.body}>{`Unverified acceptance item: ${item.text}`}</Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+        <View style={styles.lane}>
+          <Text accessibilityRole="header" style={styles.text.strong}>Milestone checkpoints</Text>
+          {row.checkpointCards.length === 0 ? <Text style={styles.text.muted}>This export lists no checkpoints for this milestone.</Text> : null}
+          {row.checkpointCards.map((c, index) => (
+            <View key={index} accessible accessibilityLabel={`Checkpoint ${c.id}. Proof type: ${c.proof}. State: ${c.state}. ${c.text}`} style={styles.card}>
+              <Text style={styles.text.strong}>{c.id}</Text>
+              <Text style={styles.text.body}>{`Checkpoint, ${c.state}: ${c.text}`}</Text>
+              <Text style={styles.text.muted}>{`Proof type: ${c.proof} · State: ${c.state}`}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styles: Styles; row: Milestone; exportedAt: string; onBack: () => void; onOpenTask: (id: string) => void }) {
   return (
     <View style={styles.stack}>
@@ -43,12 +83,11 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
       {row.targetDate ? <Text style={styles.text.muted}>{`Target ${row.targetDate}`}</Text> : null}
       <Text style={styles.text.body}>{row.outcome}</Text>
       <MilestoneChange key={`${row.id}:${exportedAt}`} styles={styles} milestone={row.id} horizon={row.horizon} checkpoints={row.checkpointRows} canEdit={row.canEdit} />
-      {row.checkpoints.map((line, index) => <Text key={index} style={styles.text.body}>{line}</Text>)}
+      <Comparison styles={styles} row={row} />
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>
           <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
-          {feature.title === null || feature.checklist === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
-          {feature.checklist?.map((item, itemIndex) => <Text key={itemIndex} style={styles.text.body}>{`Unverified acceptance item: ${item}`}</Text>)}
+          {feature.title === null || feature.items === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
           {feature.edit ? <RecordEdit key={`${feature.id}:${exportedAt}`} styles={styles} data={{ kind: "feature", ...feature.edit }} /> : null}
         </View>
       ))}
