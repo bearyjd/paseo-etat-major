@@ -4,6 +4,8 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+## 0.12.0 (2026-12-22)
+
 - In the milestone detail, each acceptance item row and each feature card now shows the feature's id and title, so you can tell which card an item belongs to. A feature without a title shows its id once. Display only.
 - **Discover can generate a feature comparison or a market brief** (exporter 0.9.0 or newer, which is not released yet). Beside **Generate project brief**, choose **Competitors and roadmap** (the current brief, still the default), **Feature comparison** or **Market**. Preview, **Copy brief** and **Send to session** work as before: choosing a kind asks and sends nothing, and sending still needs its own **Send brief** tap after the full text is shown. The kind is one of three fixed values, checked at the RPC and again in the runner, and each maps to one fixed argument. Older exporters keep the current brief and Discover says what the other two need. The Brainstorm brief step keeps the current brief only.
 - The plugin now accepts exporters `>=0.1.0 <0.10.0`, and the project research brief `>=0.5.1 <0.10.0`. Checked against État-major's default branch, a development build at commit `2e7e40e` and not a tagged release. It still reported `0.8.0`, so only the version string was faked. Its three briefs and the import preview of a comparison answer are recorded in `fixtures/exports/0.9-dev-*`; its Planning, Discover and Understand exports of the fixtures were byte for byte the same as the 0.7.0 recordings.
