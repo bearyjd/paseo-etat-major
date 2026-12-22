@@ -220,14 +220,17 @@ const envelope = <T>(data: T) => ({ ok: true, data, exportedAt: new Date().toISO
 const planningOk = () => envelope(PlanningPayload.parse(fixture("harbor-prs.json")));
 const discoverOk = () => envelope(DiscoverPayload.parse(fixture("harbor-discover.json")));
 
-function assertCard(all: string[], view: { sentence: string; hint: string; template?: readonly string[] | undefined }, settingsFixable: boolean, label: string) {
+// before: how many Open Settings buttons the screen already showed for other reasons (the Needs you card shows one while an
+// evidence source is not connected), so only the failure card's own button is counted.
+function assertCard(all: string[], view: { sentence: string; hint: string; template?: readonly string[] | undefined }, settingsFixable: boolean, label: string, before = 0) {
+  const settingsButtons = all.filter((t) => t === "Open Settings").length - before;
   assert.ok(all.includes(view.sentence), label);
   assert.ok(all.some((t) => t.includes(view.hint)), label);
   assertTemplate(all, view.template, label);
   assert.equal(all.join("\n").match(LEAK), null, label);
-  if (settingsFixable) assert.ok(all.includes("Open Settings"), label);
+  if (settingsFixable) assert.ok(settingsButtons > 0, label);
   else {
-    assert.equal(all.includes("Open Settings"), false, label);
+    assert.equal(settingsButtons, 0, label);
     assert.ok(all.some((t) => t.includes(HOST_SENTENCE)), label);
   }
 }
@@ -241,11 +244,12 @@ for (const [name, make, ok, refresh, errorFor] of [
       let failing = false;
       const screen = make((rpc: string) => (failing && rpc === refresh ? { ok: false, code, ...(reason ? { reason } : {}), ...hostile } : ok()));
       let tree = await screen.settle();
+      const before = texts(tree).filter((t) => t === "Open Settings").length;
       failing = true;
       press(tree, "Refresh");
       tree = await screen.settle();
       const all = texts(tree);
-      assertCard(all, errorFor(code as never, reason), settingsFixable, `${name} refresh ${code} ${reason ?? ""}`);
+      assertCard(all, errorFor(code as never, reason), settingsFixable, `${name} refresh ${code} ${reason ?? ""}`, before);
       assert.ok(all.some((t) => t.includes("last export that loaded")));
     }
   });

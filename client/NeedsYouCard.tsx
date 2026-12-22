@@ -57,7 +57,8 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
   const [expanded, setExpanded] = useState<string | null>(null);
   const { rows, blockedCount, sourcesMissing } = queue;
   const shown = all ? rows : rows.slice(0, SHOWN);
-  const unchecked = rows.length === 0 && sourcesMissing > 0;
+  // A missing evidence source is shown whatever else is listed: the rows below cannot reveal proof that was never read.
+  const unchecked = sourcesMissing > 0;
   const failed = discoverState === "failed";
   const proposalsFailed = proposalsState === "failed";
   const calm = discoverState === "ok" && (proposalsState === "ok" || proposalsState === "not-configured") && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;

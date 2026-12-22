@@ -205,6 +205,21 @@ test("empty with sources missing is a warning card with Open Settings, never the
   assert.ok(tree.some((n) => n.type === "SettingsPageStub"));
 });
 
+test("rows listed with a source missing still warn, with Open Settings, above the rows", async () => {
+  const s = screen(() => exportOf(review(1).map(task), 1));
+  let tree = await s.settle();
+  const all = texts(tree);
+  assert.ok(all.includes("Needs you (1)"));
+  assert.ok(all.includes("1 evidence source is not connected, so missing proof is not checked."));
+  assert.ok(!all.includes("Nothing needs a decision right now."));
+  const warning = tree.find((n) => JSON.stringify(n.props.style) === JSON.stringify(styles.makeStyles(sentinelTheme, { compact: true }).cardWarning) && texts(hosts(n.props.children)).includes("Needs you (1)"));
+  assert.ok(warning, "drawn as the warning card");
+  assert.equal(cardRows(tree).length, 1, "the listed row stays");
+  press(tree, "Open Settings");
+  tree = await s.settle();
+  assert.ok(tree.some((n) => n.type === "SettingsPageStub"));
+});
+
 test("empty with every source connected says nothing needs a decision, with the age", async () => {
   const tree = await screen(() => exportOf([task({ n: "0001", state: "draft" })], 0)).settle();
   const all = texts(tree);
@@ -251,7 +266,7 @@ test("the card has no control but opening, Show all, the blocked link and Open S
   const end = tree.findIndex((n) => n.props.accessibilityRole === "tablist");
   const inCard = tree.slice(start, end).filter((n) => n.type === "Pressable");
   const extras = inCard.filter((n) => !rows.includes(n)).map((n) => texts(hosts(n.props.children)).join(" "));
-  assert.deepEqual(extras, ["Show all 7", "1 task is blocked"]);
+  assert.deepEqual(extras, ["Open Settings", "Show all 7", "1 task is blocked"], "Open Settings comes with the missing-source warning");
   for (const label of extras) assert.doesNotMatch(label, dismissy);
   // Rows are named by their kind, id, title and reason, never by an action.
   for (const row of rows) {
@@ -531,7 +546,7 @@ test("the card has no control but opening, Show all, the blocked link and Open S
   const end = tree.findIndex((n) => n.props.accessibilityRole === "tablist");
   const rows = cardRows(tree);
   const extras = tree.slice(start, end).filter((n) => n.type === "Pressable" && !rows.includes(n)).map((n) => texts(hosts(n.props.children)).join(" "));
-  assert.deepEqual(extras, ["Show all 7", "4 tasks are blocked"]);
+  assert.deepEqual(extras, ["Open Settings", "Show all 7", "4 tasks are blocked"], "Open Settings comes with the missing-source warning");
   for (const label of extras) assert.doesNotMatch(label, dismissy);
   for (const n of tree.slice(start, end)) for (const key of Object.keys(n.props)) assert.doesNotMatch(key, /swipe|drag|pan|longPress|onPressIn|onPressOut/i);
 });
