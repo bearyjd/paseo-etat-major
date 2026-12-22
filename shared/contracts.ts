@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DiscoverPayload } from "./discover-schema.ts";
 import { ErrorCode, ExeReason } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
-import { ProjectBriefText } from "./project-brief.ts";
+import { ProjectBriefKind, ProjectBriefText } from "./project-brief.ts";
 import { ReviewPullState } from "./review-contract.ts";
 import { ScopedId } from "./roadmap-schema.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
@@ -52,10 +52,10 @@ export const discoverGet = defineRpc({ name: "etat-major.discover.get", input: z
 
 export const discoverRefresh = defineRpc({ name: "etat-major.discover.refresh", input: z.object({}), output: DiscoverResult });
 
-// Explicit manual handoff, separate from the Discover export.
+// Explicit manual handoff, separate from the Discover export. No kind means the competitor and roadmap brief.
 export const projectBriefGenerate = defineRpc({
   name: "etat-major.research-brief.generate",
-  input: z.object({ revision: z.string().min(1).max(256) }).strict(),
+  input: z.object({ revision: z.string().min(1).max(256), kind: ProjectBriefKind.optional() }).strict(),
   output: exportResult(ProjectBriefText),
 });
 

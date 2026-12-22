@@ -1,16 +1,19 @@
 import { useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { useRpc, type PluginHostNavigationActions } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
+import { DEFAULT_BRIEF_KIND, PROJECT_BRIEF_KINDS, supportsBriefKinds, type ProjectBriefKind } from "../shared/project-brief.ts";
 import { errorView, HOST_FIX, type Fix } from "./view-model.ts";
 import { Button } from "./controls.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
 import { BriefSend } from "./BriefSend.tsx";
 import type { Styles } from "./styles.ts";
 
-type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string } | { kind: "error"; code: ErrorCode; reason?: string };
+type BriefState = { kind: "idle" | "loading" } | { kind: "ready"; text: string; of: ProjectBriefKind } | { kind: "error"; code: ErrorCode; reason?: string; of: ProjectBriefKind };
+
+const KIND_LABELS: Record<ProjectBriefKind, string> = { competitor: "Competitors and roadmap", comparison: "Feature comparison", market: "Market" };
 
 const errors: Partial<Record<ErrorCode, string>> = {
   VERSION_UNSUPPORTED: `Project research briefs require État-major v0.5.1 or newer. ${HOST_FIX} Check etat-major --version.`,
@@ -18,8 +21,10 @@ const errors: Partial<Record<ErrorCode, string>> = {
   OUTPUT_TOO_LARGE: `The brief is too large to show here. ${HOST_FIX} Generate it in the terminal there.`,
 };
 // Who fixes it comes from the shared views. The card has no Try again button: its Generate button is the retry.
-function view(brief: { code: ErrorCode; reason?: string }): { text: string; fix: Fix; template: readonly string[] | undefined } {
-  const own = errors[brief.code];
+function view(brief: { code: ErrorCode; reason?: string; of: ProjectBriefKind }): { text: string; fix: Fix; template: readonly string[] | undefined } {
+  const own = brief.code === "VERSION_UNSUPPORTED" && brief.of !== DEFAULT_BRIEF_KIND
+    ? `This brief needs État-major 0.9.0 or newer, in the range this plugin supports. ${HOST_FIX} Check etat-major --version.`
+    : errors[brief.code];
   if (own) return { text: own, fix: brief.code === "BUSY" ? "none" : "host", template: undefined };
   const v = errorView(brief.code, brief.reason);
   return { text: `${v.sentence} ${v.hint.replace(/tap Try again/g, "tap Generate project brief again")}`, fix: v.fix, template: v.template };
@@ -32,12 +37,16 @@ export interface SendTarget {
   readonly openAgent: PluginHostNavigationActions["openAgent"];
 }
 
-export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }: { styles: Styles; revision: string; send?: SendTarget | null; onOpenSettings?: () => void }) {
+// version: the exporter version of the export on screen. It decides which brief kinds are offered; without it there is no choice.
+export function ProjectResearchBrief({ styles, revision, version, send, onOpenSettings }: { styles: Styles; revision: string; version?: string; send?: SendTarget | null; onOpenSettings?: () => void }) {
   const generate = useRpc(projectBriefGenerate);
   const pending = useRef(false);
   const preview = useRef(0);
   const [brief, setBrief] = useState<BriefState>({ kind: "idle" });
   const [notice, setNotice] = useState("");
+  const [chosen, setChosen] = useState<ProjectBriefKind>(DEFAULT_BRIEF_KIND);
+  const offersKinds = version !== undefined && supportsBriefKinds(version);
+  const kind = offersKinds ? chosen : DEFAULT_BRIEF_KIND;
 
   async function run() {
     if (pending.current) return;
@@ -45,10 +54,10 @@ export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }:
     setBrief({ kind: "loading" });
     setNotice("");
     try {
-      const result = await generate({ revision });
-      setBrief(result.ok ? { kind: "ready", text: result.data } : { kind: "error", code: result.code, reason: result.reason });
+      const result = await generate(kind === DEFAULT_BRIEF_KIND ? { revision } : { revision, kind });
+      setBrief(result.ok ? { kind: "ready", text: result.data, of: kind } : { kind: "error", code: result.code, reason: result.reason, of: kind });
     } catch {
-      setBrief({ kind: "error", code: "EXPORT_FAILED" });
+      setBrief({ kind: "error", code: "EXPORT_FAILED", of: kind });
     } finally {
       pending.current = false;
     }
@@ -71,9 +80,15 @@ export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }:
     setNotice("");
   }
 
+  function choose(next: ProjectBriefKind) {
+    if (pending.current) return;
+    setChosen(next);
+    setBrief({ kind: "idle" });
+  }
+
   return (
     <View style={styles.card}>
-      <Text style={styles.text.heading}>Project research brief</Text>
+      <Text style={styles.text.heading}>{brief.kind === "ready" && brief.of !== DEFAULT_BRIEF_KIND ? `Project research brief: ${KIND_LABELS[brief.of]}` : "Project research brief"}</Text>
       {brief.kind === "ready" ? (
         <>
           <Text style={styles.text.muted}>Review the brief before pasting it into your research tool.</Text>
@@ -91,6 +106,18 @@ export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }:
         </>
       ) : (
         <>
+          {offersKinds ? (
+            <View accessibilityRole="tablist" accessibilityLabel="Brief kind" style={styles.row}>
+              {PROJECT_BRIEF_KINDS.map((item) => (
+                <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: item === kind, disabled: brief.kind === "loading" }}
+                  disabled={brief.kind === "loading"} onPress={() => choose(item)} style={item === kind ? styles.tabSelected : styles.tab}>
+                  <Text style={item === kind ? styles.text.tabSelected : styles.text.tab}>{KIND_LABELS[item]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : version !== undefined ? (
+            <Text style={styles.text.muted}>Feature comparison and market briefs need État-major 0.9.0 or newer. Update État-major on the host, then refresh Discover. The project brief works as it is.</Text>
+          ) : null}
           <Button styles={styles} label={brief.kind === "loading" ? "Generating brief" : "Generate project brief"}
             disabled={brief.kind === "loading"} onPress={() => void run()} />
           {brief.kind === "error" ? <BriefError styles={styles} brief={brief} onOpenSettings={onOpenSettings} /> : null}
@@ -101,7 +128,7 @@ export function ProjectResearchBrief({ styles, revision, send, onOpenSettings }:
 }
 
 // Open Settings only where the screen has a way there and Settings can fix the problem; the brainstorm has none, so it says to close it.
-function BriefError({ styles, brief, onOpenSettings }: { styles: Styles; brief: { code: ErrorCode; reason?: string }; onOpenSettings?: () => void }) {
+function BriefError({ styles, brief, onOpenSettings }: { styles: Styles; brief: { code: ErrorCode; reason?: string; of: ProjectBriefKind }; onOpenSettings?: () => void }) {
   const v = view(brief);
   const text = v.fix === "settings" && !onOpenSettings ? `${v.text} Close the brainstorm to open Settings.` : v.text;
   return (

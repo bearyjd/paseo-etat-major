@@ -7,6 +7,7 @@ import * as discoverModel from "../client/discover-view-model.ts";
 import * as projectSwitch from "../client/project-switch.ts";
 import * as links from "../client/links.ts";
 import * as traceModel from "../client/trace-view-model.ts";
+import * as projectBrief from "../shared/project-brief.ts";
 import * as viewModel from "../client/view-model.ts";
 import * as handoff from "../client/session-handoff.ts";
 import * as styles from "../client/styles.ts";
@@ -336,6 +337,7 @@ function briefCard(code: string, reason: string | undefined, onOpenSettings?: ()
     "@getpaseo/plugin/client": { useRpc: () => async () => ({ ok: false, code, ...(reason ? { reason } : {}), ...hostile }) },
     "@getpaseo/plugin/client/ui": { copyText: async () => {} },
     "../shared/contracts.ts": contracts,
+    "../shared/project-brief.ts": projectBrief,
     "./view-model.ts": viewModel,
     "./controls.tsx": load("controls.tsx"),
     "./BriefSend.tsx": { BriefSend: () => null },
