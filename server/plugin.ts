@@ -3,6 +3,7 @@ import { PROPOSAL_CHECK_LIMIT, discoverGet, discoverRefresh, planningChanges, pl
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
+import { DEFAULT_BRIEF_KIND } from "../shared/project-brief.ts";
 import { VERSION } from "../shared/version.ts";
 import { ReviewPullState, reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
@@ -180,14 +181,14 @@ export function createPlugin(
   server.handle(planningRefresh, () => planning.load(true));
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
-  server.handle(projectBriefGenerate, async ({ revision }) => {
+  server.handle(projectBriefGenerate, async ({ revision, kind }) => {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
     const key = keyOf(v);
     if (!v || key === null) return { ok: false, code: "NOT_CONFIGURED" } as const;
     if (closed) return { ok: false, code: "EXPORT_FAILED" } as const;
     if (before.revision !== revision) return { ok: false, code: "BUSY" } as const;
-    const result = await runner.generateProjectBrief(v);
+    const result = await runner.generateProjectBrief(v, kind ?? DEFAULT_BRIEF_KIND);
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision || keyOf(after.values) !== key) {
       return { ok: false, code: "BUSY" } as const;

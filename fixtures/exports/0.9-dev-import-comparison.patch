@@ -1,0 +1,61 @@
+diff --git a/research/0004-chatgpt-research.md b/research/0004-chatgpt-research.md
+new file mode 100644
+--- /dev/null
++++ b/research/0004-chatgpt-research.md
+@@ -0,0 +1,56 @@
++---
++id: '0004'
++title: ChatGPT research
++status: unreviewed
++provenance: ai-generated
++sources:
++- url: https://example.org/scanner/release-notes
++  date: '2026-10-02'
++  kind: docs
++  evidence: author
++- url: https://example.org/mapper/issues/12
++  date: '2026-08-19'
++  kind: github-issue
++  evidence: firsthand
++- url: https://example.org/thread/9
++  date: '2026-09-30'
++  kind: reddit
++  evidence: firsthand
++findings:
++- id: f1
++  text: 'Shipped: Example Scanner continues a subnet scan with the screen off.'
++  source: https://example.org/scanner/release-notes
++  evidence: author
++  conflicts_with:
++  - f2
++  capability: Background scan
++- id: f2
++  text: 'User requested: Example Mapper users ask for scans that survive screen lock.'
++  source: https://example.org/mapper/issues/12
++  evidence: firsthand
++  conflicts_with:
++  - f1
++  capability: Background scan
++- id: f3
++  text: 'Publicly announced: Example Mapper lists CSV export on its roadmap.'
++  source: https://example.org/mapper/roadmap
++  source_date_missing: true
++  evidence: unverified
++  conflicts_with: []
++  capability: CSV/JSON export
++- id: f4
++  text: 'Inferred: Example Scanner may add export because its beta has a hidden menu.'
++  evidence: unverified
++  conflicts_with: []
++  capability: CSV/JSON export
++- id: f5
++  text: Users compare these products by scan speed first.
++  source: https://example.org/thread/9
++  evidence: firsthand
++  conflicts_with: []
++collected_by: chatgpt
++unresolved:
++- 'f1: Which Android versions this covers.'
++- 'f3: The page shows no publication date.'
++- 'f4: An official statement would disprove this.'
++---

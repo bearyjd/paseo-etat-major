@@ -360,6 +360,7 @@ test("DiscoverView hands the brief the configured project and this host's naviga
     const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => {}, send: withSend ? { hostId: "host-1", openAgent } : null };
     await h.rt.settle(DiscoverView, props);
     const last = seen[seen.length - 1]!;
+    assert.equal(last.version, ok().version, "the exporter version decides which brief kinds are offered");
     assert.deepEqual(withSend ? { ...(last.send as object) } : last.send, withSend ? { hostId: "host-1", openAgent, project: "harbor" } : null);
   }
 });

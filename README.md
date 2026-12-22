@@ -84,9 +84,10 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8 and `>=0.5.1 <0.9.0` from v0.11.9, and a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` in later versions. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones.
+   With exporter `0.9.0` or newer (not released yet) you can first choose the kind of brief: **Competitors and roadmap** (the default, described above), **Feature comparison** (products against capabilities) or **Market** (users and jobs, segments, pricing and positioning). Choosing a kind asks and sends nothing. To change the kind of a brief on screen, choose **Close brief** first. Older exporters keep the default brief, and Discover says what the other two need.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
 3. Optional: with the brief on screen, choose **Send to session**. Sending needs Paseo 0.18.2 or newer on the host; older hosts still load the plugin and use Copy. See [Send the brief to a session](#send-the-brief-to-a-session). Copying still works without it.
 4. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
@@ -349,7 +350,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` and later accept `>=0.1.0 <0.9.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` through `v0.11.13` accept `>=0.1.0 <0.9.0`; later versions accept `>=0.1.0 <0.10.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer; the feature comparison and market briefs need `0.9.0` or newer.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
@@ -406,7 +407,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.
 - `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status.
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
-- `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text.
+- `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text. The optional `kind` is `competitor` (the default), `comparison` or `market`; the last two need exporter 0.9.0 or newer and answer `VERSION_UNSUPPORTED` otherwise.
 - `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal (with the optional `schema` marker added for exporters 0.7.0 and newer) for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.research.import-preview`: runs `research import --preview` on a pasted answer (exporter 0.8.0 or newer) for the configured workspace, using the current settings revision, and returns the patch, the research id and the findings it lists, or the refused field. It writes nothing.
@@ -460,6 +461,7 @@ exercised invalid settings and the older-exporter hint.
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
 - The Import findings, Link findings and combined draft PR steps against a tagged exporter 0.8.0 (it is not released yet) and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
+- The feature comparison and market briefs against a tagged exporter 0.9.0 (it is not released yet), and the choice of brief kind in a running Paseo client. The runner was checked against a development build of État-major (commit `2e7e40e`, reporting 0.8.0) behind a version shim.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 
