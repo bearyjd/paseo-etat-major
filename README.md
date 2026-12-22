@@ -244,7 +244,7 @@ Open **Milestones** from Planning. **Lanes** (the default) shows Now, Next and L
 features, blocked dependencies, and linked tasks. The detail shows recorded delivery evidence, human acceptance,
 and each linked task's authored acceptance checklist.
 
-**Acceptance items and checkpoints, for a person to compare** lists the acceptance items of the features that point at the milestone (item id and feature) beside the milestone's checkpoints (id, proof type and state). On a narrow screen the two lists stack. The records do not link an item to a checkpoint, so the plugin links none either: you judge which checkpoint would show an item. Only features of the same project are listed, and the view says when the export left data out and the list may be incomplete. It uses the existing Planning export, so no exporter update is needed.
+**Acceptance items and checkpoints, for a person to compare** lists the acceptance items of the features that point at the milestone (item id, and the feature's id and title, which also head its feature card) beside the milestone's checkpoints (id, proof type and state). On a narrow screen the two lists stack. The records do not link an item to a checkpoint, so the plugin links none either: you judge which checkpoint would show an item. Only features of the same project are listed, and the view says when the export left data out and the list may be incomplete. It uses the existing Planning export, so no exporter update is needed.
 
 Checkpoints appear as unverified steps that name the proof that would close them; with exporter `0.7.0` or newer, a checkpoint whose proof État-major has recorded lists those proof refs as plain text instead (no percentage and no progress count). **Open task** returns to its Planning detail.
 

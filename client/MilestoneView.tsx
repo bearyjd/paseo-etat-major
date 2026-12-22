@@ -51,8 +51,8 @@ function Comparison({ styles, row }: { styles: Styles; row: Milestone }) {
               {feature.items === null ? <Text style={styles.text.warning}>{`The acceptance items of feature ${feature.id} are not available in this export.`}</Text> : null}
               {feature.items?.length === 0 ? <Text style={styles.text.muted}>{`This export lists no acceptance items for feature ${feature.id}.`}</Text> : null}
               {feature.items?.map((item, itemIndex) => (
-                <View key={itemIndex} accessible accessibilityLabel={`Acceptance item ${item.id} of feature ${feature.id}${feature.title ? `, ${feature.title}` : ""}. Unverified. ${item.text}`} style={styles.card}>
-                  <Text style={styles.text.strong}>{`${item.id} · Feature ${feature.id}`}</Text>
+                <View key={itemIndex} accessible accessibilityLabel={`Acceptance item ${item.id} of feature ${feature.spokenName}. Unverified. ${item.text}`} style={styles.card}>
+                  <Text style={styles.text.strong}>{`${item.id} · Feature ${feature.name}`}</Text>
                   <Text style={styles.text.body}>{`Unverified acceptance item: ${item.text}`}</Text>
                 </View>
               ))}
@@ -86,7 +86,7 @@ function MilestoneDetail({ styles, row, exportedAt, onBack, onOpenTask }: { styl
       <Comparison styles={styles} row={row} />
       {row.features.map((feature, index) => (
         <View key={index} style={styles.card}>
-          <Text style={styles.text.strong}>{feature.title ?? feature.id}</Text>
+          <Text style={styles.text.strong}>{feature.name}</Text>
           {feature.title === null || feature.items === null ? <Text style={styles.text.warning}>Feature details unavailable.</Text> : null}
           {feature.edit ? <RecordEdit key={`${feature.id}:${exportedAt}`} styles={styles} data={{ kind: "feature", ...feature.edit }} /> : null}
         </View>

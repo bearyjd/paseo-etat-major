@@ -4,6 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- In the milestone detail, each acceptance item row and each feature card now shows the feature's id and title, so you can tell which card an item belongs to. A feature without a title shows its id once. Display only.
 - The milestone detail lists the acceptance items of its features, each with its id and feature, beside the milestone's checkpoints, each with its id, proof type and state, for a person to compare. The records do not link the two, and the plugin derives no link. The view says when the export left data out. It needs no exporter update.
 - Discover can draft a proposed decision from a feature and reviewed findings. With reviewed findings, Draft decision queues the prompt in the uniquely labelled session. Check for the answer reads a matching decision reply into editable fields before Git review. Copy and paste remain available. Project briefs still read no reply.
 

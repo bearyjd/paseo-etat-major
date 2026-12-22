@@ -59,7 +59,7 @@ test("NetLens m4 shows items a1 to a3 of feature 0092 in one column and checkpoi
   assert.ok(texts(tree).includes(HEADING));
   const [items, checkpoints, ...rest] = columns(tree).map(texts);
   assert.equal(rest.length, 0);
-  assert.deepEqual(items!.filter((l) => /^a\d/.test(l)), ["a1 · Feature netlens/0092", "a2 · Feature netlens/0092", "a3 · Feature netlens/0092"]);
+  assert.deepEqual(items!.filter((l) => /^a\d/.test(l)), ["a1", "a2", "a3"].map((id) => `${id} · Feature netlens/0092 · Wi-Fi Analyzer scan freshness`));
   assert.ok(items!.includes("Unverified acceptance item: On a successful refresh, show the new results and their capture time."));
   assert.deepEqual(checkpoints!.filter((l) => /^c\d/.test(l)), ["c1", "c2"]);
   assert.deepEqual(checkpoints!.filter((l) => l.startsWith("Proof type")), ["Proof type: check · State: unverified", "Proof type: acceptance · State: unverified"]);
@@ -165,8 +165,8 @@ test("hostile or empty ids are cleaned, and repeated ids are all shown", () => {
   data.roadmap.milestones[0].checkpoints[0].id = "<b>c\u20661</b>";
   const tree = detail(data);
   const lines = texts(tree);
-  assert.equal(lines.filter((l) => l === "a1 · Feature netlens/0092").length, 2);
-  assert.ok(lines.includes("(no id) · Feature netlens/0092"));
+  assert.equal(lines.filter((l) => l === "a1 · Feature netlens/0092 · Wi-Fi Analyzer scan freshness").length, 2);
+  assert.ok(lines.includes("(no id) · Feature netlens/0092 · Wi-Fi Analyzer scan freshness"));
   assert.ok(lines.includes("<b>c1</b>"));
   for (const line of [...lines, ...tree.map((n) => String(n.props.accessibilityLabel ?? ""))]) assert.doesNotMatch(line, INDEPENDENT_FORBIDDEN);
 });
@@ -177,4 +177,40 @@ test("exports from older and newer exporters still open the comparison", () => {
   }
   // v0.3.0 sends no checkpoints at all.
   assert.ok(texts(detail(read("pilot-roadmap.json"))).includes("This export lists no checkpoints for this milestone."));
+});
+
+// Two features on one milestone; the second one's Planning title is whatever the caller sets.
+const twoFeatures = (secondTitle: string | null) => {
+  const data = read();
+  data.roadmap.milestones[0].feature_ids.push("netlens/0093");
+  data.roadmap.feature_details.push({ id: "netlens/0093", acceptance: [{ id: "b1", text: "Second item.", state: "unverified" }] });
+  if (secondTitle !== null) data.features.push({ ...structuredClone(data.features[0]), id: "netlens/0093", title: secondTitle, tasks: [] });
+  return data;
+};
+const FIRST = "netlens/0092 · Wi-Fi Analyzer scan freshness";
+// The visible lines and spoken labels of the item rows and feature cards.
+const featureText = (tree: Node[]) => ({
+  rows: texts(columns(tree)[0]!).filter((l) => /^[ab]\d · /.test(l)),
+  cards: texts(tree.filter((n) => n.type === "Text" && n.props.style === compact.text.strong)).filter((l) => l.startsWith("netlens/")),
+  spoken: columns(tree)[0]!.filter((n) => n.props.accessible).map((n) => String(n.props.accessibilityLabel)),
+});
+
+test("item rows and feature cards both show the feature id and title", () => {
+  const { rows, cards } = featureText(detail(twoFeatures("Channel graph")));
+  assert.deepEqual(rows, [...["a1", "a2", "a3"].map((id) => `${id} · Feature ${FIRST}`), "b1 · Feature netlens/0093 · Channel graph"]);
+  assert.deepEqual(cards, [FIRST, "netlens/0093 · Channel graph"]);
+});
+
+test("a missing, empty or id-only title falls back to the id, shown and spoken once", () => {
+  for (const secondTitle of [null, "", "\u200b", "netlens/0093"]) {
+    const { rows, cards, spoken } = featureText(detail(twoFeatures(secondTitle)));
+    assert.equal(rows.at(-1), "b1 · Feature netlens/0093", JSON.stringify(secondTitle));
+    assert.deepEqual(cards, [FIRST, "netlens/0093"], JSON.stringify(secondTitle));
+    assert.equal(spoken.at(-1), "Acceptance item b1 of feature netlens/0093. Unverified. Second item.", JSON.stringify(secondTitle));
+  }
+});
+
+test("a spoken item label names the feature id and title once each", () => {
+  const { spoken } = featureText(detail(twoFeatures("Channel graph")));
+  assert.equal(spoken.at(-1), "Acceptance item b1 of feature netlens/0093, Channel graph. Unverified. Second item.");
 });
