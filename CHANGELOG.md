@@ -6,6 +6,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 - The milestone detail lists the acceptance items of its features, each with its id and feature, beside the milestone's checkpoints, each with its id, proof type and state, for a person to compare. The records do not link the two, and the plugin derives no link. The view says when the export left data out. It needs no exporter update.
 - Discover can draft a proposed decision from a feature and reviewed findings. With reviewed findings, Draft decision queues the prompt in the uniquely labelled session. Check for the answer reads a matching decision reply into editable fields before Git review. Copy and paste remain available. Project briefs still read no reply.
+- The **Needs you** card now warns that an evidence source is not connected even when it lists other rows. It used to warn only when the list was empty, so a single research row could hide that PR or release evidence was never read. Found on a Pixel 8 Pro with the pull requests file cleared.
 
 ## 0.11.13 (2026-12-20)
 
