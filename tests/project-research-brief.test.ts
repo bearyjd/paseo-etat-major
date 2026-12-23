@@ -4,7 +4,7 @@ import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectBriefGenerate } from "../shared/contracts.ts";
-import { PROJECT_BRIEF_LIMIT } from "../shared/project-brief.ts";
+import { PROJECT_BRIEF_KINDS, PROJECT_BRIEF_LIMIT } from "../shared/project-brief.ts";
 import { readProjectBrief } from "../server/project-brief-file.ts";
 import { createRunner } from "../server/runner.ts";
 import { createPlugin } from "../server/plugin.ts";
@@ -35,13 +35,83 @@ test("project brief refuses exporter versions before the reviewed v0.5.1 release
   assert.deepEqual(h.calls.map((call) => call.args), [["--version"]]);
 });
 
-test("project brief accepts 0.6.x to 0.8.x exporters and refuses 0.9.0 and 1.0.0", async () => {
-  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.8.0", true], ["0.8.9", true], ["0.5.0", false], ["0.9.0", false], ["1.0.0", false]] as const) {
+test("project brief accepts 0.6.x to 0.9.x exporters and refuses 0.10.0 and 1.0.0", async () => {
+  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.8.0", true], ["0.8.9", true], ["0.9.0", true], ["0.9.9", true], ["0.5.0", false], ["0.10.0", false], ["1.0.0", false]] as const) {
     const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
     const result = await createRunner(h.deps).generateProjectBrief(SETTINGS);
     if (ok) assert.notEqual((result as { code?: string }).code, "VERSION_UNSUPPORTED", version);
     else assert.deepEqual(result, { ok: false, code: "VERSION_UNSUPPORTED" }, version);
   }
+});
+
+const briefFor = (heading: string) => `# Project ${heading} brief\n\nProject: harbor\n\nVision: v\n`;
+const HEADINGS = { competitor: "competitor research and roadmap", comparison: "feature comparison", market: "market research" } as const;
+
+test("each brief kind passes its one fixed argument, and the default kind passes none", async () => {
+  for (const [kind, extra] of [["competitor", []], ["comparison", ["--type=comparison"]], ["market", ["--type=market"]]] as const) {
+    const h = harness((call) => ({ stdout: call.args[0] === "--version" ? "etat-major 0.9.0\n" : "" }));
+    const text = briefFor(HEADINGS[kind]);
+    const result = await createRunner({ ...h.deps, readBrief: async () => ({ ok: true, data: text }) }).generateProjectBrief(SETTINGS, kind);
+    assert.ok(result.ok, kind);
+    assert.equal(result.data, text);
+    const command = h.calls[1]!;
+    assert.deepEqual(command.args, ["research", "brief", "project:harbor", `--workspace=${WS}`, `--out=${command.options.env.HOME}/brief.md`, ...extra]);
+  }
+});
+
+test("0.8.x keeps the current brief, refuses the new kinds before running a brief, and 0.10.0 refuses every kind", async () => {
+  for (const [version, kind, ok] of [
+    ["0.8.0", "competitor", true], ["0.8.0", "comparison", false], ["0.8.9", "market", false],
+    ["0.9.0", "comparison", true], ["0.9.0", "market", true],
+    ["0.10.0", "competitor", false], ["0.10.0", "comparison", false], ["0.10.0", "market", false],
+  ] as const) {
+    const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
+    const runner = createRunner({ ...h.deps, readBrief: async () => ({ ok: true, data: briefFor(HEADINGS[kind]) }) });
+    const result = await runner.generateProjectBrief(SETTINGS, kind);
+    assert.equal(result.ok, ok, `${version} ${kind}`);
+    if (!ok) {
+      assert.deepEqual(result, { ok: false, code: "VERSION_UNSUPPORTED" });
+      assert.deepEqual(h.calls.map((call) => call.args), [["--version"]]);
+    }
+  }
+});
+
+test("a brief of another kind than the one asked for is refused", async () => {
+  for (const [asked, got] of [["comparison", "competitor"], ["competitor", "market"], ["market", "comparison"]] as const) {
+    const h = harness((call) => ({ stdout: call.args[0] === "--version" ? "etat-major 0.9.0\n" : "" }));
+    const runner = createRunner({ ...h.deps, readBrief: async () => ({ ok: true, data: briefFor(HEADINGS[got]) }) });
+    assert.deepEqual(await runner.generateProjectBrief(SETTINGS, asked), { ok: false, code: "EXPORT_FAILED" });
+  }
+});
+
+test("the brief kind is a closed set at the RPC and again in the runner, so no text reaches the command line", async () => {
+  for (const kind of PROJECT_BRIEF_KINDS) assert.equal(projectBriefGenerate.input.safeParse({ revision: "1", kind }).success, true, kind);
+  for (const kind of ["", "Market", "market ", "--out=/x", "market\n", "toString", "__proto__", null, ["market"], 1]) {
+    assert.equal(projectBriefGenerate.input.safeParse({ revision: "1", kind }).success, false, JSON.stringify(kind));
+    const h = harness((call) => ({ stdout: call.args[0] === "--version" ? "etat-major 0.9.0\n" : "" }));
+    assert.deepEqual(await createRunner(h.deps).generateProjectBrief(SETTINGS, kind as never), { ok: false, code: "EXPORT_FAILED" });
+    assert.equal(h.calls.length, 0, JSON.stringify(kind));
+  }
+});
+
+test("two kinds asked at once never share one result", async () => {
+  const h = harness((call) => (call.args[0] === "--version" ? { stdout: "etat-major 0.9.0\n" } : { hang: true }));
+  const runner = createRunner({ ...h.deps, readBrief: async () => ({ ok: true, data: briefFor(HEADINGS.market) }) });
+  const first = runner.generateProjectBrief(SETTINGS, "market");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await runner.generateProjectBrief(SETTINGS, "comparison"), { ok: false, code: "BUSY" });
+  h.calls.at(-1)!.cb(null, "", "");
+  assert.equal((await first).ok, true);
+});
+
+test("the brief RPC hands the asked kind to the runner, and no kind means the current brief", async () => {
+  const seen: unknown[] = [];
+  const plugin = fakeServer(SETTINGS);
+  const runner = { ...createRunner(harness().deps), generateProjectBrief: async (_s: unknown, kind: unknown) => (seen.push(kind), { ok: false, code: "EXPORT_FAILED" } as const) };
+  createPlugin(plugin.ctx as never, runner);
+  await plugin.call(RPC, { revision: "1", kind: "market" });
+  await plugin.call(RPC, { revision: "1" });
+  assert.deepEqual(seen, ["market", "competitor"]);
 });
 
 test("the brief RPC uses host settings, runs on demand and does not return a stale project", async () => {

@@ -51,7 +51,10 @@ interface Wiring {
   // Delays asked of setTimeout, run at once.
   delays?: number[];
   values?: () => Record<string, string>;
-  }
+  // Every address given to the host to open, and whether opening it fails.
+  opened?: string[];
+  openFails?: () => boolean;
+}
 // Planning answers `answer`; the other calls answer from `wiring`, by contract name. Discover answers an empty, valid export by default.
 function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiring: Wiring = {}) {
   const rt = hookRuntime();
@@ -73,7 +76,7 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
   };
   const modules = {
     react: rt.react,
-    "@getpaseo/plugin/client": { useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1", values: {} }), useRpc },
+    "@getpaseo/plugin/client": { openExternalUrl: async (url: string) => { wiring.opened?.push(url); if (wiring.openFails?.()) throw new Error("no browser"); }, useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1", values: {} }), useRpc },
     "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
     "../shared/contracts.ts": contracts,
     "./settings-def.ts": { clientSettings: {} },
@@ -205,6 +208,21 @@ test("empty with sources missing is a warning card with Open Settings, never the
   assert.ok(tree.some((n) => n.type === "SettingsPageStub"));
 });
 
+test("rows listed with a source missing still warn, with Open Settings, above the rows", async () => {
+  const s = screen(() => exportOf(review(1).map(task), 1));
+  let tree = await s.settle();
+  const all = texts(tree);
+  assert.ok(all.includes("Needs you (1)"));
+  assert.ok(all.includes("1 evidence source is not connected, so missing proof is not checked."));
+  assert.ok(!all.includes("Nothing needs a decision right now."));
+  const warning = tree.find((n) => JSON.stringify(n.props.style) === JSON.stringify(styles.makeStyles(sentinelTheme, { compact: true }).cardWarning) && texts(hosts(n.props.children)).includes("Needs you (1)"));
+  assert.ok(warning, "drawn as the warning card");
+  assert.equal(cardRows(tree).length, 1, "the listed row stays");
+  press(tree, "Open Settings");
+  tree = await s.settle();
+  assert.ok(tree.some((n) => n.type === "SettingsPageStub"));
+});
+
 test("empty with every source connected says nothing needs a decision, with the age", async () => {
   const tree = await screen(() => exportOf([task({ n: "0001", state: "draft" })], 0)).settle();
   const all = texts(tree);
@@ -251,7 +269,7 @@ test("the card has no control but opening, Show all, the blocked link and Open S
   const end = tree.findIndex((n) => n.props.accessibilityRole === "tablist");
   const inCard = tree.slice(start, end).filter((n) => n.type === "Pressable");
   const extras = inCard.filter((n) => !rows.includes(n)).map((n) => texts(hosts(n.props.children)).join(" "));
-  assert.deepEqual(extras, ["Show all 7", "1 task is blocked"]);
+  assert.deepEqual(extras, ["Open Settings", "Show all 7", "1 task is blocked"], "Open Settings comes with the missing-source warning");
   for (const label of extras) assert.doesNotMatch(label, dismissy);
   // Rows are named by their kind, id, title and reason, never by an action.
   for (const row of rows) {
@@ -518,7 +536,7 @@ test("the Discover tab is opened exactly as before: same props plus the optional
   tree = await s.settle();
   press(tree, "Discover");
   tree = await s.settle();
-  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["focusDecision", "nowMs", "onOpenSettings", "onOpenTask", "send", "styles"]);
+  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["awaited", "focusDecision", "focusFinding", "focusResearch", "nowMs", "onDraft", "onFindingShown", "onOpenSettings", "onOpenTask", "onRefreshed", "send", "styles"]);
   assert.equal(s.seen.discover!.focusDecision, null);
   assert.ok(!texts(tree).some((t) => t.startsWith("Needs you")), "the card belongs to Planning");
 });
@@ -531,7 +549,7 @@ test("the card has no control but opening, Show all, the blocked link and Open S
   const end = tree.findIndex((n) => n.props.accessibilityRole === "tablist");
   const rows = cardRows(tree);
   const extras = tree.slice(start, end).filter((n) => n.type === "Pressable" && !rows.includes(n)).map((n) => texts(hosts(n.props.children)).join(" "));
-  assert.deepEqual(extras, ["Show all 7", "4 tasks are blocked"]);
+  assert.deepEqual(extras, ["Open Settings", "Show all 7", "4 tasks are blocked"], "Open Settings comes with the missing-source warning");
   for (const label of extras) assert.doesNotMatch(label, dismissy);
   for (const n of tree.slice(start, end)) for (const key of Object.keys(n.props)) assert.doesNotMatch(key, /swipe|drag|pan|longPress|onPressIn|onPressOut/i);
 });
@@ -975,4 +993,144 @@ test("the card itself sanitizes a hand-built row, so raw id, title and detail ne
   assert.doesNotMatch(out, /[\u202e\u0007]/u);
   assert.ok(rowText(r, 2).length <= 200);
   assert.ok(rowText(r, 1).length <= 256 * 2 + 3);
+});
+
+// Proposals that no detail screen follows (decision, source review, Brainstorm, acceptance and dependency edits).
+const followed = (...proposals: object[]) => ({ ...pending(...proposals), repository: "example/project" });
+const NUMBERED = { decision: "Decision 0050", "source-review": "Research 0050", brainstorm: "Research 0050 and proposed roadmap" };
+const pullUrl = (n: number) => `https://github.com/example/project/pull/${n}`;
+
+test("each followed proposal is a row that opens its pull request, one check per Planning refresh and nothing opened by itself", async () => {
+  const log: string[] = [];
+  const opened: string[] = [];
+  const delays: number[] = [];
+  const plan = exportOf([ready("0003")], 0, { features: [{ id: `${P}/0092`, title: "Feature 92", outcome: null, status: "planned", state: "ready", tasks: [], architecture: [] }] });
+  const s = screen(() => plan, {}, { log, opened, delays, proposals: () => followed(
+    ...Object.keys(NUMBERED).map((kind, i) => ({ kind, subject: "0050", number: 31 + i, state: "draft" })),
+    { kind: "task", subject: `${P}/0003`, fields: ["acceptance"], number: 34, state: "open" }, { kind: "feature", subject: `${P}/0092`, fields: ["acceptance"], number: 35, state: "open" },
+    { kind: "task", subject: `${P}/0404`, fields: ["depends_on"], number: 36, state: "open" }) });
+  let tree = await s.settle();
+  press(tree, "Show all 6");
+  tree = await s.settle();
+  assert.deepEqual([...titles(tree)], [...Object.values(NUMBERED), "Task 0003", "Feature 92", `${P}/0404`]);
+  assert.deepEqual(opened, []);
+  const rows = cardRows(tree);
+  for (const [i, row] of rows.entries()) {
+    assert.match(String(row.props.accessibilityLabel), /Opens the pull request on GitHub$/);
+    assert.ok((row.props.style as { minHeight: number }).minHeight >= 48);
+    (row.props.onPress as () => void)();
+    await s.flush();
+    assert.equal(opened.at(-1), pullUrl(31 + i));
+  }
+  assert.equal(rowText(rows[3]!, 1), `#34 · ${P}/0003`);
+  assert.equal(opened.length, 6);
+  assert.equal(count(log, "proposals.pending"), 1);
+  assert.deepEqual(delays, []);
+  press(await s.settle(), "Refresh");
+  await s.settle();
+  assert.equal(count(log, "proposals.pending"), 2);
+});
+
+test("an unreadable followed proposal is a row that says so, never merged or closed; a refresh that reads it replaces it", async () => {
+  let state = "unavailable";
+  const s = screen(() => exportOf([ready("0003")]), {}, { proposals: () => followed({ kind: "decision", subject: "0050", number: 31, state }) });
+  const tree = await s.settle();
+  const [reason] = texts(hosts(cardRows(tree)[0]!.props.children));
+  assert.equal(reason, "The status of your decision proposal PR #31 could not be read. Open it on GitHub to check");
+  assert.ok(texts(tree).includes(PROPOSAL_FAILED));
+  state = "open";
+  press(tree, "Refresh");
+  assert.match(texts(hosts(cardRows(await s.settle())[0]!.props.children))[0]!, /^Your decision proposal PR #31 is open\./);
+});
+
+test("when GitHub cannot be opened the row shows the address to copy, until a tap that works", async () => {
+  let fails = true;
+  const s = screen(() => exportOf([ready("0003")]), {}, { opened: [], openFails: () => fails, proposals: () => followed({ kind: "decision", subject: "0050", number: 31, state: "open" }) });
+  pressRow(await s.settle(), "Decision 0050");
+  let tree = await s.settle();
+  assert.ok(texts(tree).includes("Could not open GitHub. Use this link."));
+  assert.equal(tree.find((n) => n.type === "Text" && texts([n])[0] === pullUrl(31))!.props.selectable, true);
+  fails = false;
+  pressRow(tree, "Decision 0050");
+  tree = await s.settle();
+  assert.ok(!texts(tree).includes(pullUrl(31)));
+});
+
+// Merged proposals whose change is not known to be in the workspace.
+const BEHIND = "This merged change is not in the workspace yet. Pull the workspace on the host, then tap Refresh.";
+const UNKNOWN = "It could not be told whether the workspace has this merged change.";
+const MERGED_KINDS: [string, object, string][] = [
+  ["proposal PR", { kind: "review", subject: `${P}/0003` }, "Task 0003"],
+  ["proposal PR", { kind: "milestone", subject: `${P}/m1` }, "First"],
+  ["decision proposal PR", { kind: "decision", subject: "0050" }, "Decision 0050"],
+  ["source review PR", { kind: "source-review", subject: "0007" }, "Research 0007"],
+  ["Brainstorm proposal PR", { kind: "brainstorm", subject: "0008" }, "Research 0008 and proposed roadmap"],
+  ["acceptance list edit PR", { kind: "task", subject: `${P}/0003`, fields: ["acceptance"] }, "Task 0003"],
+  ["dependency edit PR", { kind: "task", subject: `${P}/0003`, fields: ["depends_on"] }, "Task 0003"],
+  ["acceptance list edit PR", { kind: "feature", subject: `${P}/0001`, fields: ["acceptance"] }, "Feature one"],
+];
+const withMilestone = () => exportOf([ready("0003")], 0, {
+  features: [{ id: `${P}/0001`, title: "Feature one", status: "planned", state: "planned", outcome: "", tasks: [], architecture: [] }],
+  roadmap: { complete: true, omitted: { milestones: 0, task_details: 0, feature_details: 0 }, task_details: [], feature_details: [],
+    milestones: [{ id: `${P}/m1`, title: "First", outcome: "O", horizon: "now", target_date: null, task_ids: [`${P}/0003`], feature_ids: [`${P}/0001`], checkpoints: [] }] },
+});
+
+test("every kind of merged proposal says that its change is not in the workspace and what to do; one that cannot be told says so", async () => {
+  for (const [name, entry, title] of MERGED_KINDS) for (const [workspace, note] of [["behind", BEHIND], ["unknown", UNKNOWN]] as const) {
+    const s = screen(withMilestone, {}, { proposals: () => pending({ ...entry, number: 41, state: "merged", workspace }) });
+    const tree = await s.settle();
+    const row = cardRows(tree)[0]!;
+    assert.equal(rowTitle(row), title);
+    const [reason] = texts(hosts(row.props.children));
+    assert.ok(reason!.startsWith(`Your ${name} #41 is merged on GitHub. ${note}`), reason);
+    assert.ok(reason!.includes("Pull the workspace on the host, then tap Refresh."), reason);
+    assert.ok(reason!.endsWith("A merged PR is not human acceptance"));
+    // Large text: the row grows, because neither it nor its reason has a fixed height or a line limit.
+    assert.equal(hosts(row.props.children)[0]!.props.numberOfLines, undefined);
+    assert.equal((row.props.style as { height?: number }).height, undefined);
+    assert.ok((row.props.style as { minHeight: number }).minHeight >= 48);
+    assert.ok(!texts(tree).includes(CALM));
+  }
+});
+
+test("a merged proposal opens its record, never GitHub, and a refresh after the pull removes the row and keeps the place", async () => {
+  for (const [, entry, title] of MERGED_KINDS) {
+    const { kind, subject } = entry as { kind: string; subject: string };
+    const seen: { milestone: Props | null } = { milestone: null };
+    const opened: string[] = [];
+    let pulled = false;
+    const s = screen(withMilestone, { "./MilestoneView.tsx": { MilestoneView: (p: Props) => ((seen.milestone = p), { type: "MilestoneStub", props: {} }) } },
+      { opened, proposals: () => (pulled ? pending() : pending({ ...entry, number: 41, state: "merged", workspace: "behind" })) });
+    pressRow(await s.settle(), title);
+    let tree = await s.settle();
+    const place = () => kind === "review" ? (texts(tree).includes("Back to list") ? (s.seen.trace!.task as { id: string }).id : null)
+      : tree.some((n) => n.type === "MilestoneStub") ? seen.milestone!.focus
+      : tree.some((n) => n.type === "DiscoverViewStub") ? JSON.stringify([s.seen.discover!.focusDecision, s.seen.discover!.focusResearch, s.seen.discover!.awaited]) : null;
+    const wanted = kind === "review" ? subject : kind === "decision" ? JSON.stringify([subject, null, true]) : kind === "source-review" || kind === "brainstorm" ? JSON.stringify([null, subject, true]) : `${P}/m1`;
+    assert.equal(place(), wanted, kind);
+    pulled = true;
+    if (tree.some((n) => n.type === "DiscoverViewStub")) (s.seen.discover!.onRefreshed as () => void)();
+    else press(tree, "Refresh");
+    tree = await s.settle();
+    assert.equal(place(), wanted, `${kind} after the refresh`);
+    press(tree, kind === "review" ? "Back to list" : "Board");
+    tree = await s.settle();
+    assert.deepEqual([...titles(tree)], [], kind);
+    assert.deepEqual(opened, []);
+  }
+});
+
+test("a merged record does not follow the person to another tab", async () => {
+  const s = screen(withMilestone, {}, { proposals: () => pending({ kind: "decision", subject: "0050", number: 41, state: "merged", workspace: "behind" }) });
+  pressRow(await s.settle(), "Decision 0050");
+  press(await s.settle(), "Board");
+  press(await s.settle(), "Discover");
+  await s.settle();
+  assert.deepEqual([s.seen.discover!.focusDecision, s.seen.discover!.focusResearch, s.seen.discover!.awaited], [null, null, false]);
+});
+
+test("a merged task edit whose task is in no milestone opens the task", async () => {
+  const s = screen(() => exportOf([ready("0003")]), {}, { proposals: () => pending({ kind: "task", subject: `${P}/0003`, fields: ["acceptance"], number: 41, state: "merged", workspace: "behind" }) });
+  pressRow(await s.settle(), "Task 0003");
+  assert.ok(texts(await s.settle()).includes("Back to list"));
 });

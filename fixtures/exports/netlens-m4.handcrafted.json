@@ -1,0 +1,77 @@
+{
+  "_note": "HAND-CRAFTED from the public NetLens m4 milestone and feature 0092. Not exporter output.",
+  "components": [],
+  "features": [
+    {
+      "architecture": [],
+      "id": "netlens/0092",
+      "outcome": "Label cached results with their age when known and show whether a refresh is running, succeeded, or failed.",
+      "state": "proposed",
+      "status": "proposed",
+      "tasks": [],
+      "title": "Wi-Fi Analyzer scan freshness"
+    }
+  ],
+  "issues": [],
+  "project": "netlens",
+  "roadmap": {
+    "complete": true,
+    "omitted": {},
+    "milestones": [
+      {
+        "id": "netlens/m4",
+        "title": "Make Wi-Fi scan freshness visible",
+        "horizon": "now",
+        "outcome": "On a real Android phone, users can distinguish a fresh scan from cached results and from a scan with no usable results.",
+        "target_date": null,
+        "task_ids": [],
+        "feature_ids": [
+          "netlens/0092"
+        ],
+        "checkpoints": [
+          {
+            "id": "c1",
+            "title": "Checks cover fresh results, a failed refresh with cached results, and the absence of scan data",
+            "proof": "check",
+            "state": "unverified",
+            "proofs": []
+          },
+          {
+            "id": "c2",
+            "title": "Maintainer verifies refresh feedback and TalkBack announcements on a phone",
+            "proof": "acceptance",
+            "state": "unverified",
+            "proofs": []
+          }
+        ]
+      }
+    ],
+    "task_details": [],
+    "feature_details": [
+      {
+        "id": "netlens/0092",
+        "acceptance": [
+          {
+            "id": "a1",
+            "text": "On a successful refresh, show the new results and their capture time.",
+            "state": "unverified"
+          },
+          {
+            "id": "a2",
+            "text": "If a refresh fails and cached results remain, keep their original capture time and identify them as earlier results in text.",
+            "state": "unverified"
+          },
+          {
+            "id": "a3",
+            "text": "With no cached data, show an empty state with the available recovery action. Announce refresh outcomes through TalkBack.",
+            "state": "unverified"
+          }
+        ]
+      }
+    ]
+  },
+  "schema": "etat-major/planning@1",
+  "sources": [],
+  "tasks": [],
+  "version": 1
+}

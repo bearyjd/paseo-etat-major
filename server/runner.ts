@@ -9,7 +9,8 @@ import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-sche
 import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
-import { ProjectBriefText, supportsProjectBrief } from "../shared/project-brief.ts";
+import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, showUnseen, type ContextPackResult } from "../shared/context-pack-contract.ts";
+import { DEFAULT_BRIEF_KIND, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
 import { ANSWER_LIMIT, IMPORT_PATCH_LIMIT, IMPORT_FIELD_ERROR_LIMIT, supportsResearchImport, type ImportPreviewResult } from "../shared/research-import-contract.ts";
 import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { PATCH_LIMIT } from "../shared/review-contract.ts";
@@ -90,6 +91,8 @@ interface View<T> {
   readonly parse: (text: string, project: string) => { readonly ok: true; readonly data: T } | ExportFailure;
   // An exit 2 whose stderr matches this means the installed exporter lacks the command.
   readonly unsupported?: { readonly stderr: RegExp; readonly code: ErrorCode };
+  // Set only for the research brief.
+  readonly briefKind?: ProjectBriefKind;
 }
 
 const PLANNING: View<PlanningPayload> = { name: "planning", inputs: ["prs", "releases"], parse: parsePlanningJson };
@@ -102,15 +105,24 @@ const DISCOVER: View<DiscoverPayload> = {
   unsupported: { stderr: /^etat-major(?: export)?: error: argument \w+: invalid choice: '(?:export|discover)'/m, code: "DISCOVER_UNSUPPORTED" },
 };
 
-const PROJECT_BRIEF: View<string> = {
+// Per brief kind: the title État-major writes, and the fixed argument that selects it. The default kind has none, so it
+// runs as before on every exporter.
+const BRIEFS: ReadonlyMap<ProjectBriefKind, { readonly title: string; readonly args: readonly string[] }> = new Map([
+  ["competitor", { title: "competitor research and roadmap", args: [] }],
+  ["comparison", { title: "feature comparison", args: ["--type=comparison"] }],
+  ["market", { title: "market research", args: ["--type=market"] }],
+]);
+
+const projectBriefView = (briefKind: ProjectBriefKind, title: string): View<string> => ({
   name: "research-brief",
   inputs: [],
+  briefKind,
   parse(text, project) {
     const parsed = ProjectBriefText.safeParse(text);
-    const header = `# Project competitor research and roadmap brief\n\nProject: ${project}\n`;
+    const header = `# Project ${title} brief\n\nProject: ${project}\n`;
     return parsed.success && parsed.data.startsWith(header) ? { ok: true, data: parsed.data } : fail("EXPORT_FAILED");
   },
-};
+});
 
 // node's execFile silently drops `detached`, so the child would stay in our process group and a
 // group kill could not reach grandchildren. spawn honours it; this adapter keeps execFile semantics
@@ -223,8 +235,8 @@ function parseVersion(stdout: string): string | undefined {
   const m = VERSION_RE.exec(stdout);
   if (!m) return undefined;
   const [major, minor] = [Number(m[1]), Number(m[2])];
-  // Supported range: >=0.1.0 <0.9.0. Each export also validates its schema marker and payload.
-  return major === 0 && minor >= 1 && minor <= 8 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
+  // Supported range: >=0.1.0 <0.10.0. Each export also validates its schema marker and payload.
+  return major === 0 && minor >= 1 && minor <= 9 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
 }
 
 export const ROADMAP_PROPOSAL_SCHEMA = "etat-major/roadmap-proposal@1";
@@ -298,7 +310,10 @@ export interface Runner {
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
   // `export discover`: workspace and project only; the recorded input files are not read.
   exportDiscover(settings: RunnerSettings): Promise<ExportResult<DiscoverPayload>>;
-  generateProjectBrief(settings: RunnerSettings): Promise<ExportResult<string>>;
+  // `research brief`. Kinds other than the default need exporter 0.9.0 or newer.
+  generateProjectBrief(settings: RunnerSettings, kind?: ProjectBriefKind): Promise<ExportResult<string>>;
+  // `task context`: one task's Markdown pack, with the same recorded inputs as the Planning export. One runs at a time.
+  taskContext(settings: RunnerSettings, task: string): Promise<ContextPackResult>;
 }
 
 export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
@@ -330,9 +345,10 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       const v = await checkVersion(exe, identity, ws, home);
       if (!("version" in v)) return v;
       const briefFile = view.name === "research-brief" ? join(home, "brief.md") : null;
-      if (briefFile && !supportsProjectBrief(v.version)) return fail("VERSION_UNSUPPORTED");
+      const kind = view.briefKind ?? DEFAULT_BRIEF_KIND;
+      if (briefFile && !(kind === DEFAULT_BRIEF_KIND ? supportsProjectBrief : supportsBriefKinds)(v.version)) return fail("VERSION_UNSUPPORTED");
       const args = briefFile
-        ? ["research", "brief", `project:${project}`, `--workspace=${ws}`, `--out=${briefFile}`]
+        ? ["research", "brief", `project:${project}`, `--workspace=${ws}`, `--out=${briefFile}`, ...BRIEFS.get(kind)!.args]
         : ["export", view.name, "--json", `--workspace=${ws}`, `--project=${project}`, ...inputs];
       const o = await runChild(d, exe, args, ws, home);
       if (o.kind === "timeout" || o.kind === "toolarge") return fail(OUTCOME_CODE[o.kind]);
@@ -371,7 +387,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
         if (!file.ok) return fail(file.code);
         inputs.push(`--${name}=${file.realpath}`);
       }
-      const key = [view.name, exe.realpath, ws.realpath, s.project, ...inputs].join("\0");
+      const key = [view.name, view.briefKind ?? "", exe.realpath, ws.realpath, s.project, ...inputs].join("\0");
       // The key names the view, so a joined promise always carries this view's payload type.
       if (inflight) return inflight.key === key ? (inflight.promise as Promise<ExportResult<T>>) : fail("BUSY");
       const promise = exportOnce(view, exe.realpath, `${exe.mtimeMs}:${exe.size}:${exe.ino}`, ws.realpath, s.project, inputs)
@@ -562,6 +578,42 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  let packRunning = false;
+
+  async function taskContext(s: RunnerSettings, task: string): Promise<ContextPackResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    if (packRunning) return { ok: false, code: "busy" };
+    packRunning = true;
+    try {
+      if (!s.project || !task.startsWith(`${s.project}/`)) return failed;
+      const inputs: string[] = [];
+      for (const name of PLANNING.inputs) {
+        if (!s[name]) continue;
+        const file = await validateInputFile(s[name], { fs: d.fs });
+        if (!file.ok) return { ok: false, code: "input-invalid" };
+        inputs.push(`--${name}=${file.realpath}`);
+      }
+      const o = await withScope(s, ({ exe, ws, home }) => runChild(d, exe, ["task", "context", `task:${task}`, `--workspace=${ws}`, ...inputs], ws, home));
+      if (!o || o.kind === "spawn") return failed;
+      if (o.kind === "timeout") return { ok: false, code: "timeout" };
+      if (o.kind === "toolarge") return { ok: false, code: "too-large" };
+      if (o.kind === "ok") {
+        const pack = showUnseen(o.stdout);
+        if (pack.text.length > PACK_LIMIT) return { ok: false, code: "too-large" };
+        return ContextPackText.safeParse(pack.text).success ? { ok: true, ...pack, preparedAt: d.now().toISOString() } : failed;
+      }
+      if (o.status !== 2) return failed;
+      // The argument parser's own words, not a version number: a development build has the command before its version changes.
+      if (/^etat-major(?: task)?: error: argument \w+: invalid choice: '(?:task|context)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };
+      const message = refusalOf(o.stderr, PACK_MESSAGE_LIMIT);
+      return { ok: false, code: "refused", ...(message ? { message } : {}) };
+    } catch {
+      return failed;
+    } finally {
+      packRunning = false;
+    }
+  }
+
   async function propose(s: RunnerSettings, command: "milestone" | "record", body: Readonly<Record<string, unknown>>): Promise<ProposalResult> {
     const failed = { ok: false, code: "failed" } as const;
     try {
@@ -609,8 +661,12 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     previewRoadmap,
     previewImport,
     previewRoadmapWithImport,
+    taskContext,
     exportPlanning: (s) => run(PLANNING, s),
     exportDiscover: (s) => run(DISCOVER, s),
-    generateProjectBrief: (s) => run(PROJECT_BRIEF, s),
+    generateProjectBrief: async (s, kind = DEFAULT_BRIEF_KIND) => {
+      const brief = BRIEFS.get(kind);
+      return brief ? run(projectBriefView(kind, brief.title), s) : fail("EXPORT_FAILED");
+    },
   };
 }

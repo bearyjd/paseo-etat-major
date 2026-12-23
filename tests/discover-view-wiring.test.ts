@@ -39,7 +39,7 @@ function host(reply: (name: string) => unknown) {
   return { rt, calls, modules };
 }
 
-function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: () => Promise<T>) => Promise<T>) {
+function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: () => Promise<T>) => Promise<T>, extra: Props = {}) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
     ...(exportLane ? { "./planning-features.ts": { useExportLane: () => exportLane } } : {}),
@@ -52,7 +52,7 @@ function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: ()
     "./TraceSections.tsx": { DeliverySection: () => null },
   });
   const opened: string[] = [];
-  const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => opened.push("settings") };
+  const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => opened.push("settings"), ...extra };
   return { ...h, opened, render: () => h.rt.render(DiscoverView, props), settle: () => h.rt.settle(DiscoverView, props) };
 }
 const alerts = (tree: Node[]) => tree.filter((n) => n.props.accessibilityRole === "alert").map((n) => texts(hosts(n.props.children)));
@@ -360,6 +360,7 @@ test("DiscoverView hands the brief the configured project and this host's naviga
     const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => {}, send: withSend ? { hostId: "host-1", openAgent } : null };
     await h.rt.settle(DiscoverView, props);
     const last = seen[seen.length - 1]!;
+    assert.equal(last.version, ok().version, "the exporter version decides which brief kinds are offered");
     assert.deepEqual(withSend ? { ...(last.send as object) } : last.send, withSend ? { hostId: "host-1", openAgent, project: "harbor" } : null);
   }
 });
@@ -369,4 +370,134 @@ test("DiscoverView draws one reload button: Refresh, and Try again while its loa
     .flatMap((n) => texts(hosts(n.props.children))).filter((l) => ["Refresh", "Try again", "Refreshing", "Trying again"].includes(l));
   assert.deepEqual(label(await discoverView(() => ok()).settle()), ["Refresh"]);
   assert.deepEqual(label(await discoverView(() => failed("TIMEOUT")).settle()), ["Try again"]);
+});
+
+// A record of a merged proposal: it is asked for before the workspace has it.
+const without = (id: string) => { const data = recorded(); return ok({ ...data, decisions: data.decisions.filter((d) => d.id !== id), research: data.research.filter((r) => r.id !== id) }); };
+for (const [what, prop, id] of [["decision", "focusDecision", "0002"], ["research record", "focusResearch", "0002"]] as const) {
+  test(`a merged ${what} that is not in the export says what to do, and opens by itself after the refresh that brings it`, async () => {
+    let pulled = false;
+    let refreshed = 0;
+    const v = discoverView(() => (pulled ? ok() : without(id)), undefined, { [prop]: id, awaited: true, onRefreshed: () => { refreshed += 1; } });
+    const note = `${what === "decision" ? "Decision" : "Research record"} ${id} is not in this export yet. Pull the workspace on the host, then tap Refresh. It opens here once the export has it.`;
+    let tree = await v.settle();
+    assert.ok(texts(tree).includes(note));
+    press(tree, "Refresh");
+    tree = await v.settle();
+    assert.ok(texts(tree).includes(note), "refreshed before the pull: still waiting");
+    pulled = true;
+    press(tree, "Refresh");
+    tree = await v.settle();
+    assert.ok(!texts(tree).includes(note));
+    assert.ok(texts(tree).includes("Back to list"));
+    if (what === "decision") assert.ok(texts(tree).some((line) => line.startsWith("Should Harbor send a text message")));
+    else assert.ok(texts(tree).includes("review form 0002 1"));
+    assert.equal(refreshed, 2);
+  });
+}
+
+test("choosing another section stops waiting for a merged record", async () => {
+  let pulled = false;
+  const v = discoverView(() => (pulled ? ok() : without("0002")), undefined, { focusDecision: "0002", awaited: true });
+  const tab = (await v.settle()).find((n) => n.props.accessibilityRole === "tab" && texts(hosts(n.props.children)).some((t) => t.startsWith("Research")))!;
+  (tab.props.onPress as () => void)();
+  pulled = true;
+  press(await v.settle(), "Refresh");
+  assert.ok(!texts(await v.settle()).includes("Back to list"));
+});
+
+const openResearch = async (v: ReturnType<typeof discoverView>, at: number) => {
+  const data = recorded();
+  press(await v.settle(), `Research ${data.research.length}`);
+  press(await v.settle(), data.research[at]!.title);
+  return v.settle();
+};
+
+test("a reviewed finding offers a draft; an unreviewed or superseded record says why not", async () => {
+  const drafts: { ref: string }[] = [];
+  const v = discoverView(() => ok(), undefined, { onDraft: (cite: { ref: string }) => drafts.push(cite) });
+  const tree = await openResearch(v, 0);
+  press(tree, "Draft from this finding");
+  assert.deepEqual(drafts.map((d) => d.ref), ["research:0001#f1"]);
+  const offer = tree.find((n) => n.type === "Pressable" && n.props.accessibilityLabel === "Draft a feature or milestone from finding f1")!;
+  assert.ok((offer.props.style as { minHeight: number }).minHeight >= 48);
+  for (const [at, word] of [[1, "unreviewed"], [2, "superseded"]] as const) {
+    const blocked = texts(await openResearch(discoverView(() => ok(), undefined, { onDraft: () => {} }), at));
+    assert.ok(blocked.some((t) => t.startsWith(`This record is ${word}, so its findings cannot start a draft.`)), word);
+    assert.ok(!blocked.includes("Draft from this finding"));
+  }
+});
+
+test("returning opens the same record with the finding marked, and says when it is gone", async () => {
+  const shown: unknown[] = [];
+  const back = { focusResearch: "0001", focusFinding: "f1", onDraft: () => {}, onFindingShown: (node: unknown) => shown.push(node) };
+  const tree = await discoverView(() => ok(), undefined, back).settle();
+  assert.ok(texts(tree).includes(recorded().research[0]!.title));
+  const marked = tree.filter((n) => typeof n.props.onLayout === "function");
+  assert.equal(marked.length, 1);
+  assert.equal(texts(hosts(marked[0]!.props.children))[0], "You came from this finding.");
+  const node = {};
+  (marked[0]!.props.ref as (n: unknown) => void)(node);
+  (marked[0]!.props.onLayout as () => void)();
+  assert.deepEqual(shown, [node]);
+
+  const data = recorded();
+  const without = { ...data, research: data.research.map((r) => ({ ...r, findings: [] })) };
+  assert.ok(texts(await discoverView(() => ok(without), undefined, back).settle()).includes("Finding f1 is no longer in research 0001."));
+  assert.ok(texts(await discoverView(() => ok({ ...data, research: [] }), undefined, back).settle()).includes("Research record 0001 is not in this export."));
+});
+
+test("a draft from a finding opens Brainstorm with its citation at the top, and closing scrolls back to that finding once", async () => {
+  const h = host(() => failed("NOT_CONFIGURED"));
+  let walkProps: Props = {};
+  let discoverProps: Props = {};
+  const { PlanningScreen } = load("PlanningScreen.tsx", {
+    ...h.modules,
+    "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
+    "./BrainstormWalk.tsx": { BrainstormView: (p: Props) => ((walkProps = p), { type: "BrainstormStub", props: {} }) },
+    "./DiscoverView.tsx": { DiscoverView: (p: Props) => ((discoverProps = p), { type: "DiscoverViewStub", props: {} }) },
+    "./TraceSections.tsx": { TaskTraceSection: () => null },
+    "./TaskSessionAction.tsx": { TaskSessionAction: () => null },
+    "./TaskReviewWorkflow.tsx": { TaskReviewWorkflow: () => null },
+    "./TaskAcceptance.tsx": { TaskAcceptance: () => null },
+    "./SettingsPage.tsx": { SettingsPage: () => null },
+    "./ProjectSwitcher.tsx": { ProjectSwitcher: () => null },
+    "./project-switch.ts": projectSwitch,
+    "./MilestoneView.tsx": { MilestoneView: () => null },
+    "./FeatureArchitecture.tsx": { FeatureArchitecture: () => null },
+    "./styles.ts": styles,
+    "./summary-store.ts": summaryStore,
+  }, { setInterval: () => 0, clearInterval: () => {} });
+  const props: Props = { params: {}, host: { id: "test-host" }, theme: sentinelTheme, layout: { compact: true } };
+  const settle = () => h.rt.settle(PlanningScreen, props);
+  const scrolls: number[] = [];
+  press(await settle(), "Discover");
+  let tree = await settle();
+  const scroller = tree.find((n) => n.type === "ScrollView")!;
+  (scroller.props.ref as { current: unknown }).current = { scrollTo: (o: { y: number }) => scrolls.push(o.y) };
+  (hosts(scroller.props.children)[0]!.props.ref as { current: unknown }).current = {};
+  assert.equal(discoverProps.focusResearch, null);
+
+  const cite = { ref: "research:0001#f1", researchId: "0001", findingId: "f1" };
+  (discoverProps.onDraft as (c: unknown) => void)(cite);
+  tree = await settle();
+  assert.ok(tree.some((n) => n.type === "BrainstormStub"));
+  assert.equal(walkProps.cite, cite);
+  assert.deepEqual(scrolls, [0]);
+  (walkProps.onClose as () => void)();
+  tree = await settle();
+  assert.ok(tree.some((n) => n.type === "DiscoverViewStub"));
+  assert.deepEqual([discoverProps.focusResearch, discoverProps.focusFinding, discoverProps.focusDecision, discoverProps.awaited], ["0001", "f1", null, false]);
+  const node = { measureLayout: (_to: unknown, done: (x: number, y: number) => void) => done(0, 640) };
+  (discoverProps.onFindingShown as (n: unknown) => void)(node);
+  (discoverProps.onFindingShown as (n: unknown) => void)(node);
+  assert.deepEqual(scrolls, [0, 640], "later layout changes do not move the page");
+
+  // Any other way into Brainstorm or Discover carries no citation.
+  press(tree, "Brainstorm");
+  await settle();
+  assert.equal(walkProps.cite, null);
+  (walkProps.onClose as () => void)();
+  await settle();
+  assert.equal(discoverProps.focusResearch, null);
 });

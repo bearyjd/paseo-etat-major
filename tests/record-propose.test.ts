@@ -103,7 +103,7 @@ test("the RPC asks État-major with the exported revision and reports stale, uns
   let reply: Awaited<ReturnType<Parameters<typeof createPlugin>[1]["proposeRecord"]>> = { ok: true, patch: patch(`tasks/${exported.project}/${taskId.split("/")[1]}-x.md`) };
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.6.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async (_s, p) => (asked.push(p), reply),
   }, () => Date.UTC(2026, 11, 6, 12), { readConfig: async () => undefined, createDraft: async () => { throw new Error("no"); } });
@@ -124,7 +124,7 @@ test("the RPC asks État-major with the exported revision and reports stale, uns
   const plain = fakeServer({ executable: "/test/etat-major", workspace: "/tmp", project: exported.project });
   const stopPlain = createPlugin(plain.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: exported, exportedAt: "2026-12-06T12:00:00Z", version: "0.5.1" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => { throw new Error("must not ask"); },
   }, () => Date.UTC(2026, 11, 6, 12), { readConfig: async () => undefined, createDraft: async () => { throw new Error("no"); } });

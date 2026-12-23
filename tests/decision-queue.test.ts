@@ -83,7 +83,7 @@ test("the live-shaped fixture yields exactly the rows spec section 3 lists", () 
 test("the queue carries no action, verdict, score, dismiss or seen field", () => {
   const r = q(LIVE_PLAN, LIVE_DISC);
   assert.deepEqual(Object.keys(r).sort(), ["blockedCount", "incomplete", "partial", "rows", "sourcesMissing"]);
-  const allowed = ["detail", "id", "key", "kind", "kindLabel", "linkId", "proposal", "reasons", "title", "type", "typeLabel", "types"];
+  const allowed = ["detail", "id", "key", "kind", "kindLabel", "linkId", "proposal", "reasons", "title", "type", "typeLabel", "types", "url"];
   for (const row of r.rows) assert.deepEqual(Object.keys(row).sort(), allowed);
 });
 
@@ -285,7 +285,7 @@ test("the module stays pure: no React, no server, no component imports", async (
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../client/decision-queue.ts", import.meta.url), "utf8");
   const specs = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(specs.sort(), ["../shared/sanitize.ts", "./discover-view-model.ts", "./links.ts", "./view-model.ts"]);
+  assert.deepEqual(specs.sort(), ["../shared/sanitize.ts", "./discover-view-model.ts", "./links.ts", "./merged-note.ts", "./view-model.ts"]);
 });
 
 // Slice 4: which detail a proposal row opens, and the planning-only count the sidebar uses.
@@ -308,6 +308,32 @@ test("4 proposal rows say which record they open; a subject that is not a plain 
 test("merged, closed and unavailable proposals never become rows, whatever record they name", () => {
   for (const state of ["merged", "closed", "unavailable"] as const) {
     assert.equal(q({}, null, [{ state, number: 3, title: "x", kind: "review", subject: `${P}/0012` }]).rows.length, 0, state);
+  }
+});
+
+// Proposals that no detail screen follows: their row opens the pull request.
+const PULL = "https://github.com/example/project/pull/7";
+const FOLLOWED: [ProposalState["kind"] & string, readonly ("acceptance" | "depends_on")[] | undefined, string][] = [
+  ["decision", undefined, "decision proposal"], ["source-review", undefined, "source review"], ["brainstorm", undefined, "Brainstorm proposal"],
+  ["task", ["acceptance"], "acceptance list edit"], ["task", ["depends_on"], "dependency edit"], ["task", ["acceptance", "depends_on"], "acceptance list and dependency edit"], ["feature", ["acceptance"], "acceptance list edit"],
+];
+test("4 followed proposals: each kind is named, opens its pull request, and never reads as accepted", () => {
+  for (const [kind, fields, name] of FOLLOWED) {
+    const p = (state: ProposalState["state"]): ProposalState => ({ state, number: 7, title: "T", kind, subject: "0003", url: PULL, ...(fields ? { fields } : {}) });
+    const row = q({}, null, [p("draft")]).rows[0]!;
+    assert.deepEqual([row.type, row.kindLabel, row.url, row.linkId, row.proposal], [4, "Proposal", PULL, null, null], name);
+    assert.deepEqual(row.reasons, [`Your ${name} PR #7 is a draft. Merge it on GitHub, then pull the workspace on the host. A merged PR is not human acceptance`]);
+    assert.match(q({}, null, [p("open")]).rows[0]!.reasons[0]!, / PR #7 is open\./);
+    for (const state of ["merged", "closed"] as const) assert.equal(q({}, null, [p(state)]).rows.length, 0, state);
+    const unknown = q({}, null, [p("unavailable")]).rows[0]!.reasons;
+    assert.deepEqual(unknown, [`The status of your ${name} PR #7 could not be read. Open it on GitHub to check`]);
+    assert.doesNotMatch(unknown[0]!, /merged|closed|open\.|draft/i);
+  }
+});
+
+test("4 followed proposals: only a plain GitHub pull request address is ever opened", () => {
+  for (const url of [undefined, "", "javascript:alert(1)", "http://github.com/a/b/pull/1", "https://github.com.evil.example/a/b/pull/1", "https://github.com/a/b/pull/1?x=1", "https://github.com/a/b/pull/0", `${PULL}\n`, "https://github.com/a/../pull/1"]) {
+    assert.equal(q({}, null, [{ state: "open", number: 7, title: "T", kind: "decision", subject: "0003", ...(url === undefined ? {} : { url }) }]).rows[0]!.url, null, url);
   }
 });
 

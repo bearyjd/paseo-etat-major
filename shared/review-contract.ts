@@ -73,6 +73,10 @@ export const reviewPrepareEditor = defineRpc({
 export const ReviewPullState = z.enum(["draft", "open", "merged", "closed", "unavailable"]);
 export type ReviewPullState = z.infer<typeof ReviewPullState>;
 
+/** Whether the workspace on the host has a merged change: it has it, it does not have it yet, or that could not be told. */
+export const WorkspaceState = z.enum(["in", "behind", "unknown"]);
+export type WorkspaceState = z.infer<typeof WorkspaceState>;
+
 const ReviewStatus = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["none", "unavailable"]) }),
   z.object({
@@ -81,6 +85,8 @@ const ReviewStatus = z.discriminatedUnion("kind", [
     number: z.number().int().positive(),
     state: ReviewPullState,
     proposal: ReviewInput.optional(),
+    // Merged only.
+    workspace: WorkspaceState.optional(),
   }),
 ]);
 export type ReviewStatus = z.infer<typeof ReviewStatus>;

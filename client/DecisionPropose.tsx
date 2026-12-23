@@ -11,6 +11,7 @@ import { ANSWER_LIMIT, candidates, decisionDraft, parseAnswer, type DecisionDraf
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { usePlanningFeatures } from "./planning-features.ts";
 import type { FeatureRow } from "./view-model.ts";
+import { followNote } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 type Prepared = Extract<ProposalPatchResult, { ok: true }>;
@@ -171,7 +172,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     try {
       const result = await createDraft({ decision: prepared.input, revision, digest: prepared.result.draft.digest });
       setNotice(result.ok
-        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The decision stays proposed until you record it yourself.`, error: false }
+        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The decision stays proposed until you record it yourself. ${followNote(result.remembered)}`, error: !result.remembered }
         : { text: draftFailure(result.code), error: true });
     } catch {
       setNotice({ text: draftFailure("failed"), error: true });

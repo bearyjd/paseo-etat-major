@@ -65,7 +65,7 @@ test("development-build recordings carry no absolute paths", () => {
 });
 
 // The plugin's gates agree with its accepted range: 0.8.0 works for every feature, older exporters get the plain message,
-// and 0.9.0 and newer are refused before anything runs.
+// and 0.10.0 and newer are refused before anything runs.
 const ANSWER = load("inputs/research-answer.md");
 const script = (version: string): Script => (c) => {
   if (c.args[0] === "--version") return { stdout: `etat-major ${version}\n` };
@@ -98,8 +98,8 @@ test("a 0.7.x exporter gets the plain message for every 0.8.0 feature and nothin
   assert.deepEqual(h.calls.map((c) => c.args[0]), ["--version"]);
 });
 
-test("0.9.0 and 1.0.0 exporters are refused before any command runs", async () => {
-  for (const version of ["0.9.0", "1.0.0"]) {
+test("0.10.0 and 1.0.0 exporters are refused before any command runs", async () => {
+  for (const version of ["0.10.0", "1.0.0"]) {
     const { h, runner } = run(version);
     assert.equal((await runner.previewImport(SETTINGS, ANSWER)).ok, false, version);
     assert.equal((await runner.proposeResearchReview(SETTINGS, REVIEW)).ok, false, version);

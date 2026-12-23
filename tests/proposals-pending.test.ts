@@ -33,7 +33,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, extr
   const state = { configured: true, clock: Date.UTC(2026, 11, 6, 12), exports: 0, states: new Map<number, State>(), asked: [] as [string, number, string][], fail: false, gate: null as null | Promise<void> };
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => { state.exports++; return { ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }; },
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
@@ -52,6 +52,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, extr
       return { state: (state.states.get(number) ?? "open") as State, sameProposal: true };
     },
     links: reviews, milestoneLinks: milestones,
+    checkWorkspace: async (_c: unknown, _w: string, merged: unknown[]) => merged.map(() => "in"),
   } as never);
   t.after(async () => stop());
   const review = (n: number, task = `${project}/0012`) => reviews.save(config, { number: n, head, proposal: { task, reviewer: "Reviewer", outcome: "approve" } });
@@ -79,7 +80,7 @@ test("pending review and milestone proposals are listed newest first with only k
   for (const secret of [config.token, s.directory, "github.com", config.repository, "Reviewer", head]) assert.ok(!text.includes(secret), secret);
 });
 
-test("merged and closed proposals are not returned and are not asked about again", async (t) => {
+test("closed proposals, and merged ones the workspace has, are not returned and are not asked about again", async (t) => {
   const s = await setup(t);
   s.state.states.set(17, "merged");
   s.state.states.set(21, "closed");

@@ -13,7 +13,7 @@ import { TASK_LIMIT, readResearchSource } from "./task-source.ts";
 const FRONT = /^(﻿?---[ \t]*\r?\n)([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
 
 /** The top-level front matter keys as plain values, and the text after it; undefined when the file has no readable front matter. */
-function parts(text: string): { readonly front: Record<string, unknown>; readonly body: string } | undefined {
+export function parts(text: string): { readonly front: Record<string, unknown>; readonly body: string } | undefined {
   const match = FRONT.exec(text);
   if (!match || match.index !== 0) return;
   const doc = parseDocument(match[2]!, { schema: "failsafe", strict: true });
@@ -45,7 +45,7 @@ export async function prepareResearchReviewChange(workspace: string, review: Res
 }
 
 const sorted = (_key: string, v: unknown) => record(v) ? Object.fromEntries(Object.entries(v as object).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
-const same = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 const record = (v: unknown): Record<string, unknown> | undefined => typeof v === "object" && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : undefined;
 const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 

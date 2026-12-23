@@ -24,10 +24,21 @@ export function proposalsFrom(result: unknown, planning: PlanningVm | null): Pro
   if (parsed.data.kind === "not-configured") return { state: "not-configured", proposals: [], incomplete: false };
   const tasks = new Map((planning?.lanes ?? []).flatMap((lane) => lane.tasks).map((t) => [t.linkId, t.title] as const));
   const milestones = new Map((planning?.roadmap?.milestones ?? []).map((m) => [m.id, m.title] as const));
-  const proposals = parsed.data.proposals.map((p): ProposalState => ({
-    kind: p.kind, subject: p.subject, number: p.number, state: p.state,
-    title: (p.kind === "review" ? tasks.get(p.subject) : milestones.get(p.subject)) ?? p.subject,
-  }));
+  const features = new Map((planning?.features ?? []).map((f) => [f.linkId, f.title] as const));
+  const { repository } = parsed.data;
+  const proposals = parsed.data.proposals.map((p): ProposalState => {
+    const base = { kind: p.kind, subject: p.subject, number: p.number, state: p.state, ...(p.workspace ? { workspace: p.workspace } : {}) };
+    if (p.kind === "review") return { ...base, title: tasks.get(p.subject) ?? p.subject };
+    if (p.kind === "milestone") return { ...base, title: milestones.get(p.subject) ?? p.subject };
+    // A merged one opens its record: what is left to do is on this side, not on GitHub.
+    const pull = repository === undefined || p.state === "merged" ? {} : { url: `https://github.com/${repository}/pull/${p.number}` };
+    if ("fields" in p) {
+      const name = (p.kind === "task" ? tasks : features).get(p.subject);
+      return { ...base, ...pull, fields: p.fields, title: name ?? p.subject, ...(name === undefined ? {} : { detail: p.subject }) };
+    }
+    const title = p.kind === "decision" ? `Decision ${p.subject}` : p.kind === "source-review" ? `Research ${p.subject}` : `Research ${p.subject} and proposed roadmap`;
+    return { ...base, ...pull, title };
+  });
   return {
     // A PR that could not be read may be waiting on a human.
     state: proposals.some((p) => p.state === "unavailable") ? "failed" : "ok",
