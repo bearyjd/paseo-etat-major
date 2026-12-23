@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { recordCreateDraft, recordPrepareChange, type RecordChangeInput, type RecordChangeResult, type RecordDraftResult } from "../shared/record-contract.ts";
 import { Button } from "./controls.tsx";
-import { NextSteps } from "./NextSteps.tsx";
+import { FollowNote, NextSteps } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 const errors = {
@@ -43,7 +43,7 @@ export function RecordEdit({ styles, data }: { styles: Styles; data: RecordEditD
   const [dep, setDep] = useState("");
   // The input goes with its patch, so publishing sends the edit that was previewed.
   const [patch, setPatch] = useState<{ text: string; input: RecordChangeInput; draft?: { repository: string; digest: string } | undefined } | null>(null);
-  const [pull, setPull] = useState<{ repository: string; number: number } | null>(null);
+  const [pull, setPull] = useState<{ repository: string; number: number; remembered: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -107,7 +107,7 @@ export function RecordEdit({ styles, data }: { styles: Styles; data: RecordEditD
     setNotice(null);
     try {
       const reply = await create({ change: current.input, digest: current.draft.digest });
-      if (reply.ok) setPull({ repository: current.draft.repository, number: reply.number });
+      if (reply.ok) setPull({ repository: current.draft.repository, number: reply.number, remembered: reply.remembered });
       else setNotice({ text: draftErrors[reply.code], error: true });
     } catch {
       setNotice({ text: draftErrors["github-failed"], error: true });
@@ -181,6 +181,7 @@ export function RecordEdit({ styles, data }: { styles: Styles; data: RecordEditD
                   <Text selectable style={styles.text.muted}>{pullUrl}</Text>
                   <Button styles={styles} label="Open pull request" onPress={() => void openPull(pullUrl)} />
                   <NextSteps styles={styles} kind="pr" />
+                  <FollowNote styles={styles} remembered={pull.remembered} />
                 </>
               ) : patch.draft ? (
                 <>

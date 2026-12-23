@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { EDITOR_FILE_LIMIT, type DraftResult, type EditorResult, type GitHubDestination, type ReviewInput, type ReviewPullState } from "../shared/review-contract.ts";
 import type { MilestoneMoveInput } from "../shared/milestone-contract.ts";
+import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import type { GitHubConfig } from "./github-config.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 
@@ -165,6 +166,15 @@ export function createGitHubMilestoneDraft(
   }, change, send);
 }
 
+/** The branch prefix of each followed kind. Its publisher and its status check share it. */
+const FOLLOWED_PREFIX = {
+  decision: "etat-major/decision",
+  "source-review": "etat-major/research-review",
+  brainstorm: "etat-major/research",
+  task: "etat-major/task",
+  feature: "etat-major/feature",
+} as const satisfies Record<FollowedProposal["kind"], string>;
+
 const FIELD_NAMES = { acceptance: "acceptance", depends_on: "dependencies" } as const;
 export interface RecordDraftSubject {
   readonly kind: "task" | "feature";
@@ -178,7 +188,7 @@ export function createGitHubRecordDraft(
 ): Promise<PublishedReview> {
   const { kind, record, fields } = subject;
   return publishDraft(config, {
-    prefix: `etat-major/${kind}`, id: record, title: `Update ${fields.map((field) => FIELD_NAMES[field]).join(" and ")} of ${kind} ${record}`,
+    prefix: FOLLOWED_PREFIX[kind], id: record, title: `Update ${fields.map((field) => FIELD_NAMES[field]).join(" and ")} of ${kind} ${record}`,
     body: `Proposed edit of ${kind} \`${record}\`. It does not record acceptance or mark work done. See the diff for the proposed change.`,
     rejectClosed: true,
   }, change, send);
@@ -301,7 +311,7 @@ export function createGitHubResearchDraft(
   config: GitHubConfig, files: readonly NewFileChange[], researchId: string, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishNewFiles(config, files, {
-    prefix: "etat-major/research", id: researchId, title: `Add research ${researchId} and proposed roadmap`,
+    prefix: FOLLOWED_PREFIX.brainstorm, id: researchId, title: `Add research ${researchId} and proposed roadmap`,
     body: "Research import and roadmap proposal. The findings are ai-generated and unreviewed, and the features are proposed. See the diff.",
   }, send);
 }
@@ -311,7 +321,7 @@ export function createGitHubDecisionDraft(
   config: GitHubConfig, files: readonly NewFileChange[], decisionId: string, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishNewFiles(config, files, {
-    prefix: "etat-major/decision", id: decisionId, title: `Propose decision ${decisionId}`,
+    prefix: FOLLOWED_PREFIX.decision, id: decisionId, title: `Propose decision ${decisionId}`,
     body: "Decision proposal. The decision is proposed, not decided: only a person records it. See the diff.",
   }, send);
 }
@@ -321,7 +331,7 @@ export function createGitHubResearchReviewDraft(
   config: GitHubConfig, researchId: string, change: ReviewPatch, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishDraft(config, {
-    prefix: "etat-major/research-review", id: researchId, title: `Record source review of research ${researchId}`,
+    prefix: FOLLOWED_PREFIX["source-review"], id: researchId, title: `Record source review of research ${researchId}`,
     body: "Source review of one research record, with the reviewer, date and evidence classes a person chose. The status is unchanged: a person sets it. See the diff.",
     rejectClosed: true,
   }, change, send);
@@ -437,6 +447,12 @@ export function getGitHubMilestoneStatus(
   config: GitHubConfig, number: number, milestone: string, head: string, send: Network = globalThis.fetch,
 ): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
   return pullStatus(config, number, `etat-major/milestone/${milestone}-`, head, send);
+}
+
+export function getGitHubProposalStatus(
+  config: GitHubConfig, number: number, proposal: FollowedProposal, head: string, send: Network = globalThis.fetch,
+): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
+  return pullStatus(config, number, `${FOLLOWED_PREFIX[proposal.kind]}/${proposal.subject}-`, head, send);
 }
 
 async function pullStatus(

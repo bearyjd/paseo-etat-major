@@ -399,13 +399,14 @@ const IMPORT_PATCH = "diff --git a/research/0008-chatgpt-research.md b/research/
 const IMPORTED = { ok: true, patch: IMPORT_PATCH, id: "0008", findings: [{ id: "f1", text: "Users want a timeline." }, { id: "f2", text: "Recovery rows are ordered." }] };
 const PROPOSALS = JSON.stringify({ milestones: [], features: [{ id: "0098", title: "Local host event timeline" }, { id: "0099", title: "Recovery rows" }] });
 const DIGEST = "a".repeat(64);
+const { followNote } = load("NextSteps.tsx") as { followNote: (remembered: boolean) => string };
 // The walk runs in another realm, so its objects are compared by value.
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 const COMBINED = { ok: true, patch: PATCH, importPatch: IMPORT_PATCH, draft: { repository: "example/project", digest: DIGEST, files: 3 } };
 
 type Research = (name: string, input: unknown) => unknown;
 const withResearch = (extra: Partial<Record<string, unknown>> = {}) => {
-  const answers: Record<string, unknown> = { "etat-major.research.import-preview": IMPORTED, "etat-major.research.create-draft": { ok: true, number: 31 }, ...extra };
+  const answers: Record<string, unknown> = { "etat-major.research.import-preview": IMPORTED, "etat-major.research.create-draft": { ok: true, number: 31, remembered: true }, ...extra };
   return walk((input) => (input as { importAnswer?: string }).importAnswer ? COMBINED : { ok: true, patch: PATCH }, undefined, true, ((name: string) => (typeof answers[name] === "function" ? (answers[name] as () => unknown)() : answers[name])) as Research);
 };
 const importAnswer = async (w: ReturnType<typeof walk>, answer = "### F1\nClaim: x\n") => {
@@ -580,10 +581,18 @@ test("publishing is offered only with the offer from the preview, before the dif
   const done = await w.tap("Create draft PR");
   assert.deepEqual(plain(w.calls.at(-1)), ["etat-major.research.create-draft", { answer: "### F1\nClaim: x\n", proposal: PROPOSALS, researchId: "0008", revision: "1", digest: DIGEST }]);
   assert.ok(has(done, "Draft PR #31 created in example/project."));
+  assert.ok(has(done, followNote(true)));
   assert.equal(button(done, "Create draft PR"), undefined);
   await w.tap("Open pull request");
   assert.deepEqual(plain(w.opened), ["https://github.com/example/project/pull/31"]);
   assert.equal(w.calls.filter(([name]) => name === "etat-major.research.create-draft").length, 1);
+});
+
+test("a published pull request whose link was not saved says that Needs you will not list it", async () => {
+  const { w } = await readyToPublish(withResearch({ "etat-major.research.create-draft": { ok: true, number: 31, remembered: false } }));
+  const tree = await w.tap("Create draft PR");
+  assert.ok(has(tree, followNote(false)));
+  assert.ok(!has(tree, followNote(true)));
 });
 
 test("with no publishing configured the patch can only be copied", async () => {

@@ -7,6 +7,7 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { Button } from "./controls.tsx";
 import type { ResearchRow } from "./discover-view-model.ts";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
+import { followNote } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 type Evidence = (typeof REVIEW_EVIDENCE)[number];
@@ -90,7 +91,7 @@ export function ResearchReview({ styles, row, revision }: { styles: Styles; row:
     try {
       const result = await createDraft({ review: prepared.input, revision, digest: prepared.result.draft.digest });
       setNotice(result.ok
-        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The record's status stays unreviewed until you change it yourself.`, error: false }
+        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The record's status stays unreviewed until you change it yourself. ${followNote(result.remembered)}`, error: !result.remembered }
         : { text: draftFailure(result.code), error: true });
     } catch {
       setNotice({ text: draftFailure("failed"), error: true });

@@ -4,7 +4,8 @@ import { DiscoverPayload } from "./discover-schema.ts";
 import { ErrorCode, ExeReason } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
 import { ProjectBriefKind, ProjectBriefText } from "./project-brief.ts";
-import { ReviewPullState } from "./review-contract.ts";
+import { FollowedEdit, FollowedNumber } from "./proposal-follow.ts";
+import { GitHubRepository, ReviewPullState } from "./review-contract.ts";
 import { ScopedId } from "./roadmap-schema.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
 
@@ -65,12 +66,12 @@ export const PROPOSAL_CHECK_LIMIT = 10;
 // Read-only: the pull requests this plugin opened that are still waiting on a human. Each entry is only what the
 // "Needs you" list needs: which kind of record, its id, the PR number and a state. No path, URL, token, reviewer,
 // reason or proposal text. The client builds the PR address itself, as the existing "View review PR" does.
-export const PendingProposal = z.object({
-  kind: z.enum(["review", "milestone"]),
-  subject: ScopedId,
-  number: z.number().int().positive(),
-  state: ReviewPullState,
-}).strict();
+const pullOf = { number: z.number().int().positive(), state: ReviewPullState };
+export const PendingProposal = z.discriminatedUnion("kind", [
+  z.object({ kind: z.enum(["review", "milestone"]), subject: ScopedId, ...pullOf }).strict(),
+  FollowedNumber.extend(pullOf).strict(),
+  FollowedEdit.extend(pullOf).strict(),
+]);
 export type PendingProposal = z.infer<typeof PendingProposal>;
 
 export const ProposalsResult = z.discriminatedUnion("kind", [
@@ -79,7 +80,10 @@ export const ProposalsResult = z.discriminatedUnion("kind", [
   // The links or the planning export could not be read.
   z.object({ kind: z.literal("unavailable") }).strict(),
   // Draft, open or unavailable proposals, newest first. complete is false when more links were left unchecked.
-  z.object({ kind: z.literal("ok"), proposals: z.array(PendingProposal).max(PROPOSAL_CHECK_LIMIT), complete: z.boolean() }).strict(),
+  // repository is present only when an entry has no screen of its own that shows its pull request, so its row opens it.
+  z.object({
+    kind: z.literal("ok"), proposals: z.array(PendingProposal).max(PROPOSAL_CHECK_LIMIT), complete: z.boolean(), repository: GitHubRepository.optional(),
+  }).strict(),
 ]);
 export type ProposalsResult = z.infer<typeof ProposalsResult>;
 
