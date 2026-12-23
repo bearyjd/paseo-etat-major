@@ -26,7 +26,7 @@ The features first planned for after the pilot were built early, at the maintain
 
 | # | Work | Done when | Depends on |
 | --- | --- | --- | --- |
-| 1 | **Choose and freeze the pilot build.** See decision 1 below. | One commit is named, and only fixes go into it. | Maintainer |
+| 1 | **Freeze the pilot build.** The maintainer chose `main` (decision 1 below). | Only fixes go in until the pilot is done. | Maintainer |
 | 2 | **Walk that build on a phone.** Cover the task screen, **Needs you**, tab bar, milestone detail, Brainstorm, **Send to session**, **Draft decision** and one real draft PR through to the merged and pulled state. | The maintainer records the device, versions and result of each step, and every blocking problem is fixed. | 1 |
 | 3 | **Release v0.12.0.** | The tag installs on a Paseo 0.22 host, Planning, Discover, refresh and **Send to session** work there, and the runbook names the exact versions. | 2 |
 | 4 | **Run the two-reviewer pilot.** The maintainer and Codex each do two runs, using the [runbook](docs/TRACE-PILOT.md#run-and-score-the-pilot). | All four rows of the scoring table are filled in, with every misread, and compared with the [gate](#pilot-and-decision-criteria). | 3 |
@@ -64,7 +64,7 @@ Each item waits for its trigger. The plugin does not derive data that État-majo
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| 1 | Which commit is the pilot build? | `main`, frozen now, with v0.12.0 tagged from it after the phone walk. The older `release/v0.12.0` branch has none of the features above, but it also lacks [#159](https://github.com/bearyjd/paseo-etat-major/pull/159): there, a brief can carry hidden text, and **Draft decision** sends its prompt before showing it. |
+| 1 | Which commit is the pilot build? | Decided 2026-12-23: `main`, prepared in [#151](https://github.com/bearyjd/paseo-etat-major/pull/151). v0.12.0 is tagged from it after the phone walk. |
 | 2 | Who is the second reviewer? | Decided 2026-12-22: Codex. It tests whether the evidence is clear and correct. It does not show how fast a second person is, and it cannot record human acceptance. |
 | 3 | May the plugin change the workspace, even just to pull a merged change? | Not yet. The plugin now says when a pull is needed. Reconsider if the manual pull still blocks reviewers. It would mean rewriting the read-only rule in [SECURITY.md](SECURITY.md), and any write should go through État-major with a confirmed preview. |
 
