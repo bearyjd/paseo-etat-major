@@ -119,9 +119,9 @@ const projectBriefView = (briefKind: ProjectBriefKind, title: string): View<stri
   inputs: [],
   briefKind,
   parse(text, project) {
-    // Codes are longer than the characters they replace, so the limit is checked on the text that is shown.
+    // Codes are longer than the characters they replace, so the byte limit is checked on the text that is shown.
     const shown = showUnseen(text).text;
-    if (shown.length > PROJECT_BRIEF_LIMIT) return fail("OUTPUT_TOO_LARGE");
+    if (utf8Length(shown) > PROJECT_BRIEF_LIMIT) return fail("OUTPUT_TOO_LARGE");
     const parsed = ProjectBriefText.safeParse(shown);
     const header = `# Project ${title} brief\n\nProject: ${project}\n`;
     return parsed.success && parsed.data.startsWith(header) ? { ok: true, data: parsed.data } : fail("EXPORT_FAILED");
@@ -603,7 +603,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       if (o.kind === "toolarge") return { ok: false, code: "too-large" };
       if (o.kind === "ok") {
         const pack = showUnseen(o.stdout);
-        if (pack.text.length > PACK_LIMIT) return { ok: false, code: "too-large" };
+        if (utf8Length(pack.text) > PACK_LIMIT) return { ok: false, code: "too-large" };
         return ContextPackText.safeParse(pack.text).success ? { ok: true, ...pack, preparedAt: d.now().toISOString() } : failed;
       }
       if (o.status !== 2) return failed;

@@ -68,6 +68,7 @@ test("characters nobody can see are written as codes and counted, so hidden text
   assert.equal(taskContextPack.output.safeParse(r).success, true);
   assert.equal(taskContextPack.output.safeParse({ ...r, text: `a${hidden}` }).success, false, "the reply cannot carry it raw");
   assert.deepEqual(await run({ stdout: "\ufe0f".repeat(PACK_LIMIT / 4) }), { ok: false, code: "too-large" }, "the limit holds for the text shown");
+  assert.deepEqual(await run({ stdout: "\u6e2f".repeat(Math.ceil((PACK_LIMIT + 1) / 3)) }), { ok: false, code: "too-large" }, "the limit counts UTF-8 bytes");
 });
 
 test("every known invisible character is either refused or written as a code", () => {

@@ -108,6 +108,21 @@ test("a raw control or format character is still refused, and the limit holds fo
   assert.deepEqual(await server(HEADER + "\ufe0f".repeat(projectBrief.PROJECT_BRIEF_LIMIT / 4))({ revision: "1" }), { ok: false, code: "OUTPUT_TOO_LARGE" });
 });
 
+test("the brief limit counts UTF-8 bytes of the text shown, not characters", async () => {
+  // Under the limit as a file and in characters, over it in bytes once the codes are written.
+  const text = HEADER + "\ufe0f".repeat(15_000) + "\u6e2f".repeat(27_000);
+  assert.ok(Buffer.byteLength(text) <= projectBrief.PROJECT_BRIEF_LIMIT);
+  assert.ok(text.replaceAll("\ufe0f", "\\ufe0f").length <= projectBrief.PROJECT_BRIEF_LIMIT);
+  assert.deepEqual(await server(text)({ revision: "1" }), { ok: false, code: "OUTPUT_TOO_LARGE" });
+  // Exactly at the limit is accepted, one byte more is not.
+  const room = projectBrief.PROJECT_BRIEF_LIMIT - Buffer.byteLength(HEADER) - 6;
+  const full = `${HEADER}\ufe0f${"\u6e2f".repeat(Math.floor(room / 3))}${"a".repeat(room % 3)}`;
+  const reply = (await server(full)({ revision: "1" })) as { ok: boolean; data: string };
+  assert.equal(reply.ok, true);
+  assert.equal(Buffer.byteLength(reply.data), projectBrief.PROJECT_BRIEF_LIMIT);
+  assert.deepEqual(await server(`${full}a`)({ revision: "1" }), { ok: false, code: "OUTPUT_TOO_LARGE" });
+});
+
 test("no brief or context pack can hold a character Unicode lists as ignorable, or another one known to be invisible", () => {
   const ignorable: string[] = [];
   for (let n = 0; n <= 0x10ffff; n += 1) {
