@@ -8,12 +8,13 @@ import { VERSION } from "../shared/version.ts";
 import { ReviewPullState, reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
-import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
+import { recordCreateDraft, recordPrepareChange, type RecordChangeInput, type RecordChangeResult, type RecordDraftResult } from "../shared/record-contract.ts";
+import { prepareRecordDraftChange } from "./record-change.ts";
 import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./record-patch.ts";
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
+import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor, type RecordDraftSubject } from "./github-review.ts";
 import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
 import { countChangedRecords } from "./planning-changes.ts";
@@ -43,6 +44,7 @@ interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
+  createRecordDraft?: typeof createGitHubRecordDraft;
   createResearchDraft?: typeof createGitHubResearchDraft;
   createResearchReviewDraft?: typeof createGitHubResearchReviewDraft;
   createDecisionDraft?: typeof createGitHubDecisionDraft;
@@ -394,27 +396,52 @@ export function createPlugin(
     };
   });
 
-  // A task or feature change is previewed and copied only. The plugin never writes it and offers no draft PR for it.
-  server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
+  // One task or feature change: État-major's patch and, when it can be rebuilt and checked, the file change a draft would carry.
+  async function recordChange(input: RecordChangeInput) {
+    const unavailable = { ok: false, code: "unavailable" } as const;
     const state = await settings.read();
-    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" };
+    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return unavailable;
     const values = state.values;
+    const { workspace, project } = values as Configured;
     const snapshot = await planning.load(false);
-    if (!snapshot.ok || snapshot.data.project !== values.project) return { ok: false, code: "unavailable" };
+    if (!snapshot.ok || snapshot.data.project !== project) return unavailable;
     const roadmap = snapshot.data.roadmap;
     const rows = (input.kind === "task" ? roadmap?.task_details : roadmap?.feature_details)?.filter((row) => row.id === input.record) ?? [];
     const row = rows.length === 1 ? rows[0] : undefined;
     // Without a revision the exporter cannot refuse a stale base, so no change is offered.
-    if (!row?.revision || (input.kind === "task" && !(row as { depends_on?: unknown }).depends_on)) return { ok: false, code: "unsupported" };
-    const set = changedRecordFields(input, row as never, values.project!);
-    if (!set) return { ok: false, code: "rejected" };
-    if (Object.keys(set).length === 0) return { ok: false, code: "no-change" };
-    const local = input.record.slice(values.project!.length + 1);
+    if (!row?.revision || (input.kind === "task" && !(row as { depends_on?: unknown }).depends_on)) return { ok: false, code: "unsupported" } as const;
+    const set = changedRecordFields(input, row as never, project);
+    if (!set) return { ok: false, code: "rejected" } as const;
+    if (Object.keys(set).length === 0) return { ok: false, code: "no-change" } as const;
+    const local = input.record.slice(project.length + 1);
     const result = await runner.proposeRecord(values, { kind: input.kind, record: local, base: row.revision, set });
+    const change = result.ok ? await prepareRecordDraftChange(workspace, input.kind, project, local, set, result.patch) : undefined;
     const current = await settings.read();
-    if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
-    if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" };
-    return patchTouchesOnly(result.patch, input.kind, values.project!, local) ? { ok: true, patch: result.patch } : { ok: false, code: "unavailable" };
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return unavailable;
+    if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" } as const;
+    if (!patchTouchesOnly(result.patch, input.kind, project, local)) return unavailable;
+    return { ok: true, patch: result.patch, change, workspace, fields: Object.keys(set) as RecordDraftSubject["fields"] } as const;
+  }
+
+  server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
+    const result = await recordChange(input);
+    if (!result.ok) return result;
+    const config = await github.readConfig();
+    return {
+      ok: true, patch: result.patch,
+      ...(config && result.change ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
+    };
+  });
+
+  // The patch is prepared again and must give the digest the person saw, so a changed record, edit or destination publishes nothing.
+  server.handle(recordCreateDraft, async ({ change: input, digest }): Promise<RecordDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await recordChange(input);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" || result.code === "stale" ? result.code : "record-changed" };
+    if (!result.change || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "record-changed" };
+    const draft = await (github.createRecordDraft ?? createGitHubRecordDraft)(config, { kind: input.kind, record: input.record, fields: result.fields }, result.change);
+    return draft.ok ? { ok: true, number: draft.number } : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   server.handle(milestonePrepareEditor, async ({ move, digest }): Promise<MilestoneEditorResult> => {

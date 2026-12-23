@@ -22,7 +22,7 @@ Records are modified from a phone or a computer, not only reviewed there. The wo
 | Modify | Approve, reject or request rework on a task, previewed as a Git patch, public GitHub editor handoff, optional draft PR | Shipped |
 | Modify | Move a milestone between Now, Next and Later as a previewed Git patch | Shipped (patch preview, copy, public GitHub editor handoff, draft PR and PR status) |
 | Modify | Edit a milestone's outcome, target date and checkpoints (**Edit details**) as a previewed Git patch from État-major's `milestone propose`, with the same draft PR and PR status as a move | Shipped (needs exporter v0.6.0 or newer) |
-| Modify | Add or remove task and feature acceptance items and task dependencies, previewed as a Git patch from État-major's `record propose` | Shipped (preview and copy only, no draft PR; needs exporter v0.6.0 or newer) |
+| Modify | Add or remove task and feature acceptance items and task dependencies, previewed as a Git patch from État-major's `record propose` | Shipped (patch preview and copy; needs exporter v0.6.0 or newer). Optional draft PR on `main`, not yet released |
 | Start brainstorming | **Generate project brief** copies a research brief for an outside tool | Shipped |
 | Start brainstorming | **Send to session** sends the shown brief, on one confirming tap per run, to one existing session labelled `etat-major-research=<project>`. Queued, no credential, no reply read, no session created | Shipped in plugin v0.11.9 (Paseo 0.18.2 or newer, not yet verified on a device) |
 | Brainstorm | **Brainstorm** walk: notes stay on screen, and a pasted proposals object becomes a patch built by État-major, preview and copy only | Shipped in plugin v0.10.4 (not yet verified on a device) |
