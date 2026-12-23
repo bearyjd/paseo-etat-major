@@ -40,6 +40,7 @@ The proposed pass condition is three correct answers on each run, at least 30% l
 - Start a new Codex session for each run, with no earlier context. Give it only the starting task and the prompt above.
 - For the plugin run, Codex uses the plugin in a browser and does not read the repository. For the current-workflow run, it uses the repository and GitHub without the plugin.
 - Tell it not to open this runbook, which lists the expected references. Discard the run if its log shows that it did.
+- Limit its browser to the test host. On 2026-12-23 a fresh Codex 0.179.0 session opened the Board, task 0012, Discover and Milestones this way, on an isolated Paseo 0.22.1 host with plugin commit `dc89f48` and exporter 0.8.0. That was an access check, not a scored run. The browser limit does not stop Codex from reading local files, so check the log for file or shell use and discard the run if there is any.
 - Keep the full answer and log. The maintainer scores them against the underlying records.
 - Codex must not approve a task or record acceptance. Acceptance stays with the maintainer.
 

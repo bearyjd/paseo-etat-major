@@ -1,6 +1,6 @@
 # Paseo État-major roadmap
 
-**Updated · 22 December 2026**
+**Updated · 23 December 2026**
 
 This plugin is the main way to navigate, explore and change an État-major project from Paseo, on a phone or a computer. État-major owns the records, the derivation rules and roadmap authoring. Paseo owns sessions and access. [Who does what](docs/PRODUCT-SPLIT.md)
 
@@ -10,51 +10,53 @@ Horizons are an order, not dates. Version numbers after v0.11.13 are proposals. 
 
 ## Where we are
 
-| Part of the loop | Works today | Gap |
+| Part of the loop | On `main` | Gap |
 | --- | --- | --- |
-| **Find what needs you** | **Needs you** card, sidebar count, one tab bar, project switcher | It follows only task review and milestone pull requests. |
-| **Explore** | Task to decision to finding and back, milestones as lanes or timeline, code targets | You cannot see what changed in a record after a person reviewed it. |
-| **Propose a change** | Task reviews, milestone moves and edits, acceptance and dependency edits, source reviews, decisions, new milestones and features | Acceptance and dependency edits are copy only, with no draft PR. |
-| **Return to the result** | A merged milestone move reopens the milestone in its new horizon | Someone must first pull the workspace on the host, which breaks the loop on a phone. |
-| **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | No pilot run has been done yet. |
+| **Find what needs you** | **Needs you** follows every proposal published from the plugin | Pull requests opened by hand from a copied patch are not followed. |
+| **Explore** | Task to decision to finding and back, milestones as lanes or timeline, code targets, changes since a review | Changes since a review need État-major 0.9.0, which is not released. |
+| **Propose a change** | Every record edit can end in a draft PR, and a reviewed finding can start a proposal | Not checked against live GitHub for the newest kinds. |
+| **Return to the result** | The plugin says when a merged change has not reached the workspace | Someone must still pull the workspace on the host. |
+| **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | No pilot run has been done yet, and the newest features have not been used on a phone. |
 
-The latest release is v0.11.13. `main` also has unreleased work: decision drafts from reviewed findings, feature comparison and market briefs, acceptance items beside checkpoints, and a stronger missing-evidence warning. The two new briefs need État-major 0.9.0, which is not tagged yet.
+The latest release is v0.11.13. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
 
-## Now: ship the pilot build and run the pilot
+## Now: prove what exists
 
-New features wait until this is done. Only fixes for problems found in the walk or the pilot go in.
+The features first planned for after the pilot were built early, at the maintainer's request. What is missing now is evidence that they work on a phone and help a reviewer. Add nothing more until this is done, apart from fixes.
 
 | # | Work | Done when | Depends on |
 | --- | --- | --- | --- |
-| 1 | **Walk `main` on a phone.** Cover the task screen, **Needs you**, tab bar, milestone detail, Brainstorm, **Send to session** and **Draft decision**. | The maintainer records the device, versions and result of each step, and every blocking problem is fixed. | Maintainer |
-| 2 | **Release v0.12.0 as the pilot build.** Release what is on `main` and freeze it for the timed runs. | The tag installs on a Paseo 0.22 host, Planning, Discover, refresh and **Send to session** work there, and the runbook names the exact versions. | 1. The new briefs also need a check against a tagged État-major 0.9.0, but they do not hold the release. |
-| 3 | **Run the two-reviewer pilot.** The maintainer and Codex each do two runs, using the [runbook](docs/TRACE-PILOT.md#run-and-score-the-pilot). | All four rows of the scoring table are filled in, with every misread, and compared with the [gate](#pilot-and-decision-criteria). | 2, and a way for Codex to use the plugin in a browser |
-| 4 | **Complete one real research loop on NetLens.** Go from brief to import, source review, decision, adopted work and the refreshed roadmap. | A maintainer has reviewed the sources and decided on the Ping-gap proposal, and the result shows in Milestones. | Maintainer. Can run beside 3. |
-| 5 | **Close milestone `m1`.** Record human acceptance, or a rework reason, for tasks 0012 and 0013. | Planning shows the recorded outcome, not just the merge. | 3 |
+| 1 | **Choose and freeze the pilot build.** See decision 1 below. | One commit is named, and only fixes go into it. | Maintainer |
+| 2 | **Walk that build on a phone.** Cover the task screen, **Needs you**, tab bar, milestone detail, Brainstorm, **Send to session**, **Draft decision** and one real draft PR through to the merged and pulled state. | The maintainer records the device, versions and result of each step, and every blocking problem is fixed. | 1 |
+| 3 | **Release v0.12.0.** | The tag installs on a Paseo 0.22 host, Planning, Discover, refresh and **Send to session** work there, and the runbook names the exact versions. | 2 |
+| 4 | **Run the two-reviewer pilot.** The maintainer and Codex each do two runs, using the [runbook](docs/TRACE-PILOT.md#run-and-score-the-pilot). | All four rows of the scoring table are filled in, with every misread, and compared with the [gate](#pilot-and-decision-criteria). | 3 |
+| 5 | **Complete one real research loop on NetLens.** Go from brief to import, source review, decision, adopted work and the refreshed roadmap. | A maintainer has reviewed the sources and decided on the Ping-gap proposal, and the result shows in Milestones. | Maintainer. Can run beside 4. |
+| 6 | **Close milestone `m1`.** Record human acceptance, or a rework reason, for tasks 0012 and 0013. | Planning shows the recorded outcome, not just the merge. | 4 |
 
-## Next: close the change loop
+## Built early, waiting for proof
 
-Proposed as v0.13.0. If the pilot misses its gate, fix the first recurring confusion and rerun that exercise before starting this.
+| Work | Change | Still to prove |
+| --- | --- | --- |
+| Draft PRs for acceptance and dependency edits | [#154](https://github.com/bearyjd/paseo-etat-major/pull/154) | A real draft PR, made from a phone |
+| Follow every proposal | [#155](https://github.com/bearyjd/paseo-etat-major/pull/155) | Live GitHub status in **Needs you** |
+| Say when a merged change is not in the workspace yet | [#156](https://github.com/bearyjd/paseo-etat-major/pull/156) | One real merge, pull and refresh |
+| Start a proposal from a reviewed finding | [#157](https://github.com/bearyjd/paseo-etat-major/pull/157) | One real finding taken to a patch in a running Paseo app |
+| Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | A check against a tagged État-major 0.9.0 |
 
-| # | Work | Why | Done when |
-| --- | --- | --- | --- |
-| 6 | **Draft PRs for acceptance and dependency edits** | These are the only record edits that end at a copied patch, and applying a patch on a phone is impractical. | Publishing uses the same confirmed, digest-checked publisher as milestone edits, and a stale record is refused. |
-| 7 | **Follow every proposal** | Decision, source review and Brainstorm drafts are not in **Needs you** after they are published. | Each open proposal from the plugin appears there with its status and opens its record or PR. |
-| 8 | **Show when any merged change has not reached the workspace** | Milestone horizon moves already say this. Other milestone edits only say **Merged**, and other records say nothing. | Every record changed through the plugin says that its merged change is not in the workspace yet and what to do. After the pull and a refresh, it opens at the same place with the new data. |
-| 9 | **Start a proposal from a finding** | Going from a finding to a draft feature or milestone means leaving Discover for Brainstorm. | A reviewed finding opens Brainstorm with its citation linked, and État-major still builds the patch. |
+## Next: act on what the pilot shows
 
-Items 6 to 8 come first because they complete changes the plugin already offers. They need no new État-major command.
+1. Fix the first recurring confusion, and rerun that exercise.
+2. Check against État-major 0.9.0 once it is tagged: the comparison and market briefs, changes since a review, and the context pack.
+3. Fix the labels that are cut off at 360 px: tab names, and **Needs you** record lines with doubled text ([#158](https://github.com/bearyjd/paseo-etat-major/pull/158)). Move this up if the phone walk finds it blocking.
 
 ## Later: explore further
 
-Each item waits for its trigger. The first three also need État-major to export the data, because the plugin does not derive it.
+Each item waits for its trigger. The plugin does not derive data that État-major does not export.
 
 | Work | Trigger |
 | --- | --- |
-| **Changes since review.** Show what changed in a record after a person approved it. | État-major adopts it from its [proposed feature roadmap](https://github.com/bearyjd/etat-major/pull/130) and exports it. |
-| **What a finding or decision led to.** Follow research forward to features, tasks and evidence. | The [upstream trace work](https://github.com/bearyjd/etat-major/pull/129) merges, and the pilot shows that the current **Delivery** links are not enough. |
-| **Proof per acceptance item.** Show which items have a recorded passing test, and at which revision. | État-major settles how a test names an acceptance item. |
-| **Task context pack.** Send a task's goal, decisions and open questions to its linked session. | État-major can generate the pack, and a real handoff lost context without it. |
+| **What a finding or decision led to.** Follow research forward to features, tasks and evidence. | The pilot shows that the current **Delivery** links are not enough. |
+| **Proof per acceptance item.** Show which items have a recorded passing test, and at which revision. | The [upstream work](https://github.com/bearyjd/etat-major/pull/135) is released and exported, and a real project records such tests. |
 | **Large projects.** Improve search, filtering and load time. | A real project is slow or hard to scan. Record its size and the problem first. |
 | **Direct workspace updates.** | See decision 3 below. |
 
@@ -62,9 +64,9 @@ Each item waits for its trigger. The first three also need État-major to export
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| 1 | Is v0.12.0 the pilot build? | Yes, once the phone walk passes. More UI work before the pilot would delay the evidence that should steer it. |
+| 1 | Which commit is the pilot build? | `main`, frozen now, with v0.12.0 tagged from it after the phone walk. The older `release/v0.12.0` branch has none of the features above, but it also lacks [#159](https://github.com/bearyjd/paseo-etat-major/pull/159): there, a brief can carry hidden text, and **Draft decision** sends its prompt before showing it. |
 | 2 | Who is the second reviewer? | Decided 2026-12-22: Codex. It tests whether the evidence is clear and correct. It does not show how fast a second person is, and it cannot record human acceptance. |
-| 3 | May the plugin change the workspace, even just to pull a merged change? | Not yet. Ship item 8 first, and reconsider if the manual pull still blocks reviewers. It would mean rewriting the read-only rule in [SECURITY.md](SECURITY.md), and any write should go through État-major with a confirmed preview. |
+| 3 | May the plugin change the workspace, even just to pull a merged change? | Not yet. The plugin now says when a pull is needed. Reconsider if the manual pull still blocks reviewers. It would mean rewriting the read-only rule in [SECURITY.md](SECURITY.md), and any write should go through État-major with a confirmed preview. |
 
 ## Standing work
 
