@@ -29,7 +29,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, stat
   const asked: [number, string, string][] = [];
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),

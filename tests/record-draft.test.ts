@@ -95,7 +95,7 @@ function plugin(t: { after: (callback: () => void) => void }, root: string, gh: 
   const no = async () => ({ ok: false, code: "unavailable" }) as const;
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: withRevision, exportedAt: "2026-12-06T12:00:00Z", version: "0.6.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: no, previewImport: no, proposeResearchReview: no, proposeDecision: no, previewRoadmapWithImport: no,
     proposeRecord: async () => state.reply,
   }, () => Date.UTC(2026, 11, 6, 12), {

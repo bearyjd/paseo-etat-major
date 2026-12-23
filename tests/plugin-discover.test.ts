@@ -137,7 +137,7 @@ test("BUSY is not cached for discover", async () => {
   let runs = 0;
   const runner: Runner = {
     exportPlanning: async () => ({ ok: false, code: "BAD_JSON" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => (runs++, { ok: false, code: "BUSY" }),
   };
   const s = fakeServer(GOOD);
@@ -153,7 +153,7 @@ test("a refresh answered BUSY does not use up the refresh window", async () => {
   const runner: Runner = {
     exportPlanning: async () => ({ ok: false, code: "BAD_JSON" }),
     // The second run meets another export in progress; the others finish (with a cacheable result).
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: ++runs === 2 ? "BUSY" : "TIMEOUT" }),
   };
   const s = fakeServer(GOOD);
@@ -170,7 +170,7 @@ test("a refresh answered BUSY does not use up the refresh window", async () => {
 test("a thrown discover failure becomes EXPORT_FAILED", async () => {
   const runner: Runner = {
     exportPlanning: async () => ({ ok: false, code: "BAD_JSON" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: () => Promise.reject(new Error(`boom ${EXE}`)),
   };
   const s = fakeServer(GOOD);
@@ -183,7 +183,7 @@ test("cleanup clears the discover cache and drops a result still in flight", asy
   let runs = 0;
   const runner: Runner = {
     exportPlanning: async () => ({ ok: false, code: "BAD_JSON" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: () => (runs++, new Promise<ExportResult<never>>((res) => (release = res))),
   };
   const s = fakeServer(GOOD);

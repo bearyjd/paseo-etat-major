@@ -18,6 +18,8 @@ import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
+import { TaskContextPack } from "./TaskContextPack.tsx";
+import { ReviewChangesBlock } from "./ReviewChangesBlock.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { MILESTONES_REASON, TabBar, WAITING_REASON, type TopPage } from "./TabBar.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
@@ -103,8 +105,8 @@ function evidenceCount(task: TaskRow): string {
   return `${done} of ${task.evidence.length} evidence steps verified. Verified: ${names(false)}. Not verified: ${names(true)}.`;
 }
 
-function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
-  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode;
+function TaskDetail({ styles, task, lane, onBack, trace, review, criteria, pack, outdated }: {
+  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode; pack: ReactNode; outdated: boolean;
 }) {
   const accepted = acceptance(task);
   return (
@@ -126,12 +128,14 @@ function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
           <Text style={styles.text.strong}>{accepted.text}</Text>
           {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
         </View>
+        <ReviewChangesBlock key={task.key} styles={styles} changes={task.changes} outdated={outdated} />
       </Section>
       <Section styles={styles} title="What still needs a human">
         <Text style={styles.text.muted}>{NOT_ACCEPTANCE}</Text>
         {criteria}
         {review}
       </Section>
+      {pack}
     </View>
   );
 }
@@ -163,9 +167,12 @@ interface BoardProps {
   readonly needsYou: (openRow: (row: QueueRow) => void) => ReactNode;
   readonly trace: (task: TaskRow) => ReactNode;
   readonly session: (taskId: string) => ReactNode;
+  readonly nowMs: number;
+  // The export is old, could not be refreshed, or records changed after it.
+  readonly outdated: boolean;
 }
 
-function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou, trace, session }: BoardProps) {
+function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou, trace, session, nowMs, outdated }: BoardProps) {
   const tasks = allTasks(vm);
   const linkIdOf = (row: (typeof tasks)[number]) => row.task.linkId;
   const validLink = (id: string | null) => {
@@ -180,7 +187,8 @@ function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou
     const { task, lane } = found.row;
     const eligible = projectTaskId(task);
     return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }}
-      trace={trace(task)}
+      trace={trace(task)} outdated={outdated}
+      pack={eligible ? <TaskContextPack key={eligible} styles={styles} taskId={eligible} exportedAt={vm.exportedAt} nowMs={nowMs} /> : null}
       criteria={eligible && (lane.state === "review" || lane.state === "done")
         ? <TaskAcceptance key={eligible} styles={styles} taskId={eligible} exportedAt={vm.exportedAt} /> : null}
       review={eligible ? <TaskReviewWorkflow key={eligible} styles={styles} taskId={eligible}
@@ -219,6 +227,7 @@ function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou
             <Text style={styles.text.strong}>{f.title}</Text>
             <Text style={styles.text.muted}>{`${f.id} · ${f.status} · ${f.state}`}</Text>
             {f.outcome ? <Text style={styles.text.body}>{f.outcome}</Text> : null}
+            <ReviewChangesBlock styles={styles} changes={f.changes} outdated={outdated} />
             <FeatureArchitecture styles={styles} rows={f.architecture} />
           </View>
         ))}
@@ -615,6 +624,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               styles={styles}
               vm={loaded.vm}
               picked={picked}
+              nowMs={nowMs}
+              outdated={fresh!.stale !== null || loaded.refreshError !== undefined || newer > 0}
               open={open}
               onPick={setPicked}
               onOpen={setOpen}

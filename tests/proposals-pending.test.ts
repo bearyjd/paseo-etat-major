@@ -33,7 +33,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, extr
   const state = { configured: true, clock: Date.UTC(2026, 11, 6, 12), exports: 0, states: new Map<number, State>(), asked: [] as [string, number, string][], fail: false, gate: null as null | Promise<void> };
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => { state.exports++; return { ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }; },
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
