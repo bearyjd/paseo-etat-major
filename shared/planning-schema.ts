@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ErrorCode } from "./errors.ts";
+import { OptionalReviewChanges } from "./review-changes.ts";
 import { RoadmapPayload } from "./roadmap-schema.ts";
 
 // Mirrors the exporter's planning payload interface (marker etat-major/planning@1).
@@ -34,6 +35,7 @@ const Feature = z.object({
   outcome: NullableString,
   tasks: z.array(z.string()),
   architecture: z.array(ArchRow),
+  review_changes: OptionalReviewChanges,
 });
 
 const Component = z.object({
@@ -64,6 +66,7 @@ const Task = z.object({
   title: z.string(),
   state: TaskState,
   evidence: Evidence,
+  review_changes: OptionalReviewChanges,
 });
 
 const Source = z.object({

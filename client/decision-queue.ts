@@ -1,6 +1,7 @@
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { localId } from "./links.ts";
+import { mergedNote } from "./merged-note.ts";
 import type { PlanningVm } from "./view-model.ts";
 
 // Pure derivation of the "Needs you" list (spec: SPEC-needs-your-decision.md, slice 1). It reads the
@@ -38,11 +39,19 @@ export const KIND_LABELS: Readonly<Record<RowKind, string>> = {
 // GitHub state of a proposal PR made through this plugin; an empty list means no type 4 rows.
 export interface ProposalState {
   // Which record the PR proposes a change to, so a tap can open that record's own detail. Both are optional:
-  // without them the row opens nothing.
-  readonly kind?: "review" | "milestone";
+  // without them the row opens nothing. The kinds after review and milestone have no detail that shows their PR,
+  // so their row opens the PR itself (url).
+  readonly kind?: "review" | "milestone" | "decision" | "source-review" | "brainstorm" | "task" | "feature";
   readonly subject?: string;
+  // Task and feature edits only: which lists the PR changes.
+  readonly fields?: readonly ("acceptance" | "depends_on")[];
+  readonly url?: string;
+  // The record's id when the title does not say it.
+  readonly detail?: string;
   readonly number: number | null;
   readonly state: "draft" | "open" | "merged" | "closed" | "unavailable";
+  // Merged only: the workspace does not have the change yet, or that could not be told.
+  readonly workspace?: "behind" | "unknown";
   readonly title: string;
 }
 
@@ -58,8 +67,10 @@ export interface QueueRow {
   readonly id: string;
   // A validated id to open the record with, or null (the row then opens the list view only).
   readonly linkId: string | null;
-  // Type 4 rows only: which detail screen holds the PR link. null for every other row.
-  readonly proposal: "review" | "milestone" | null;
+  // Type 4 rows only: which record the row opens. The kinds after milestone open it only once their PR is merged.
+  readonly proposal: ProposalTarget | null;
+  // Type 4 rows whose pull request no detail screen shows: its GitHub address, opened by the row. null for every other row.
+  readonly url: string | null;
   readonly title: string;
   // Date (decisions) or finding count (research) when the view model already carries it, else "".
   readonly detail: string;
@@ -76,8 +87,11 @@ export interface DecisionQueue {
   readonly incomplete: boolean;
 }
 
+export type ProposalTarget = "review" | "milestone" | "task" | "feature" | "decision" | "research";
 const MAX_NAMED_RUNGS = 3;
 const SUBJECT = /^[a-z0-9][a-z0-9_-]{0,127}\/[a-z0-9]{1,64}$/;
+const PULL_URL = /^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\/pull\/[1-9][0-9]{0,15}$/;
+const NUMBER = /^[0-9]{4}$/;
 const POSTPONED = "Status: Postponed";
 const PROPOSED = "Status: Proposed (not decided)";
 const UNREVIEWED = "Status: Unreviewed";
@@ -89,11 +103,34 @@ const ref = (s: string): string => sanitizeText(s, CAPS.ref);
 const prose = (s: string): string => sanitizeText(s, CAPS.prose);
 const visible = (s: string): boolean => sanitizeText(s, CAPS.ref).trim() !== "";
 
+// What a followed proposal is, in the words of the screen that published it; null for reviews and milestones.
+function followedName(p: ProposalState): string | null {
+  switch (p.kind) {
+    case "decision": return "decision proposal";
+    case "source-review": return "source review";
+    case "brainstorm": return "Brainstorm proposal";
+    case "task":
+    case "feature": {
+      const lists = [p.fields?.includes("acceptance") ? "acceptance list" : "", p.fields?.includes("depends_on") ? "dependency" : ""].filter((s) => s !== "");
+      return `${lists.length === 0 ? p.kind : lists.join(" and ")} edit`;
+    }
+    default: return null;
+  }
+}
+
+// The record a proposal is about; null when the subject is not a plain id, so the row then opens nothing.
+function targetOf({ kind, subject }: ProposalState): { proposal: ProposalTarget; linkId: string } | null {
+  if (kind === undefined || typeof subject !== "string") return null;
+  if (kind === "decision" || kind === "source-review" || kind === "brainstorm") return NUMBER.test(subject) ? { proposal: kind === "decision" ? "decision" : "research", linkId: subject } : null;
+  return SUBJECT.test(subject) ? { proposal: kind, linkId: subject } : null;
+}
+
 interface Draft {
   readonly kind: RowKind;
   readonly id: string;
   readonly linkId: string | null;
-  readonly proposal: "review" | "milestone" | null;
+  readonly proposal: ProposalTarget | null;
+  readonly url: string | null;
   readonly title: string;
   readonly detail: string;
   readonly types: Map<RowType, string>;
@@ -103,10 +140,10 @@ interface Draft {
 
 class Drafts {
   readonly byRecord = new Map<string, Draft>();
-  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string; detail?: string; proposal?: "review" | "milestone" }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
+  add(record: string, init: { kind: RowKind; id: string; linkId: string | null; title: string; detail?: string; proposal?: ProposalTarget; url?: string | null }, type: RowType, reason: string, tier: 0 | 1 = 1): void {
     let d = this.byRecord.get(record);
     if (d === undefined) {
-      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, proposal: init.proposal ?? null, title: title(init.title), detail: ref(init.detail ?? ""), types: new Map(), tier: 1 };
+      d = { kind: init.kind, id: ref(init.id), linkId: init.linkId, proposal: init.proposal ?? null, url: init.url ?? null, title: title(init.title), detail: ref(init.detail ?? ""), types: new Map(), tier: 1 };
       this.byRecord.set(record, d);
     }
     if (!d.types.has(type)) d.types.set(type, prose(reason));
@@ -150,11 +187,31 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
   }
 
   for (const [i, p] of proposals.entries()) {
-    if (p.state !== "draft" && p.state !== "open") continue;
+    // An unreadable status is a row only for a kind no other screen follows; reviews and milestones say it in their own detail.
+    const name = followedName(p);
+    // A merged one is a row only while the server says its change has not been seen in the workspace.
+    const waits = p.state === "merged" && p.workspace !== undefined;
+    if (!waits && p.state !== "draft" && p.state !== "open" && !(p.state === "unavailable" && name !== null)) continue;
     const n = Number.isSafeInteger(p.number) && (p.number as number) > 0 ? (p.number as number) : null;
     const label = n === null ? "Your proposal PR" : `Your proposal PR #${n}`;
+    if (waits) {
+      const pr = name === null ? "proposal PR" : `${name} PR`;
+      const target = targetOf(p);
+      drafts.add(`proposal:${i}`, { kind: "proposal", id: n === null ? "" : String(n).padStart(12, "0"), linkId: target?.linkId ?? null, ...(target ? { proposal: target.proposal } : {}),
+        title: p.title.trim() === "" ? `Your ${pr}` : p.title, detail: p.detail ?? "" }, 4,
+      `Your ${pr}${n === null ? "" : ` #${n}`} is merged on GitHub. ${mergedNote(p.workspace)} A merged PR is not human acceptance`);
+      continue;
+    }
     // The subject is only ever used to look a record up in the export; anything but a plain scoped id opens nothing.
-    const target = p.kind !== undefined && typeof p.subject === "string" && SUBJECT.test(p.subject) ? { proposal: p.kind, linkId: p.subject } : null;
+    if (name !== null) {
+      const pr = n === null ? `${name} PR` : `${name} PR #${n}`;
+      drafts.add(`proposal:${i}`, { kind: "proposal", id: n === null ? "" : String(n).padStart(12, "0"), linkId: null, url: p.url !== undefined && PULL_URL.test(p.url) ? p.url : null,
+        title: p.title.trim() === "" ? `Your ${pr}` : p.title, detail: p.detail ?? "" }, 4,
+      p.state === "unavailable" ? `The status of your ${pr} could not be read. Open it on GitHub to check`
+        : `Your ${pr} is ${p.state === "draft" ? "a draft" : "open"}. Merge it on GitHub, then pull the workspace on the host. A merged PR is not human acceptance`);
+      continue;
+    }
+    const target = targetOf(p);
     drafts.add(`proposal:${i}`, { kind: "proposal", id: n === null ? "" : String(n).padStart(12, "0"), linkId: target?.linkId ?? null, ...(target ? { proposal: target.proposal } : {}), title: p.title.trim() === "" ? label : p.title },
       4, `${label} is ${p.state === "draft" ? "a draft" : "open"}. Merge it on GitHub, then pull the workspace on the host`);
   }
@@ -210,7 +267,7 @@ export function buildDecisionQueue(planning: PlanningVm | null, discover: Discov
     const base = `${d.kind}:${d.id}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
-    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], kindLabel: KIND_LABELS[d.kind], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, proposal: d.proposal, title: d.title, detail: d.detail, reasons };
+    return { key: n === 0 ? base : `${base}~${n}`, kind: d.kind, type, typeLabel: TYPE_LABELS[type], kindLabel: KIND_LABELS[d.kind], types, id: d.kind === "proposal" ? d.id.replace(/^0+(?=\d)/, "") : d.id, linkId: d.linkId, proposal: d.proposal, url: d.url, title: d.title, detail: d.detail, reasons };
   });
 
   return {

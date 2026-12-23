@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { allSeen } from "./unseen.ts";
 
 export const PROJECT_BRIEF_LIMIT = 128 * 1024;
-export const ProjectBriefText = z.string().min(1).max(PROJECT_BRIEF_LIMIT).refine(
-  (text) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text.replaceAll("\n", "")),
-);
+// What may be shown, copied and sent: nothing in it is there without being visible.
+export const ProjectBriefText = z.string().min(1).max(PROJECT_BRIEF_LIMIT).refine(allSeen);
 
 // The project briefs État-major can write. A closed set: a kind picks a fixed argument, its text is never passed on.
 export const PROJECT_BRIEF_KINDS = ["competitor", "comparison", "market"] as const;

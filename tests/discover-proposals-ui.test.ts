@@ -8,6 +8,7 @@ import { sentinelTheme } from "./sentinel-theme.ts";
 import { assertActionsBeforePatch, assertOnlyCopy, assertPatchSelectable } from "./patch-layout-check.ts";
 import { hookRuntime, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
+const { followNote } = load("NextSteps.tsx") as { followNote: (remembered: boolean) => string };
 const DIGEST = "a".repeat(64);
 const PATCH = "diff --git a/research/0007-x.md b/research/0007-x.md\n--- a/research/0007-x.md\n+++ b/research/0007-x.md\n@@ -1 +1,2 @@\n a\n+reviewed_by: Ada\n";
 const OK = { ok: true, patch: PATCH, draft: { repository: "example/project", digest: DIGEST } };
@@ -25,6 +26,7 @@ function mount(file: string, name: string, props: Props, answers: Record<string,
     "../shared/discover-proposal-contract.ts": contract,
     "../shared/sanitize.ts": sanitize,
     "./controls.tsx": load("controls.tsx"),
+    "./NextSteps.tsx": load("NextSteps.tsx"),
     "./ProposalPreview.tsx": load("ProposalPreview.tsx", { "react-native": { Text: "Text", View: "View" }, "../shared/sanitize.ts": sanitize, "./controls.tsx": load("controls.tsx") }),
   });
   return { calls, copied, settle: () => rt.settle(mod[name], props) };
@@ -46,7 +48,7 @@ const row = {
   ],
   findingsText: "3 findings", features: [], omitted: [],
 };
-const review = (answers: Record<string, unknown> = { "etat-major.research.review-prepare": OK, "etat-major.research.review-create-draft": { ok: true, number: 41 } }, r: unknown = row) =>
+const review = (answers: Record<string, unknown> = { "etat-major.research.review-prepare": OK, "etat-major.research.review-create-draft": { ok: true, number: 41, remembered: true } }, r: unknown = row) =>
   mount("ResearchReview.tsx", "ResearchReview", { styles, row: r, revision: "1" }, answers);
 
 async function fill(p: ReturnType<typeof review>) {
@@ -140,7 +142,12 @@ test("the patch is shown as text, copied only on request, and a draft needs its 
   press(shown, "Create draft PR");
   const done = await p.settle();
   assert.deepEqual(p.calls[1], ["etat-major.research.review-create-draft", { review: { research: "0007", reviewer: "Ada Example", reviewed_on: "2026-12-18", findings: [{ id: "f1", evidence: "firsthand" }] }, revision: "1", digest: DIGEST }]);
-  assert.ok(texts(done).some((t) => t.includes("Draft pull request #41")));
+  assert.ok(texts(done).some((t) => t.includes("Draft pull request #41") && t.includes(followNote(true))));
+  const unsaved = review({ "etat-major.research.review-prepare": OK, "etat-major.research.review-create-draft": { ok: true, number: 41, remembered: false } });
+  await fill(unsaved);
+  press(await unsaved.settle(), "Preview patch");
+  press(await unsaved.settle(), "Create draft PR");
+  assert.ok(texts(await unsaved.settle()).some((t) => t.includes("Draft pull request #41") && t.includes(followNote(false))));
 });
 
 test("editing any field after a preview removes the preview and its draft button", async () => {
@@ -199,7 +206,7 @@ test("a superseded or ambiguous record offers no review", async () => {
   }
 });
 
-const decision = (answers: Record<string, unknown> = { "etat-major.decision.prepare": OK, "etat-major.decision.create-draft": { ok: true, number: 52 } }) =>
+const decision = (answers: Record<string, unknown> = { "etat-major.decision.prepare": OK, "etat-major.decision.create-draft": { ok: true, number: 52, remembered: true } }) =>
   mount("DecisionPropose.tsx", "DecisionPropose", { styles, revision: "1" }, answers);
 
 async function fillDecision(p: ReturnType<typeof decision>, opened = false) {
@@ -231,7 +238,7 @@ test("the decision form says it only proposes, sends the fields as typed, and ne
   await p.settle();
   assert.deepEqual(p.copied, [PATCH]);
   press(shown, "Create draft PR");
-  assert.ok(texts(await p.settle()).some((t) => t.includes("Draft pull request #52")));
+  assert.ok(texts(await p.settle()).some((t) => t.includes("Draft pull request #52") && t.includes(followNote(true))));
   assert.deepEqual(p.calls[1]![0], "etat-major.decision.create-draft");
 });
 

@@ -34,6 +34,7 @@ function setup(options: { config?: boolean; combined?: unknown; publish?: unknow
   } as unknown as Runner, Date.now, {
     readConfig: async () => (options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
+    proposalLinks: { save: async () => true, list: async () => [] },
     createResearchDraft: async (c: unknown, f: unknown, id: unknown) => (state.published.push([c, f, id]), state.publish),
   } as never);
   return { host, state, stop };
@@ -101,7 +102,7 @@ const draftInput = (digest = researchDigest(config, "/tmp", files)) => ({ answer
 test("a draft pull request is created only for the unchanged preview, then through the publisher with those exact files", async (t) => {
   const { host, state, stop } = setup();
   t.after(stop);
-  assert.deepEqual(await host.call(researchCreateDraft.name, draftInput()), { ok: true, number: 31 });
+  assert.deepEqual(await host.call(researchCreateDraft.name, draftInput()), { ok: true, number: 31, remembered: true });
   assert.deepEqual(state.published, [[config, files, "0008"]]);
   // The preview is computed again for the publish, so a changed workspace gives a different digest.
   assert.deepEqual(state.asked.map((a) => (a as string[])[0]), ["combined"]);

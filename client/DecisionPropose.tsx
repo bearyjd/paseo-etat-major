@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { DECISION_LIST_LIMIT, EvidenceRef, TEXT_LIMIT, decisionCreateDraft, decisionPrepare, type DecisionInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
+import { codesNote } from "../shared/unseen.ts";
 import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
 import { sendDecisionPrompt, type PendingDecision } from "./research-send.ts";
@@ -11,6 +12,7 @@ import { ANSWER_LIMIT, candidates, decisionDraft, parseAnswer, type DecisionDraf
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { usePlanningFeatures } from "./planning-features.ts";
 import type { FeatureRow } from "./view-model.ts";
+import { followNote } from "./NextSteps.tsx";
 import type { Styles } from "./styles.ts";
 
 type Prepared = Extract<ProposalPatchResult, { ok: true }>;
@@ -36,6 +38,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   const generation = useRef<symbol | null>(null);
   const [pending, setPending] = useState<PendingDecision | null>(null);
   const [sessionNote, setSessionNote] = useState("");
+  const [sending, setSending] = useState(false);
   useEffect(() => () => { generation.current = null; }, []);
   const planningFeatures = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
   const features = planningFeatures.length ? candidates(planningFeatures, discover) : [];
@@ -84,20 +87,26 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   function clearSession() {
     generation.current = null;
     setPending(null);
+    setSending(false);
     setSessionNote("");
   }
 
-  async function start(feature?: FeatureRow) {
+  function start(feature?: FeatureRow) {
     if (generation.current || busy.current) return;
     const draft = feature ? decisionDraft(feature, discover) : null;
     setSource(draft);
     fill({ question: draft?.question ?? "", chosen: "", rationale: "", alternatives: [],
       evidence: draft?.findings.map(f => f.ref) ?? [] }, false);
     setOpen(true);
-    if (!agents || !draft?.prompt) return;
+  }
+
+  // Sends the prompt on screen, once per tap. It is not offered again while an answer to it can still be checked.
+  async function sendPrompt(draft: DecisionDraft) {
+    if (!agents || !draft.prompt || generation.current || busy.current) return;
     const id = Symbol();
     generation.current = id;
     const active = () => generation.current === id;
+    setSending(true);
     setSessionNote("Looking for the labelled research session…");
     try {
       const sent = await sendDecisionPrompt(agents, project, draft, active);
@@ -105,9 +114,16 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
       if (sent.ok) {
         setPending(sent);
         setSessionNote("Prompt sent. Check for the answer when the session has finished.");
-      } else setSessionNote(sent.error);
+      } else {
+        generation.current = null;
+        setSessionNote(sent.error);
+      }
     } catch {
-      if (active()) setSessionNote("Could not confirm delivery. Check the session before sending again.");
+      if (!active()) return;
+      generation.current = null;
+      setSessionNote("Could not confirm delivery. Check the session before sending again.");
+    } finally {
+      if (active() || generation.current === null) setSending(false);
     }
   }
 
@@ -171,7 +187,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     try {
       const result = await createDraft({ decision: prepared.input, revision, digest: prepared.result.draft.digest });
       setNotice(result.ok
-        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The decision stays proposed until you record it yourself.`, error: false }
+        ? { text: `Draft pull request #${result.number} created. Review it in GitHub. The decision stays proposed until you record it yourself. ${followNote(result.remembered)}`, error: !result.remembered }
         : { text: draftFailure(result.code), error: true });
     } catch {
       setNotice({ text: draftFailure("failed"), error: true });
@@ -190,6 +206,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     }
   }
 
+  const codes = source?.prompt ? codesNote("This prompt", source.prompt) : null;
   const field = (label: string, value: string, set: (v: string) => void, multiline = false) => (
     <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={styles.text.muted.color} maxLength={TEXT_LIMIT} multiline={multiline}
       value={value} editable={!working} onChangeText={(v) => { edit(); set(v); }} style={[styles.reviewInput, styles.text.body]} />
@@ -206,15 +223,15 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
             <Text style={styles.text.warning}>Discover cannot show all decision links. Check the feature’s decisions before writing a new one.</Text>
           ) : null}
           {agents && features.length ? (
-            <Text style={styles.text.muted}>{`Draft decision sends the feature and reviewed findings to the session labelled etat-major-research=${project}. The form opens either way.`}</Text>
+            <Text style={styles.text.muted}>{`Draft decision opens a form with a prompt that holds the feature and its reviewed findings. Send prompt then sends it to the session labelled etat-major-research=${project}. Nothing is sent before that tap.`}</Text>
           ) : null}
           {features.map(feature => (
             <View key={feature.linkId} style={styles.tight}>
               <Text style={styles.text.strong}>{`Draft for: ${feature.title} (${feature.id})`}</Text>
-              <Button styles={styles} label="Draft decision" accessibilityLabel={`Draft decision for ${feature.title}`} onPress={() => void start(feature)} />
+              <Button styles={styles} label="Draft decision" accessibilityLabel={`Draft decision for ${feature.title}`} onPress={() => start(feature)} />
             </View>
           ))}
-          <Button styles={styles} label="Write manually" onPress={() => void start()} />
+          <Button styles={styles} label="Write manually" onPress={() => start()} />
         </View>
       ) : (
         <View style={styles.stack}>
@@ -226,9 +243,16 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
           {source?.prompt ? (
             <View style={styles.tight}>
               <Text style={styles.text.strong}>Draft the recommendation</Text>
+              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
+              {codes ? <Text accessibilityRole="alert" style={styles.text.warningStrong}>{codes}</Text> : null}
+              {agents && !pending ? (
+                <>
+                  <Text style={styles.text.muted}>{`Send prompt sends exactly the text above to the session labelled etat-major-research=${project}, where your own login runs it.`}</Text>
+                  <Button styles={styles} label={sending ? "Sending prompt" : "Send prompt"} disabled={sending || working} onPress={() => void sendPrompt(source)} />
+                </>
+              ) : null}
               {sessionNote ? <Text accessibilityLiveRegion="polite" style={styles.text.body}>{sessionNote}</Text> : null}
               {pending ? <Button styles={styles} label="Check for the answer" disabled={working} onPress={() => void checkAnswer(pending)} /> : null}
-              <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
               <Button styles={styles} label="Copy prompt" onPress={() => void copyPrompt(source.prompt!)} />
 
               <Text style={styles.text.strong}>Paste the answer</Text>

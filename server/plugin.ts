@@ -1,26 +1,30 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { PROPOSAL_CHECK_LIMIT, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
+import { PROPOSAL_CHECK_LIMIT, discoverCheck, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
+import { taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { DEFAULT_BRIEF_KIND } from "../shared/project-brief.ts";
 import { VERSION } from "../shared/version.ts";
 import { ReviewPullState, reviewCreateDraft, reviewDetails, reviewPrepare, reviewPrepareEditor, reviewStatus, type DraftResult, type EditorResult, type ReviewInput, type ReviewResult, type ReviewStatus, type TaskReviewDetails } from "../shared/review-contract.ts";
 import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, milestoneStatus, type MilestoneDraftResult, type MilestoneEditorResult, type MilestoneMoveInput, type MilestoneMoveResult, type MilestoneStatus } from "../shared/milestone-contract.ts";
 import { prepareMilestoneMovePatch, prepareMilestoneProposalPatch } from "./milestone-patch.ts";
-import { recordPrepareChange, type RecordChangeResult } from "../shared/record-contract.ts";
+import { recordCreateDraft, recordPrepareChange, type RecordChangeInput, type RecordChangeResult, type RecordDraftResult } from "../shared/record-contract.ts";
+import { prepareRecordDraftChange } from "./record-change.ts";
 import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./record-patch.ts";
+import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
-import { readGitHubConfig } from "./github-config.ts";
-import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubReviewStatus, prepareGitHubEditor } from "./github-review.ts";
-import { createMilestoneLinkStore, createReviewLinkStore } from "./review-links.ts";
+import { readGitHubConfig, type GitHubConfig } from "./github-config.ts";
+import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubProposalStatus, getGitHubReviewStatus, prepareGitHubEditor, type RecordDraftSubject } from "./github-review.ts";
+import { createMilestoneLinkStore, createProposalLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
 import { countChangedRecords } from "./planning-changes.ts";
 import { prepareReviewPatch } from "./review-patch.ts";
 import { readResearchSource, readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
+import { createWorkspaceCheck, type MergedProposal } from "./workspace-check.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
 import { listProjects } from "./projects.ts";
 import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
@@ -43,6 +47,7 @@ interface GitHubReview {
   readConfig: typeof readGitHubConfig;
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
+  createRecordDraft?: typeof createGitHubRecordDraft;
   createResearchDraft?: typeof createGitHubResearchDraft;
   createResearchReviewDraft?: typeof createGitHubResearchReviewDraft;
   createDecisionDraft?: typeof createGitHubDecisionDraft;
@@ -51,6 +56,9 @@ interface GitHubReview {
   getStatus?: typeof getGitHubReviewStatus;
   prepareEditor?: typeof prepareGitHubEditor;
   links?: ReturnType<typeof createReviewLinkStore>;
+  getProposalStatus?: typeof getGitHubProposalStatus;
+  proposalLinks?: ReturnType<typeof createProposalLinkStore>;
+  checkWorkspace?: ReturnType<typeof createWorkspaceCheck>;
 }
 
 export function createPlugin(
@@ -60,6 +68,8 @@ export function createPlugin(
   const settings = server.registerSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: SettingsSchema });
   const reviewLinks = github.links ?? createReviewLinkStore();
   const milestoneLinks = github.milestoneLinks ?? createMilestoneLinkStore();
+  const proposalLinks = github.proposalLinks ?? createProposalLinkStore();
+  const checkWorkspace = github.checkWorkspace ?? createWorkspaceCheck();
   let lastError: ErrorCode | null = null;
   let lastErrorReason: ExeReason | undefined;
   let latestKey: string | null = null;
@@ -90,26 +100,29 @@ export function createPlugin(
     let cache: { readonly key: string; readonly result: R | ExportFailure } | null = null;
     let lastForcedAt = -Infinity;
 
-    async function resolve(v: Configured, force: boolean): Promise<R | ExportFailure> {
+    // "cached" serves what is there, "refresh" re-runs outside the window, "check" always re-runs.
+    async function resolve(v: Configured, mode: "cached" | "refresh" | "check"): Promise<R | ExportFailure> {
+      // The runner joins equal exports, so an export already running, which may have read the records before this call, is waited out.
+      if (mode === "check") await Promise.allSettled([...exporting.keys()]);
       if (closed) return { ok: false, code: "EXPORT_FAILED" };
       const key = cacheKey(v);
-      if (cache && cache.key === key && (!force || now() - lastForcedAt < MIN_REFRESH_MS)) return cache.result;
+      if (cache && cache.key === key && (mode === "cached" || (mode === "refresh" && now() - lastForcedAt < MIN_REFRESH_MS))) return cache.result;
       const startedAt = now();
       const result = await afterSwitch<R>(v, () => tracked(v, run(v).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }))));
       // BUSY ran nothing: it neither starts the refresh window nor replaces the cached export.
       const busy = !result.ok && result.code === "BUSY";
-      if (force && !busy) lastForcedAt = startedAt;
+      if (mode !== "cached" && !busy) lastForcedAt = startedAt;
       // A result that finishes after cleanup must not repopulate the cache.
       if (!closed && !busy) cache = { key, result };
       return result;
     }
 
-    async function load(force: boolean): Promise<R | ExportFailure> {
+    async function load(mode: "cached" | "refresh" | "check"): Promise<R | ExportFailure> {
       const state = await settings.read();
       const v = state.status === "ready" ? state.values : undefined;
       const settingsKey = keyOf(v);
       latestKey = settingsKey;
-      const result: R | ExportFailure = settingsKey === null ? { ok: false, code: "NOT_CONFIGURED" } : await resolve(v as Configured, force);
+      const result: R | ExportFailure = settingsKey === null ? { ok: false, code: "NOT_CONFIGURED" } : await resolve(v as Configured, mode);
       // A late result for settings that have since changed must not overwrite the status.
       if (settingsKey === latestKey) {
         lastError = result.ok ? null : result.code;
@@ -152,10 +165,20 @@ export function createPlugin(
   );
 
   // Proposal PR states, in memory only. Entries expire; a merged or closed PR is remembered until the plugin stops.
+  // Settled means nothing is left to do: closed, or merged and in the workspace.
   const proposalStates = new Map<string, { readonly at: number; readonly state: ReviewPullState }>();
+  const proposalMerged = new Set<string>();
   const proposalSettled = new Set<string>();
   // A check already on its way is shared, so two calls at once still ask GitHub once per PR.
   const proposalChecks = new Map<string, Promise<ReviewPullState>>();
+
+  // Saves the link of a pull request that was just published, so the "Needs you" list can follow it. The project is the one
+  // the proposal was made for. False when it could not be saved: the pull request exists and the person is told.
+  async function follow(config: GitHubConfig, project: string, draft: { readonly number: number; readonly head: string }, change: FollowedProposal) {
+    const remembered = await proposalLinks.save(config, { number: draft.number, head: draft.head, proposal: { project, change } });
+    proposalStates.clear();
+    return { ok: true, number: draft.number, remembered } as const;
+  }
 
   server.handle(status, async () => {
     const state = await settings.read();
@@ -172,15 +195,24 @@ export function createPlugin(
     );
     return { ok: true, choices: await listProjects(folders ?? [], state.values), paseoUnavailable: folders === null };
   });
-  server.handle(planningGet, () => planning.load(false));
+  server.handle(planningGet, () => planning.load("cached"));
   server.handle(planningChanges, async () => {
     const pair = await planning.peek();
     const changed = pair && countChangedRecords(pair.before.data.roadmap, pair.after.data.roadmap);
     return typeof changed === "number" ? { ok: true, changed } as const : { ok: false } as const;
   });
-  server.handle(planningRefresh, () => planning.load(true));
-  server.handle(discoverGet, () => discover.load(false));
-  server.handle(discoverRefresh, () => discover.load(true));
+  let refreshed: unknown = null;
+  server.handle(planningRefresh, async () => {
+    const result = await planning.load("refresh");
+    // A person refreshes after a pull, which can also bring research and decisions, so the next Discover load reads them
+    // again. A refresh answered from the cache ran nothing and drops nothing.
+    if (result.ok && result !== refreshed) discover.clear();
+    refreshed = result;
+    return result;
+  });
+  server.handle(discoverGet, () => discover.load("cached"));
+  server.handle(discoverRefresh, () => discover.load("refresh"));
+  server.handle(discoverCheck, () => discover.load("check"));
   server.handle(projectBriefGenerate, async ({ revision, kind }) => {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
@@ -194,6 +226,11 @@ export function createPlugin(
       return { ok: false, code: "BUSY" } as const;
     }
     return result;
+  });
+  // One task's context pack for a person to copy. Read-only and never cached; a pack made for other settings is dropped.
+  server.handle(taskContextPack, async ({ task, revision }): Promise<ContextPackResult> => {
+    const asked = await withSettings(revision, (v) => runner.taskContext(v, task));
+    return asked.ok ? asked.value : asked;
   });
   // A patch of new records from a pasted proposal. Shown and copied only: nothing is written or published here.
   // With a pasted research answer the roadmap is checked against a private copy that already holds that research, and
@@ -260,16 +297,13 @@ export function createPlugin(
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "changed" };
     if (!found.ok || researchDigest(config, v.workspace!, found.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createResearchDraft ?? createGitHubResearchDraft)(config, found.files, researchId);
-    if (draft.ok) {
-      proposalStates.clear();
-      return { ok: true, number: draft.number };
-    }
+    if (draft.ok) return follow(config, v.project!, draft, { kind: "brainstorm", subject: researchId });
     return { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
   });
 
   // A person's source review or proposed Decision, prepared by État-major and checked here. Each call reads the settings,
   // refuses a changed settings revision, asks for the patch and checks that the settings are still the same afterwards.
-  async function withSettings<T>(revision: string, ask: (v: Configured) => Promise<T>): Promise<{ readonly ok: true; readonly value: T; readonly workspace: string } | { readonly ok: false; readonly code: "unavailable" | "settings-changed" }> {
+  async function withSettings<T>(revision: string, ask: (v: Configured) => Promise<T>): Promise<{ readonly ok: true; readonly value: T; readonly workspace: string; readonly project: string } | { readonly ok: false; readonly code: "unavailable" | "settings-changed" }> {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
     if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
@@ -277,7 +311,7 @@ export function createPlugin(
     const value = await ask(v as Configured);
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
-    return { ok: true, value, workspace: v.workspace! };
+    return { ok: true, value, workspace: v.workspace!, project: v.project! };
   }
 
   // The checked change for one review: the patch, and the file change a draft pull request would carry.
@@ -290,7 +324,7 @@ export function createPlugin(
       const change = await prepareResearchReviewChange(v.workspace, review, result.patch);
       return change ? { ok: true, change } as const : { ok: false, code: "unavailable" } as const;
     });
-    return asked.ok ? { ...asked.value, workspace: asked.workspace } : asked;
+    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
   }
 
   async function decisionProposal(revision: string, decision: DecisionInput) {
@@ -300,7 +334,7 @@ export function createPlugin(
       const parsed = parseDecisionPatch(result.patch, decision);
       return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
     });
-    return asked.ok ? { ...asked.value, workspace: asked.workspace } : asked;
+    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
   }
 
   // Only the code and, for a refusal, État-major's field message cross to the client.
@@ -320,7 +354,8 @@ export function createPlugin(
     const result = await reviewProposal(revision, review);
     if (!result.ok || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createResearchReviewDraft ?? createGitHubResearchReviewDraft)(config, review.research, result.change);
-    return draft.ok ? { ok: true, number: draft.number } : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
+    return draft.ok ? follow(config, result.project, draft, { kind: "source-review", subject: review.research })
+      : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   server.handle(decisionPrepare, async ({ decision, revision }): Promise<ProposalPatchResult> => {
@@ -336,7 +371,8 @@ export function createPlugin(
     const result = await decisionProposal(revision, decision);
     if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createDecisionDraft ?? createGitHubDecisionDraft)(config, result.files, result.id);
-    return draft.ok ? { ok: true, number: draft.number } : { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
+    return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
+      : { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
   });
 
   async function reviewChange(input: ReviewInput) {
@@ -344,7 +380,7 @@ export function createPlugin(
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) {
       return { ok: false, code: "unavailable" } as const;
     }
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok) return { ok: false, code: "unavailable" } as const;
     const matches = snapshot.data.tasks.filter((task) => task.id === input.task);
     if (snapshot.data.project !== state.values.project || matches.length !== 1 || matches[0]?.state !== "review") {
@@ -363,7 +399,7 @@ export function createPlugin(
   async function milestoneChange(input: MilestoneMoveInput) {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" } as const;
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { ok: false, code: "unavailable" } as const;
     const listed = snapshot.data.roadmap?.milestones.filter((row) => row.id === input.milestone) ?? [];
     if (listed.length !== 1) return { ok: false, code: "milestone-changed" } as const;
@@ -394,27 +430,53 @@ export function createPlugin(
     };
   });
 
-  // A task or feature change is previewed and copied only. The plugin never writes it and offers no draft PR for it.
-  server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
+  // One task or feature change: État-major's patch and, when it can be rebuilt and checked, the file change a draft would carry.
+  async function recordChange(input: RecordChangeInput) {
+    const unavailable = { ok: false, code: "unavailable" } as const;
     const state = await settings.read();
-    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" };
+    if (state.status !== "ready" || !state.values.workspace || !state.values.project) return unavailable;
     const values = state.values;
-    const snapshot = await planning.load(false);
-    if (!snapshot.ok || snapshot.data.project !== values.project) return { ok: false, code: "unavailable" };
+    const { workspace, project } = values as Configured;
+    const snapshot = await planning.load("cached");
+    if (!snapshot.ok || snapshot.data.project !== project) return unavailable;
     const roadmap = snapshot.data.roadmap;
     const rows = (input.kind === "task" ? roadmap?.task_details : roadmap?.feature_details)?.filter((row) => row.id === input.record) ?? [];
     const row = rows.length === 1 ? rows[0] : undefined;
     // Without a revision the exporter cannot refuse a stale base, so no change is offered.
-    if (!row?.revision || (input.kind === "task" && !(row as { depends_on?: unknown }).depends_on)) return { ok: false, code: "unsupported" };
-    const set = changedRecordFields(input, row as never, values.project!);
-    if (!set) return { ok: false, code: "rejected" };
-    if (Object.keys(set).length === 0) return { ok: false, code: "no-change" };
-    const local = input.record.slice(values.project!.length + 1);
+    if (!row?.revision || (input.kind === "task" && !(row as { depends_on?: unknown }).depends_on)) return { ok: false, code: "unsupported" } as const;
+    const set = changedRecordFields(input, row as never, project);
+    if (!set) return { ok: false, code: "rejected" } as const;
+    if (Object.keys(set).length === 0) return { ok: false, code: "no-change" } as const;
+    const local = input.record.slice(project.length + 1);
     const result = await runner.proposeRecord(values, { kind: input.kind, record: local, base: row.revision, set });
+    const change = result.ok ? await prepareRecordDraftChange(workspace, input.kind, project, local, set, result.patch) : undefined;
     const current = await settings.read();
-    if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" };
-    if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" };
-    return patchTouchesOnly(result.patch, input.kind, values.project!, local) ? { ok: true, patch: result.patch } : { ok: false, code: "unavailable" };
+    if (closed || current.status !== "ready" || current.revision !== state.revision) return unavailable;
+    if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" } as const;
+    if (!patchTouchesOnly(result.patch, input.kind, project, local)) return unavailable;
+    return { ok: true, patch: result.patch, change, workspace, project, fields: Object.keys(set) as RecordDraftSubject["fields"] } as const;
+  }
+
+  server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
+    const result = await recordChange(input);
+    if (!result.ok) return result;
+    const config = await github.readConfig();
+    return {
+      ok: true, patch: result.patch,
+      ...(config && result.change ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
+    };
+  });
+
+  // The patch is prepared again and must give the digest the person saw, so a changed record, edit or destination publishes nothing.
+  server.handle(recordCreateDraft, async ({ change: input, digest }): Promise<RecordDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await recordChange(input);
+    if (!result.ok) return { ok: false, code: result.code === "unavailable" || result.code === "stale" ? result.code : "record-changed" };
+    if (!result.change || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "record-changed" };
+    const draft = await (github.createRecordDraft ?? createGitHubRecordDraft)(config, { kind: input.kind, record: input.record, fields: result.fields }, result.change);
+    return draft.ok ? follow(config, result.project, draft, { kind: input.kind, subject: input.record, fields: [...result.fields] })
+      : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   server.handle(milestonePrepareEditor, async ({ move, digest }): Promise<MilestoneEditorResult> => {
@@ -453,17 +515,20 @@ export function createPlugin(
     try {
       const link = await milestoneLinks.latest(config, milestone);
       if (!link) return { kind: "none" };
-      const snapshot = await planning.load(false);
+      const snapshot = await planning.load("cached");
       if (!snapshot.ok) return { kind: "unavailable" };
       if (snapshot.data.project !== initial.values.project || (snapshot.data.roadmap?.milestones.filter((row) => row.id === milestone).length ?? 0) !== 1) {
         return { kind: "none" };
       }
       const actual = await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, link.number, milestone, link.head);
+      const [workspace] = actual.state === "merged" ? await checkWorkspace(config, (initial.values as Configured).workspace,
+        [{ kind: "milestone", subject: milestone, project: initial.values.project!, number: link.number, head: link.head }]) : [];
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
       return {
         kind: "linked", repository: config.repository, number: link.number, state: actual.state,
         ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+        ...(workspace ? { workspace } : {}),
       };
     } catch {
       return { kind: "unavailable" };
@@ -514,24 +579,28 @@ export function createPlugin(
     try {
       const link = await reviewLinks.latest(config, task);
       if (!link) return { kind: "none" };
-      const snapshot = await planning.load(false);
+      const snapshot = await planning.load("cached");
       if (!snapshot.ok) return { kind: "unavailable" };
       if (snapshot.data.project !== initial.values.project || snapshot.data.tasks.filter((row) => row.id === task).length !== 1) {
         return { kind: "none" };
       }
       const actual = await (github.getStatus ?? getGitHubReviewStatus)(config, link.number, task, link.head);
+      const [workspace] = actual.state === "merged" ? await checkWorkspace(config, (initial.values as Configured).workspace,
+        [{ kind: "review", subject: task, project: initial.values.project!, number: link.number, head: link.head }]) : [];
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
       return {
         kind: "linked", repository: config.repository, number: link.number, state: actual.state,
         ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+        ...(workspace ? { workspace } : {}),
       };
     } catch {
       return { kind: "unavailable" };
     }
   });
 
-  // Read-only list of the proposal PRs still waiting on a human, for the "Needs you" list. It reads the private link
+  // Read-only list of the proposal PRs still waiting on a human (to merge them, or to pull a merged one into the
+  // workspace), for the "Needs you" list. It reads the private link
   // store and asks GitHub about each link through the same verification as the per-task and per-milestone status
   // calls. It never runs the exporter (it reads the cached planning export only), so it cannot overlap one, and it
   // writes nothing. At most PROPOSAL_CHECK_LIMIT entries are returned and checked per call, newest first.
@@ -548,42 +617,61 @@ export function createPlugin(
       for (const row of snapshot.data.tasks) tasks.set(row.id, (tasks.get(row.id) ?? 0) + 1);
       const milestones = new Map<string, number>();
       for (const row of snapshot.data.roadmap?.milestones ?? []) milestones.set(row.id, (milestones.get(row.id) ?? 0) + 1);
-      const [reviews, moves] = await Promise.all([reviewLinks.list(config), milestoneLinks.list(config)]);
-      // A link whose record is no longer in the export, or is not unique in it, is stale and is not asked about.
+      const [reviews, moves, others] = await Promise.all([reviewLinks.list(config), milestoneLinks.list(config), proposalLinks.list(config)]);
+      // A review or milestone link whose record is no longer in the export, or is not unique in it, is stale and is not
+      // asked about: its row would open nothing. The other rows open their pull request, so they need no record.
       const links = [
         ...reviews.filter((l) => l.proposal.task.split("/")[0] === values.project && tasks.get(l.proposal.task) === 1)
-          .map((l) => ({ kind: "review" as const, subject: l.proposal.task, number: l.number, head: l.head })),
+          .map((l) => ({ proposal: { kind: "review" as const, subject: l.proposal.task }, number: l.number, head: l.head })),
         ...moves.filter((l) => l.proposal.milestone.split("/")[0] === values.project && milestones.get(l.proposal.milestone) === 1)
-          .map((l) => ({ kind: "milestone" as const, subject: l.proposal.milestone, number: l.number, head: l.head })),
+          .map((l) => ({ proposal: { kind: "milestone" as const, subject: l.proposal.milestone }, number: l.number, head: l.head })),
+        ...others.filter((l) => l.proposal.project === values.project).map((l) => ({ proposal: l.proposal.change, number: l.number, head: l.head })),
       ].sort((a, b) => b.number - a.number);
-      const keyOfLink = (l: (typeof links)[number]) => [config.repository, config.workspacePath, l.kind, l.subject, l.number].join("\0");
+      const keyOfLink = (l: (typeof links)[number]) => [values.workspace, config.repository, config.workspacePath, l.proposal.kind, l.proposal.subject, l.number].join("\0");
       const window = links.filter((l) => !proposalSettled.has(keyOfLink(l)));
       const picked = window.slice(0, PROPOSAL_CHECK_LIMIT);
       const at = now();
       const states = await Promise.all(picked.map(async (l): Promise<ReviewPullState> => {
         const key = keyOfLink(l);
+        if (proposalMerged.has(key)) return "merged";
         const hit = proposalStates.get(key);
         if (hit && at - hit.at < (hit.state === "unavailable" ? PROPOSAL_FAILED_TTL_MS : PROPOSAL_TTL_MS)) return hit.state;
         const running = proposalChecks.get(key);
         if (running) return running;
         const check = (async (): Promise<ReviewPullState> => {
-          const actual = l.kind === "review"
-            ? await (github.getStatus ?? getGitHubReviewStatus)(config, l.number, l.subject, l.head)
-            : await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, l.number, l.subject, l.head);
+          const { proposal } = l;
+          const actual = proposal.kind === "review"
+            ? await (github.getStatus ?? getGitHubReviewStatus)(config, l.number, proposal.subject, l.head)
+            : proposal.kind === "milestone"
+              ? await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, l.number, proposal.subject, l.head)
+              : await (github.getProposalStatus ?? getGitHubProposalStatus)(config, l.number, proposal, l.head);
           proposalStates.set(key, { at, state: actual.state });
-          if (actual.state === "merged" || actual.state === "closed") proposalSettled.add(key);
+          if (actual.state === "merged") proposalMerged.add(key);
+          if (actual.state === "closed") proposalSettled.add(key);
           return actual.state;
         })().finally(() => proposalChecks.delete(key));
         proposalChecks.set(key, check);
         return check;
       }));
+      // Asked only once the merges are known, so the default branch that is read then already holds them.
+      const merged = picked.filter((_, i) => states[i] === "merged");
+      const places = await checkWorkspace(config, values.workspace, merged.map((l): MergedProposal => (
+        { kind: l.proposal.kind, subject: l.proposal.subject, project: values.project, number: l.number, head: l.head })));
+      const placeOf = new Map(merged.map((l, i) => [l, places[i]!] as const));
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
-      const proposals: PendingProposal[] = picked.flatMap((l, i) => {
+      const proposals: PendingProposal[] = picked.flatMap((l, i): PendingProposal[] => {
         const state = states[i]!;
-        return state === "merged" || state === "closed" ? [] : [{ kind: l.kind, subject: l.subject, number: l.number, state }];
+        if (state === "closed") return [];
+        if (state !== "merged") return [{ ...l.proposal, number: l.number, state }];
+        const workspace = placeOf.get(l)!;
+        if (workspace !== "in") return [{ ...l.proposal, number: l.number, state, workspace }];
+        proposalSettled.add(keyOfLink(l));
+        return [];
       });
-      return { kind: "ok", proposals, complete: window.length <= PROPOSAL_CHECK_LIMIT };
+      // A merged entry opens its record, not its pull request.
+      const opensPull = proposals.some((p) => p.state !== "merged" && p.kind !== "review" && p.kind !== "milestone");
+      return { kind: "ok", proposals, complete: window.length <= PROPOSAL_CHECK_LIMIT, ...(opensPull ? { repository: config.repository } : {}) };
     } catch {
       return { kind: "unavailable" };
     }
@@ -594,7 +682,7 @@ export function createPlugin(
     if (state.status !== "ready" || !state.values.workspace || state.values.project !== task.split("/")[0]) {
       return { kind: "unavailable" };
     }
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { kind: "unavailable" };
     const matches = snapshot.data.tasks.filter((row) => row.id === task);
     if (matches.length !== 1) return { kind: "unavailable" };
@@ -609,6 +697,7 @@ export function createPlugin(
   return () => {
     closed = true;
     proposalStates.clear();
+    proposalMerged.clear();
     proposalSettled.clear();
     planning.clear();
     discover.clear();

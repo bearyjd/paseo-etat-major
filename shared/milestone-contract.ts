@@ -1,6 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
-import { EditorFile, GitHubRepository, PATCH_LIMIT, ReviewPullState } from "./review-contract.ts";
+import { EditorFile, GitHubRepository, PATCH_LIMIT, ReviewPullState, WorkspaceState } from "./review-contract.ts";
 import { HORIZONS, PROOFS, ScopedId } from "./roadmap-schema.ts";
 
 export const MilestoneCheckpoint = z.object({
@@ -74,6 +74,8 @@ const MilestoneStatus = z.discriminatedUnion("kind", [
     number: z.number().int().positive(),
     state: ReviewPullState,
     proposal: MilestoneMoveInput.optional(),
+    // Merged only.
+    workspace: WorkspaceState.optional(),
   }),
 ]);
 export type MilestoneStatus = z.infer<typeof MilestoneStatus>;

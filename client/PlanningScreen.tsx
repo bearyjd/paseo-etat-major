@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, type ScrollView as ScrollViewHandle } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPending } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
 import { PlanningFeatures } from "./planning-features.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
+import type { Citation } from "./finding-draft.ts";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -17,6 +18,8 @@ import { TaskTraceSection } from "./TraceSections.tsx";
 import { TaskSessionAction } from "./TaskSessionAction.tsx";
 import { TaskReviewWorkflow } from "./TaskReviewWorkflow.tsx";
 import { TaskAcceptance } from "./TaskAcceptance.tsx";
+import { TaskContextPack } from "./TaskContextPack.tsx";
+import { ReviewChangesBlock } from "./ReviewChangesBlock.tsx";
 import { Button, Pill } from "./controls.tsx";
 import { MILESTONES_REASON, TabBar, WAITING_REASON, type TopPage } from "./TabBar.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
@@ -102,8 +105,8 @@ function evidenceCount(task: TaskRow): string {
   return `${done} of ${task.evidence.length} evidence steps verified. Verified: ${names(false)}. Not verified: ${names(true)}.`;
 }
 
-function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
-  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode;
+function TaskDetail({ styles, task, lane, onBack, trace, review, criteria, pack, outdated }: {
+  styles: Styles; task: TaskRow; lane: string; onBack: () => void; trace: ReactNode; review: ReactNode; criteria: ReactNode; pack: ReactNode; outdated: boolean;
 }) {
   const accepted = acceptance(task);
   return (
@@ -125,12 +128,14 @@ function TaskDetail({ styles, task, lane, onBack, trace, review, criteria }: {
           <Text style={styles.text.strong}>{accepted.text}</Text>
           {accepted.warning === null ? null : <Text style={styles.text.warning}>{accepted.warning}</Text>}
         </View>
+        <ReviewChangesBlock key={task.key} styles={styles} changes={task.changes} outdated={outdated} />
       </Section>
       <Section styles={styles} title="What still needs a human">
         <Text style={styles.text.muted}>{NOT_ACCEPTANCE}</Text>
         {criteria}
         {review}
       </Section>
+      {pack}
     </View>
   );
 }
@@ -162,9 +167,12 @@ interface BoardProps {
   readonly needsYou: (openRow: (row: QueueRow) => void) => ReactNode;
   readonly trace: (task: TaskRow) => ReactNode;
   readonly session: (taskId: string) => ReactNode;
+  readonly nowMs: number;
+  // The export is old, could not be refreshed, or records changed after it.
+  readonly outdated: boolean;
 }
 
-function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou, trace, session }: BoardProps) {
+function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou, trace, session, nowMs, outdated }: BoardProps) {
   const tasks = allTasks(vm);
   const linkIdOf = (row: (typeof tasks)[number]) => row.task.linkId;
   const validLink = (id: string | null) => {
@@ -179,7 +187,8 @@ function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou
     const { task, lane } = found.row;
     const eligible = projectTaskId(task);
     return <TaskDetail styles={styles} task={task} lane={lane.label} onBack={() => { onPick(lane.state); onOpen(null); }}
-      trace={trace(task)}
+      trace={trace(task)} outdated={outdated}
+      pack={eligible ? <TaskContextPack key={eligible} styles={styles} taskId={eligible} exportedAt={vm.exportedAt} nowMs={nowMs} /> : null}
       criteria={eligible && (lane.state === "review" || lane.state === "done")
         ? <TaskAcceptance key={eligible} styles={styles} taskId={eligible} exportedAt={vm.exportedAt} /> : null}
       review={eligible ? <TaskReviewWorkflow key={eligible} styles={styles} taskId={eligible}
@@ -218,6 +227,7 @@ function Board({ styles, vm, picked, open, onPick, onOpen, defaultLane, needsYou
             <Text style={styles.text.strong}>{f.title}</Text>
             <Text style={styles.text.muted}>{`${f.id} · ${f.status} · ${f.state}`}</Text>
             {f.outcome ? <Text style={styles.text.body}>{f.outcome}</Text> : null}
+            <ReviewChangesBlock styles={styles} changes={f.changes} outdated={outdated} />
             <FeatureArchitecture styles={styles} rows={f.architecture} />
           </View>
         ))}
@@ -283,6 +293,13 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenTask>(returnTask ? { by: "return", value: returnTask } : null);
   const [focusDecision, setFocusDecision] = useState<string | null>(null);
+  // A record of a merged proposal, asked for from the board; it may not be in the Discover export yet.
+  const [awaited, setAwaited] = useState<{ readonly decision: string | null; readonly research: string | null } | null>(null);
+  // The finding a brainstorm was started from: linked in the walk, and shown again when it closes.
+  const [cite, setCite] = useState<Citation | null>(null);
+  const scroller = useRef<ScrollViewHandle | null>(null);
+  const column = useRef<View | null>(null);
+  const scrollToFinding = useRef(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -359,6 +376,9 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setPicked(null);
     setOpen(null);
     setFocusDecision(null);
+    setAwaited(null);
+    // The other project has other findings. An open walk keeps its own copy and says that the project changed.
+    setCite(null);
     discoverRef.current = null;
     setDiscover(null);
     // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
@@ -461,6 +481,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   // The trace and the Discover tab load their own exports; they wait while the queue's load is under way.
   const exportsBusy = running || discoverBusy || (page === "planning" && discoverState === "loading");
   const openRecord = (row: QueueRow) => {
+    setCite(null);
+    setAwaited(null);
     setFocusDecision(row.kind === "decision" ? row.linkId : null);
     setPage("discover");
   };
@@ -469,7 +491,20 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusMilestone(row.linkId);
     setPage("milestones");
   };
-  const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
+  // A merged proposal opens the place its change will show: the record in Discover, or the milestone that holds the task or feature.
+  const openMerged = (row: QueueRow) => {
+    setCite(null);
+    if (row.proposal === "decision" || row.proposal === "research") {
+      setAwaited({ decision: row.proposal === "decision" ? row.linkId : null, research: row.proposal === "research" ? row.linkId : null });
+      setPage("discover");
+      return;
+    }
+    const holder = vm?.roadmap?.milestones.find((m) => (row.proposal === "task" ? m.tasks : m.features).some((r) => r.id === row.linkId));
+    if (!holder && row.proposal === "task" && row.linkId !== null) return openTask(row.linkId);
+    setFocusMilestone(holder?.id ?? null);
+    setPage("milestones");
+  };
+  const openTask = (taskId: string) => { setAwaited(null); setCite(null); setOpen({ by: "link", value: taskId }); setPage("planning"); };
   // Tabs. A tab for the page already shown does nothing. Same rules as the buttons they replace:
   // Discover and Brainstorm wait for the queue's Discover load, Milestones needs a loaded board.
   const tabsDisabled: Partial<Record<TopPage, string>> = {
@@ -479,14 +514,35 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   };
   const goTo = (next: TopPage) => {
     if (next === page) return;
+    setAwaited(null);
+    setCite(null);
     if (next === "discover" || next === "planning") setFocusDecision(null);
     if (next === "milestones") setFocusMilestone(null);
     if (next === "brainstorm") setBefore(page as Exclude<TopPage, "brainstorm">);
     setPage(next);
   };
+  // Only Discover calls this, with a finding of a reviewed record. The walk is new each time, so no draft is overwritten.
+  const draftFrom = (from: Citation) => {
+    setAwaited(null);
+    setFocusDecision(null);
+    setCite(from);
+    setBefore("discover");
+    setPage("brainstorm");
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  };
+  const closeBrainstorm = () => {
+    scrollToFinding.current = cite !== null;
+    setPage(before);
+  };
+  // Once per return: later layout changes must not move the page under the reader.
+  const showFinding = (node: View) => {
+    if (!scrollToFinding.current || !column.current) return;
+    scrollToFinding.current = false;
+    node.measureLayout(column.current, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y), animated: false }));
+  };
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.column}>
+    <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={styles.content}>
+      <View ref={column} style={styles.column}>
         <View style={styles.tight}>
           {/* The brainstorm has no tab bar and its own Close, so that one tap here cannot discard its draft. */}
           {page === "brainstorm" ? null : <TabBar styles={styles} page={page} disabled={tabsDisabled} onGo={goTo} />}
@@ -512,7 +568,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
         ) : page === "brainstorm" ? (
-          <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
+          <BrainstormView key={host.id} styles={styles} cite={cite} onClose={closeBrainstorm} />
         ) : page === "discover" ? (
           <PlanningFeatures value={{ planning: shownSelection.current === loadedSelection ? vm : null, runExport: exclusive }}>
             <DiscoverView
@@ -520,7 +576,13 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               styles={styles}
               nowMs={nowMs}
               onOpenSettings={() => setPage("settings")}
-              focusDecision={focusDecision}
+              focusDecision={awaited ? awaited.decision : focusDecision}
+              focusResearch={awaited?.research ?? cite?.researchId ?? null}
+              focusFinding={awaited ? null : cite?.findingId ?? null}
+              onFindingShown={showFinding}
+              onDraft={draftFrom}
+              awaited={awaited !== null}
+              onRefreshed={() => setReload((n) => n + 1)}
               onOpenTask={openTask}
               send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
             />
@@ -562,13 +624,15 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               styles={styles}
               vm={loaded.vm}
               picked={picked}
+              nowMs={nowMs}
+              outdated={fresh!.stale !== null || loaded.refreshError !== undefined || newer > 0}
               open={open}
               onPick={setPicked}
               onOpen={setOpen}
               defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
               needsYou={(openRow) => (
                 <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} proposalsState={proposalSlot.state} exportedAtText={fresh!.exportedAtText}
-                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : openRow(row))} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : row.proposal !== null && row.proposal !== "review" ? openMerged(row) : openRow(row))} onOpenPull={async (url) => { await openExternalUrl(url); }} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
               )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
@@ -582,7 +646,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                   paused={exportsBusy}
                   onRunningChange={setTraceRunning}
                   task={task}
-                  onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
+                  onOpenDecision={(decisionId) => { setAwaited(null); setCite(null); setFocusDecision(decisionId); setPage("discover"); }}
                   onOpenSettings={() => setPage("settings")}
                 />
               )}

@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as contracts from "../shared/contracts.ts";
+import * as contextPack from "../shared/context-pack-contract.ts";
 import * as review from "../shared/review-contract.ts";
+import * as sanitizeModule from "../shared/sanitize.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
@@ -59,7 +61,14 @@ async function open(tasks: object[], id: string, details: object = { kind: "avai
     "./discover-view-model.ts": discoverModel, "./trace-view-model.ts": traceModel, "./view-model.ts": viewModel,
     "./use-export.ts": load("use-export.ts", { react: rt.react, "./view-model.ts": viewModel }),
   });
+  // Drawn in its first state with hooks of its own: the test runtime matches slots by call order, and the review above it mounts late.
+  const still = { useState: (init: unknown) => [init, () => {}], useRef: (current: unknown) => ({ current }), useEffect: () => {} };
+  const pack = load("TaskContextPack.tsx", {
+    react: still, "@getpaseo/plugin/client": client, "@getpaseo/plugin/client/ui": { copyText: async () => {} }, "../shared/context-pack-contract.ts": contextPack,
+    "../shared/sanitize.ts": sanitizeModule, "./controls.tsx": controls, "./settings-def.ts": { clientSettings: {} }, "./view-model.ts": viewModel,
+  });
   const modules = {
+    "./TaskContextPack.tsx": pack,
     react: rt.react, "@getpaseo/plugin/client": client, "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
     "../shared/contracts.ts": contracts, "./settings-def.ts": { clientSettings: {} },
     "./view-model.ts": viewModel, "./links.ts": links, "./trace-view-model.ts": traceModel, "./controls.tsx": controls,
@@ -126,4 +135,32 @@ test("every section shown before the reorder still renders, and a recorded accep
     assert.ok(lines.some((t) => t.startsWith(l)), l);
   }
   assert.ok(!lines.includes("Merged is not accepted: no human acceptance is recorded."));
+});
+
+const COMMIT = "a".repeat(40);
+const accepted = (n: string, review_changes?: object) => ({ ...task(n, "done", { accepted: [`task:${P}/${n}`] }), ...(review_changes ? { review_changes } : {}) });
+const changes = (over: object) => ({ state: "unchanged", reason: null, commit: COMMIT, uncommitted: false, diff: [], omitted_lines: 0, ...over });
+
+test("what changed since the acceptance sits beside the recorded acceptance, in the evidence block", async () => {
+  const cases: Array<[object | undefined, RegExp]> = [
+    [changes({ state: "changed", diff: ["@@ -3 +3 @@", "-title: A", "+title: B"] }), /^Changed since commit a{12} recorded the acceptance\.$/],
+    [changes({}), /^Unchanged since commit a{12} recorded the acceptance, as of this export\.$/],
+    [changes({ state: "unverified", reason: "incomplete-history", commit: null }), /^Changes since the acceptance: unverified\. /],
+    [undefined, /That needs État-major 0\.9\.0 or newer/],
+  ];
+  for (const [value, expected] of cases) {
+    const lines = await open([accepted("0105", value)], "0105", { kind: "available", criteria: CRITERIA, omitted: 0 });
+    const i = lines.findIndex((l) => expected.test(l));
+    assert.ok(i > at(lines, "Human acceptance: recorded") && i < at(lines, H[2]), String(expected));
+    if (value === undefined || "reason" in value && value.reason) assert.equal(lines.some((l) => /unchanged/i.test(l)), false);
+  }
+  const none = await open([task("0106", "review")], "0106");
+  assert.equal(none.some((l) => /since|0\.9\.0/i.test(l)), false, "a task nobody accepted shows nothing about it");
+});
+
+test("the context pack comes after the three questions and offers only to prepare it", async () => {
+  const lines = await open([task("0101", "review")], "0101");
+  assert.ok(at(lines, "Task context pack") > at(lines, "Open linked session"));
+  at(lines, "Prepare context pack");
+  assert.equal(lines.some((l) => /^(Copy|Send) context pack/.test(l)), false);
 });

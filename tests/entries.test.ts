@@ -64,6 +64,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
   assert.deepEqual(handled.sort(), [
     "etat-major.decision.create-draft",
     "etat-major.decision.prepare",
+    "etat-major.discover.check",
     "etat-major.discover.get",
     "etat-major.discover.refresh",
     "etat-major.milestone.create-draft",
@@ -75,6 +76,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.planning.refresh",
     "etat-major.projects.list",
     "etat-major.proposals.pending",
+    "etat-major.record.create-draft",
     "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",
     "etat-major.research.create-draft",
@@ -88,6 +90,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.review.status",
     "etat-major.roadmap.preview",
     "etat-major.status.get",
+    "etat-major.task.context-pack",
   ]);
   cleanup();
 });

@@ -2,6 +2,7 @@ import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { buildArchitectureMapper, type ArchitectureRow } from "./architecture-view-model.ts";
 import type { ArchitectureEvidence } from "../shared/understand-schema.ts";
 import { localId } from "./links.ts";
+import { reviewChangesVm, type ReviewChangesVm } from "./review-changes-model.ts";
 import { buildRoadmapVm, type RoadmapVm } from "./roadmap-view-model.ts";
 import { TASK_STATES, UNKNOWN_STATE, type PlanningPayload, type TaskState } from "../shared/planning-schema.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
@@ -43,6 +44,8 @@ export interface TaskRow {
   readonly title: string;
   readonly evidence: readonly EvidenceRow[];
   readonly unverifiedCount: number;
+  // What the export says changed since the acceptance; null when none is recorded.
+  readonly changes: ReviewChangesVm | null;
 }
 export interface LaneVm {
   readonly state: TaskState;
@@ -71,6 +74,7 @@ export interface FeatureRow {
   readonly state: string;
   readonly outcome: string | null;
   readonly architecture: readonly ArchitectureRow[];
+  readonly changes: ReviewChangesVm | null;
 }
 export interface PlanningVm {
   readonly project: string;
@@ -133,7 +137,8 @@ function lanes(tasks: PlanningPayload["tasks"]): LaneVm[] {
         .filter(({ t }) => t.state === state)
         .map(({ t, key }): TaskRow => {
           const evidence = evidenceRows(t.evidence);
-          return { key, id: ref(t.id), linkId: localId(t.id), title: title(t.title), evidence, unverifiedCount: evidence.filter((e) => e.unverified).length };
+          return { key, id: ref(t.id), linkId: localId(t.id), title: title(t.title), evidence, unverifiedCount: evidence.filter((e) => e.unverified).length,
+            changes: reviewChangesVm(t.review_changes, evidence.some((e) => e.key === "accepted" && !e.unverified), "acceptance") };
         });
       const noun = state === UNKNOWN_STATE ? "unrecognised" : LANE_LABELS[state].toLowerCase().replace(" ", "-");
       return { state, label: LANE_LABELS[state], count: rows.length, tasks: rows, emptyLine: `No ${noun} tasks.` };
@@ -182,6 +187,8 @@ export function buildPlanningVm(input: PlanningInput, now: () => number = Date.n
       state: title(f.state),
       outcome: f.outcome === null ? null : sanitizeText(f.outcome, CAPS.prose, { allowNewline: true }),
       architecture: f.architecture.map(architectureRow),
+      // État-major gives these two states only to a feature a person accepted.
+      changes: reviewChangesVm(f.review_changes, f.state === "verified" || f.state === "released", "acceptance"),
     })),
     taskCount: data.tasks.length,
     issueCount: data.issues.length,
