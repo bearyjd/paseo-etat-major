@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Button, Pill } from "./controls.tsx";
 import type { DecisionRow, DiscoverVm, ResearchRow } from "./discover-view-model.ts";
+import { citationFor, recordBlock, type Citation } from "./finding-draft.ts";
 import type { Styles } from "./styles.ts";
 import { citingDecisions } from "./trace-view-model.ts";
 
@@ -94,7 +95,8 @@ function CitedBy({ styles, vm, row, onOpen }: { styles: Styles; vm: DiscoverVm; 
   );
 }
 
-function ResearchDetail({ styles, row, citedBy, review }: { styles: Styles; row: ResearchRow; citedBy: ReactNode; review: ReactNode }) {
+function ResearchDetail({ styles, vm, row, citedBy, review, onDraft, returned }: { styles: Styles; vm: DiscoverVm; row: ResearchRow; citedBy: ReactNode; review: ReactNode; onDraft: DiscoverBoardProps["onDraft"]; returned: DiscoverBoardProps["returned"] }) {
+  const blocked = onDraft ? recordBlock(vm, row) : null;
   return (
     <View style={styles.stack}>
       <View style={row.needsCheck ? styles.cardWarning : styles.card}>
@@ -102,16 +104,27 @@ function ResearchDetail({ styles, row, citedBy, review }: { styles: Styles; row:
         <Text style={styles.text.detailTitle}>{row.title}</Text>
         <Text style={styles.text.muted}>{`${row.id} · ${row.project} · ${row.findingsText}`}</Text>
       </View>
-      {row.findings.map((f) => (
-        <View key={f.key} style={f.unsourced ? styles.cardWarning : styles.card}>
+      {blocked === null || row.findings.length === 0 ? null : <Text style={styles.text.warning}>{blocked}</Text>}
+      {row.findings.map((f) => {
+        const cite = onDraft && blocked === null ? citationFor(vm, row, f) : null;
+        const back = returned != null && returned.research === row.linkId && returned.finding === f.linkId;
+        let node: View | null = null;
+        return (
+        <View key={f.key} style={f.unsourced ? styles.cardWarning : styles.card}
+          {...(back ? { ref: (n: View | null) => { node = n; }, onLayout: () => { if (node) returned.onShown(node); } } : {})}>
+          {back ? <Text style={styles.text.strong}>You came from this finding.</Text> : null}
           <Text style={styles.text.muted}>{f.id}</Text>
           <Text style={styles.text.body}>{f.text}</Text>
           {f.kindText === null ? null : <Pill styles={styles} text={f.kindText} />}
           {f.unsourced ? <Pill styles={styles} text="unsourced" /> : null}
           {f.sourceUrl === null ? null : <Text selectable style={styles.text.muted}>{f.sourceUrl}</Text>}
           {f.sourceDate === null ? null : <Text style={styles.text.muted}>{`Source date ${f.sourceDate}`}</Text>}
+          {onDraft && blocked === null ? (cite
+            ? <Button styles={styles} tall label="Draft from this finding" accessibilityLabel={`Draft a feature or milestone from finding ${f.id}`} onPress={() => onDraft(cite)} />
+            : <Text style={styles.text.warning}>This finding's id is not usable or not unique in the record, so it cannot start a draft.</Text>) : null}
         </View>
-      ))}
+        );
+      })}
       <Notes styles={styles} features={row.features} omitted={row.omitted} />
       {review}
       {citedBy}
@@ -161,9 +174,13 @@ export interface DiscoverBoardProps {
   readonly delivery?: (row: DecisionRow) => ReactNode;
   // Drawn under an open research record: where a person records their own source review.
   readonly review?: (row: ResearchRow) => ReactNode;
+  // Starts a brainstorm from a finding of a reviewed record. Absent when there is nowhere to start one.
+  readonly onDraft?: ((cite: Citation) => void) | undefined;
+  // The finding a closed brainstorm was started from, marked and reported once it has a place on screen.
+  readonly returned?: { readonly research: string; readonly finding: string; readonly onShown: (node: View) => void } | null | undefined;
 }
 
-export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery, review }: DiscoverBoardProps) {
+export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery, review, onDraft, returned }: DiscoverBoardProps) {
   const decision = section === "decisions" ? vm.decisions.find((d) => d.key === selected) : undefined;
   const research = section === "research" ? vm.research.find((r) => r.key === selected) : undefined;
   if (decision || research) {
@@ -173,7 +190,7 @@ export function DiscoverBoard({ styles, vm, section, selected, onSection, onSele
         {decision ? (
           <DecisionDetail styles={styles} row={decision} delivery={delivery?.(decision)} />
         ) : (
-          <ResearchDetail styles={styles} row={research!} review={review?.(research!)} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
+          <ResearchDetail styles={styles} vm={vm} row={research!} onDraft={onDraft} returned={returned} review={review?.(research!)} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
         )}
       </View>
     );

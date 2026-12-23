@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, type ScrollView as ScrollViewHandle } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
@@ -7,6 +7,7 @@ import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPe
 import { BrainstormView } from "./BrainstormWalk.tsx";
 import { PlanningFeatures } from "./planning-features.ts";
 import { DiscoverView } from "./DiscoverView.tsx";
+import type { Citation } from "./finding-draft.ts";
 import { FeatureArchitecture } from "./FeatureArchitecture.tsx";
 import { MilestoneView } from "./MilestoneView.tsx";
 import { SettingsPage } from "./SettingsPage.tsx";
@@ -285,6 +286,11 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [focusDecision, setFocusDecision] = useState<string | null>(null);
   // A record of a merged proposal, asked for from the board; it may not be in the Discover export yet.
   const [awaited, setAwaited] = useState<{ readonly decision: string | null; readonly research: string | null } | null>(null);
+  // The finding a brainstorm was started from: linked in the walk, and shown again when it closes.
+  const [cite, setCite] = useState<Citation | null>(null);
+  const scroller = useRef<ScrollViewHandle | null>(null);
+  const column = useRef<View | null>(null);
+  const scrollToFinding = useRef(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -362,6 +368,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setOpen(null);
     setFocusDecision(null);
     setAwaited(null);
+    // The other project has other findings. An open walk keeps its own copy and says that the project changed.
+    setCite(null);
     discoverRef.current = null;
     setDiscover(null);
     // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
@@ -464,6 +472,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   // The trace and the Discover tab load their own exports; they wait while the queue's load is under way.
   const exportsBusy = running || discoverBusy || (page === "planning" && discoverState === "loading");
   const openRecord = (row: QueueRow) => {
+    setCite(null);
     setAwaited(null);
     setFocusDecision(row.kind === "decision" ? row.linkId : null);
     setPage("discover");
@@ -475,6 +484,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   };
   // A merged proposal opens the place its change will show: the record in Discover, or the milestone that holds the task or feature.
   const openMerged = (row: QueueRow) => {
+    setCite(null);
     if (row.proposal === "decision" || row.proposal === "research") {
       setAwaited({ decision: row.proposal === "decision" ? row.linkId : null, research: row.proposal === "research" ? row.linkId : null });
       setPage("discover");
@@ -485,7 +495,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusMilestone(holder?.id ?? null);
     setPage("milestones");
   };
-  const openTask = (taskId: string) => { setAwaited(null); setOpen({ by: "link", value: taskId }); setPage("planning"); };
+  const openTask = (taskId: string) => { setAwaited(null); setCite(null); setOpen({ by: "link", value: taskId }); setPage("planning"); };
   // Tabs. A tab for the page already shown does nothing. Same rules as the buttons they replace:
   // Discover and Brainstorm wait for the queue's Discover load, Milestones needs a loaded board.
   const tabsDisabled: Partial<Record<TopPage, string>> = {
@@ -496,14 +506,34 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const goTo = (next: TopPage) => {
     if (next === page) return;
     setAwaited(null);
+    setCite(null);
     if (next === "discover" || next === "planning") setFocusDecision(null);
     if (next === "milestones") setFocusMilestone(null);
     if (next === "brainstorm") setBefore(page as Exclude<TopPage, "brainstorm">);
     setPage(next);
   };
+  // Only Discover calls this, with a finding of a reviewed record. The walk is new each time, so no draft is overwritten.
+  const draftFrom = (from: Citation) => {
+    setAwaited(null);
+    setFocusDecision(null);
+    setCite(from);
+    setBefore("discover");
+    setPage("brainstorm");
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  };
+  const closeBrainstorm = () => {
+    scrollToFinding.current = cite !== null;
+    setPage(before);
+  };
+  // Once per return: later layout changes must not move the page under the reader.
+  const showFinding = (node: View) => {
+    if (!scrollToFinding.current || !column.current) return;
+    scrollToFinding.current = false;
+    node.measureLayout(column.current, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y), animated: false }));
+  };
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.column}>
+    <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={styles.content}>
+      <View ref={column} style={styles.column}>
         <View style={styles.tight}>
           {/* The brainstorm has no tab bar and its own Close, so that one tap here cannot discard its draft. */}
           {page === "brainstorm" ? null : <TabBar styles={styles} page={page} disabled={tabsDisabled} onGo={goTo} />}
@@ -529,7 +559,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
         {page === "settings" ? (
           <SettingsPage styles={styles} onDone={() => setPage("planning")} />
         ) : page === "brainstorm" ? (
-          <BrainstormView key={host.id} styles={styles} onClose={() => setPage(before)} />
+          <BrainstormView key={host.id} styles={styles} cite={cite} onClose={closeBrainstorm} />
         ) : page === "discover" ? (
           <PlanningFeatures value={{ planning: shownSelection.current === loadedSelection ? vm : null, runExport: exclusive }}>
             <DiscoverView
@@ -538,7 +568,10 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               nowMs={nowMs}
               onOpenSettings={() => setPage("settings")}
               focusDecision={awaited ? awaited.decision : focusDecision}
-              focusResearch={awaited?.research ?? null}
+              focusResearch={awaited?.research ?? cite?.researchId ?? null}
+              focusFinding={awaited ? null : cite?.findingId ?? null}
+              onFindingShown={showFinding}
+              onDraft={draftFrom}
               awaited={awaited !== null}
               onRefreshed={() => setReload((n) => n + 1)}
               onOpenTask={openTask}
@@ -602,7 +635,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                   paused={exportsBusy}
                   onRunningChange={setTraceRunning}
                   task={task}
-                  onOpenDecision={(decisionId) => { setAwaited(null); setFocusDecision(decisionId); setPage("discover"); }}
+                  onOpenDecision={(decisionId) => { setAwaited(null); setCite(null); setFocusDecision(decisionId); setPage("discover"); }}
                   onOpenSettings={() => setPage("settings")}
                 />
               )}

@@ -10,6 +10,7 @@ import { ProjectResearchBrief, type SendTarget } from "./ProjectResearchBrief.ts
 import { Button } from "./controls.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
+import type { Citation } from "./finding-draft.ts";
 import { findOne } from "./links.ts";
 import { awaitedNote } from "./merged-note.ts";
 import { clientSettings } from "./settings-def.ts";
@@ -27,6 +28,12 @@ interface DiscoverViewProps {
   readonly focusDecision?: string | null;
   // The same for a research record.
   readonly focusResearch?: string | null;
+  // With focusResearch: the finding in it that a closed brainstorm was started from.
+  readonly focusFinding?: string | null;
+  // That finding is on screen, so the page can scroll to it.
+  readonly onFindingShown?: (node: View) => void;
+  // Starts a brainstorm from a finding of a reviewed record.
+  readonly onDraft?: (cite: Citation) => void;
   // The record asked for comes from a merged pull request, so it may arrive only with a later refresh.
   readonly awaited?: boolean;
   // Discover's own Refresh ran, so what the board loaded before is older.
@@ -42,7 +49,7 @@ export function DiscoverView(props: DiscoverViewProps) {
   return <DiscoverBoardView key={revision} {...props} revision={revision} project={settings.status === "ready" ? settings.values.project ?? "" : ""} />;
 }
 
-function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, focusResearch = null, awaited = false, onRefreshed, onOpenTask, revision, project, send = null }:
+function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null, focusResearch = null, focusFinding = null, onFindingShown, onDraft, awaited = false, onRefreshed, onOpenTask, revision, project, send = null }:
   DiscoverViewProps & { readonly revision: string | null; readonly project: string }) {
   const runExport = useExportLane();
   const getRpc = useRpc(discoverGet);
@@ -78,6 +85,12 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
         }
         pending.current = null;
         restore(rows, wanted, name);
+        if (focusDecision === null && focusFinding !== null) {
+          const record = findOne(next.vm.research, (row) => row.linkId, wanted);
+          if (record.kind === "one" && findOne(record.row.findings, (f) => f.linkId, focusFinding).kind !== "one") {
+            setFocusNote(`Finding ${focusFinding} is no longer in research ${wanted}.`);
+          }
+        }
         return;
       }
       if (selected === null || prev.kind !== "vm" || next.vm === prev.vm) return;
@@ -149,6 +162,9 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             onSection={(next) => { pending.current = null; setSection(next); setSelected(null); setFocusNote(null); }}
             onSelect={(key) => { pending.current = null; setSelected(key); setFocusNote(null); }}
             review={revision ? (row) => <ResearchReview key={row.key} styles={styles} row={row} revision={revision} /> : undefined}
+            onDraft={revision ? onDraft : undefined}
+            returned={focusDecision === null && focusResearch !== null && focusFinding !== null
+              ? { research: focusResearch, finding: focusFinding, onShown: (node) => onFindingShown?.(node) } : null}
             onOpenDecision={(key) => { pending.current = null; setSection("decisions"); setSelected(key); setFocusNote(null); }}
             delivery={(row) => <DeliverySection key={row.key} styles={styles} nowMs={nowMs} decision={row} onOpenTask={onOpenTask} onOpenSettings={onOpenSettings}
               paused={running} onRunningChange={setDeliveryRunning} />}

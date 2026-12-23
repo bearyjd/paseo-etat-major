@@ -53,6 +53,10 @@ export const discoverGet = defineRpc({ name: "etat-major.discover.get", input: z
 
 export const discoverRefresh = defineRpc({ name: "etat-major.discover.refresh", input: z.object({}), output: DiscoverResult });
 
+// Always an export started after this call, never the cached one, and it replaces the cached one. For a check just before
+// something is prepared or published, where the refresh window would hide a change made in the last seconds.
+export const discoverCheck = defineRpc({ name: "etat-major.discover.check", input: z.object({}), output: DiscoverResult });
+
 // Explicit manual handoff, separate from the Discover export. No kind means the competitor and roadmap brief.
 export const projectBriefGenerate = defineRpc({
   name: "etat-major.research-brief.generate",

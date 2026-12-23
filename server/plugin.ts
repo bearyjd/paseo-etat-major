@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { PROPOSAL_CHECK_LIMIT, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
+import { PROPOSAL_CHECK_LIMIT, discoverCheck, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
@@ -99,26 +99,29 @@ export function createPlugin(
     let cache: { readonly key: string; readonly result: R | ExportFailure } | null = null;
     let lastForcedAt = -Infinity;
 
-    async function resolve(v: Configured, force: boolean): Promise<R | ExportFailure> {
+    // "cached" serves what is there, "refresh" re-runs outside the window, "check" always re-runs.
+    async function resolve(v: Configured, mode: "cached" | "refresh" | "check"): Promise<R | ExportFailure> {
+      // The runner joins equal exports, so an export already running, which may have read the records before this call, is waited out.
+      if (mode === "check") await Promise.allSettled([...exporting.keys()]);
       if (closed) return { ok: false, code: "EXPORT_FAILED" };
       const key = cacheKey(v);
-      if (cache && cache.key === key && (!force || now() - lastForcedAt < MIN_REFRESH_MS)) return cache.result;
+      if (cache && cache.key === key && (mode === "cached" || (mode === "refresh" && now() - lastForcedAt < MIN_REFRESH_MS))) return cache.result;
       const startedAt = now();
       const result = await afterSwitch<R>(v, () => tracked(v, run(v).catch((): ExportFailure => ({ ok: false, code: "EXPORT_FAILED" }))));
       // BUSY ran nothing: it neither starts the refresh window nor replaces the cached export.
       const busy = !result.ok && result.code === "BUSY";
-      if (force && !busy) lastForcedAt = startedAt;
+      if (mode !== "cached" && !busy) lastForcedAt = startedAt;
       // A result that finishes after cleanup must not repopulate the cache.
       if (!closed && !busy) cache = { key, result };
       return result;
     }
 
-    async function load(force: boolean): Promise<R | ExportFailure> {
+    async function load(mode: "cached" | "refresh" | "check"): Promise<R | ExportFailure> {
       const state = await settings.read();
       const v = state.status === "ready" ? state.values : undefined;
       const settingsKey = keyOf(v);
       latestKey = settingsKey;
-      const result: R | ExportFailure = settingsKey === null ? { ok: false, code: "NOT_CONFIGURED" } : await resolve(v as Configured, force);
+      const result: R | ExportFailure = settingsKey === null ? { ok: false, code: "NOT_CONFIGURED" } : await resolve(v as Configured, mode);
       // A late result for settings that have since changed must not overwrite the status.
       if (settingsKey === latestKey) {
         lastError = result.ok ? null : result.code;
@@ -191,7 +194,7 @@ export function createPlugin(
     );
     return { ok: true, choices: await listProjects(folders ?? [], state.values), paseoUnavailable: folders === null };
   });
-  server.handle(planningGet, () => planning.load(false));
+  server.handle(planningGet, () => planning.load("cached"));
   server.handle(planningChanges, async () => {
     const pair = await planning.peek();
     const changed = pair && countChangedRecords(pair.before.data.roadmap, pair.after.data.roadmap);
@@ -199,15 +202,16 @@ export function createPlugin(
   });
   let refreshed: unknown = null;
   server.handle(planningRefresh, async () => {
-    const result = await planning.load(true);
+    const result = await planning.load("refresh");
     // A person refreshes after a pull, which can also bring research and decisions, so the next Discover load reads them
     // again. A refresh answered from the cache ran nothing and drops nothing.
     if (result.ok && result !== refreshed) discover.clear();
     refreshed = result;
     return result;
   });
-  server.handle(discoverGet, () => discover.load(false));
-  server.handle(discoverRefresh, () => discover.load(true));
+  server.handle(discoverGet, () => discover.load("cached"));
+  server.handle(discoverRefresh, () => discover.load("refresh"));
+  server.handle(discoverCheck, () => discover.load("check"));
   server.handle(projectBriefGenerate, async ({ revision, kind }) => {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
@@ -370,7 +374,7 @@ export function createPlugin(
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) {
       return { ok: false, code: "unavailable" } as const;
     }
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok) return { ok: false, code: "unavailable" } as const;
     const matches = snapshot.data.tasks.filter((task) => task.id === input.task);
     if (snapshot.data.project !== state.values.project || matches.length !== 1 || matches[0]?.state !== "review") {
@@ -389,7 +393,7 @@ export function createPlugin(
   async function milestoneChange(input: MilestoneMoveInput) {
     const state = await settings.read();
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) return { ok: false, code: "unavailable" } as const;
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { ok: false, code: "unavailable" } as const;
     const listed = snapshot.data.roadmap?.milestones.filter((row) => row.id === input.milestone) ?? [];
     if (listed.length !== 1) return { ok: false, code: "milestone-changed" } as const;
@@ -427,7 +431,7 @@ export function createPlugin(
     if (state.status !== "ready" || !state.values.workspace || !state.values.project) return unavailable;
     const values = state.values;
     const { workspace, project } = values as Configured;
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok || snapshot.data.project !== project) return unavailable;
     const roadmap = snapshot.data.roadmap;
     const rows = (input.kind === "task" ? roadmap?.task_details : roadmap?.feature_details)?.filter((row) => row.id === input.record) ?? [];
@@ -505,7 +509,7 @@ export function createPlugin(
     try {
       const link = await milestoneLinks.latest(config, milestone);
       if (!link) return { kind: "none" };
-      const snapshot = await planning.load(false);
+      const snapshot = await planning.load("cached");
       if (!snapshot.ok) return { kind: "unavailable" };
       if (snapshot.data.project !== initial.values.project || (snapshot.data.roadmap?.milestones.filter((row) => row.id === milestone).length ?? 0) !== 1) {
         return { kind: "none" };
@@ -569,7 +573,7 @@ export function createPlugin(
     try {
       const link = await reviewLinks.latest(config, task);
       if (!link) return { kind: "none" };
-      const snapshot = await planning.load(false);
+      const snapshot = await planning.load("cached");
       if (!snapshot.ok) return { kind: "unavailable" };
       if (snapshot.data.project !== initial.values.project || snapshot.data.tasks.filter((row) => row.id === task).length !== 1) {
         return { kind: "none" };
@@ -672,7 +676,7 @@ export function createPlugin(
     if (state.status !== "ready" || !state.values.workspace || state.values.project !== task.split("/")[0]) {
       return { kind: "unavailable" };
     }
-    const snapshot = await planning.load(false);
+    const snapshot = await planning.load("cached");
     if (!snapshot.ok || snapshot.data.project !== state.values.project) return { kind: "unavailable" };
     const matches = snapshot.data.tasks.filter((row) => row.id === task);
     if (matches.length !== 1) return { kind: "unavailable" };

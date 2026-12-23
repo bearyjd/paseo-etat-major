@@ -123,13 +123,21 @@ Open **Brainstorm** from Planning, Discover or Milestones (`client/BrainstormWal
 4. **Approaches.** Two or three, each with a name, summary and trade-offs. Pick one and say why not the others.
 5. **Questions.** At most five clarifying questions with your answers. One without an answer is shown as open.
 6. **Why this order.** Your prioritization rationale as free text.
-7. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor.
+7. **Proposals.** Paste the JSON object of new milestones and features, up to 64 KiB. There is no field-by-field editor, except the short form you get when you [start from a finding](#start-from-a-finding).
 8. **Link findings.** After an import preview, each proposed feature is listed with the findings it could cite. Tick the findings that support that feature's own claim. The plugin writes them as `research:<id>#fN` into that feature's `research` list in the proposals it sends, where `<id>` is the previewed research id. With nothing ticked your text is sent exactly as pasted. A proposals text that repeats a key or whose `research` is not a list is not rewritten, and the step says so. A link does not make a finding reviewed.
 9. **Patch.** **Prepare patch** runs `etat-major research roadmap-preview` on that text. With exporter 0.7.0 or newer the plugin adds the optional `schema` marker when your JSON is an object without one; older exporters get your text exactly as pasted, and a `schema` you pasted is never changed. You get a Git patch with **Copy Git patch**, or the field État-major refused. After an import preview the roadmap is checked against a private copy of the workspace that already holds the previewed research (so the links resolve), and the patch shown and copied is the import patch followed by the roadmap patch. The notes from steps 4 to 6 are beside it as plain text with **Copy notes**. Keep them in the commit message or pull request description. The picked approach becomes a Decision only when you record one.
 
 With an import, and only when [draft publishing](#create-a-github-draft-pr) is configured on the daemon, the Patch step also offers **Create draft PR** for the combined patch. It shows the full diff first and says how many new files go to which repository. One tap publishes only the preview you saw: the plugin prepares it again and refuses if the workspace, the answer or the destination changed. The pull request adds new files only (the research record, new milestones, proposed features), is a draft and has fixed text. Without publishing configured you copy the patch instead. The plugin never merges, never reviews a finding, and never records a Decision.
 
 The plugin makes no model call and no network call for the walk, and writes nothing to the workspace. The only network use is that same draft publisher, on that explicit tap. État-major checks every value: new features are `proposed` and checkpoints stay unverified. Nothing is stored: the draft is gone when you close the brainstorm or leave the screen, and **Close brainstorm** asks first when there is one. If the settings change while the walk is open, the draft is kept and **Prepare patch** waits until you accept the change; a change of project is named. It needs exporter `0.5.0` or newer, and `0.6.0` or newer for milestone checkpoints. Import, links and the combined patch need exporter `0.8.0` or newer.
+
+### Start from a finding
+
+In Discover, open a research record with status `reviewed` and choose **Draft from this finding** under a finding. An `unreviewed` or `superseded` record says why it does not offer this. Brainstorm opens on **Proposals** with the finding's text, source and date.
+
+- Fill in a short form for a feature, or choose **Draft a milestone instead** for a milestone and its first feature. A milestone record holds no research links, so the citation goes on the feature. IDs are suggested from the last export. **Put this draft in Proposals** writes the JSON with `research:<id>#<finding>` already in the feature's `research` list. If Proposals holds other text, or links are ticked for the draft on **Link findings**, it asks before replacing it.
+- **Prepare patch** first runs the Discover export again, even right after a **Refresh**. It gives no patch if the record is no longer `reviewed`, the finding is gone or its text or source changed, or the check failed. État-major then builds the patch, and the plugin shows it only when a feature in it lists the citation. If you removed the citation yourself, **Go on without the citation** is a separate tap. **Create draft PR**, where it is offered, checks the finding again.
+- **Close brainstorm** returns to the same record in Discover, with the finding marked, and asks first when there is a draft.
 
 ## Trace
 The client joins Planning and Discover using their existing export RPCs. Opening a trace section can load the other
@@ -406,10 +414,11 @@ Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.get`: returns the cached export with `exportedAt`; runs the exporter only when nothing is cached
   for the current settings. Failures are cached too, so a broken setup is not re-spawned on every screen open.
-- `etat-major.planning.refresh`: the only call that replaces an existing cache entry with a new export.
+- `etat-major.planning.refresh`: replaces an existing cache entry with a new export, at most once every 5 seconds; a faster repeat returns the cached one.
 - `etat-major.planning.changes`: runs the exporter read-only without touching the cache and counts the milestone, task and feature records whose revision differs from the cached export. Planning calls it after each load and once a minute, and shows a warning when the count is above zero. Needs an exporter that sends revisions (État-major 0.6.0).
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
+- `etat-major.discover.check`: always runs a new Discover export, whatever the refresh limit, and replaces the cached one. An export already running is waited out first. Brainstorm calls it on **Prepare patch** and **Create draft PR** when the draft cites a finding.
 - `etat-major.record.prepare-change`: returns État-major's patch for one task or feature edit, and a draft offer when publishing is configured. It writes nothing.
 - `etat-major.record.create-draft`: publishes the previewed task or feature edit as a draft pull request, only when draft publishing is configured and the digest still matches a fresh preview, and remembers the pull request.
 - `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.

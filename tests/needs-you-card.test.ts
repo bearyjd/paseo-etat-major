@@ -536,7 +536,7 @@ test("the Discover tab is opened exactly as before: same props plus the optional
   tree = await s.settle();
   press(tree, "Discover");
   tree = await s.settle();
-  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["awaited", "focusDecision", "focusResearch", "nowMs", "onOpenSettings", "onOpenTask", "onRefreshed", "send", "styles"]);
+  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["awaited", "focusDecision", "focusFinding", "focusResearch", "nowMs", "onDraft", "onFindingShown", "onOpenSettings", "onOpenTask", "onRefreshed", "send", "styles"]);
   assert.equal(s.seen.discover!.focusDecision, null);
   assert.ok(!texts(tree).some((t) => t.startsWith("Needs you")), "the card belongs to Planning");
 });
