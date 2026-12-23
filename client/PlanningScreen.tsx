@@ -283,6 +283,8 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenTask>(returnTask ? { by: "return", value: returnTask } : null);
   const [focusDecision, setFocusDecision] = useState<string | null>(null);
+  // A record of a merged proposal, asked for from the board; it may not be in the Discover export yet.
+  const [awaited, setAwaited] = useState<{ readonly decision: string | null; readonly research: string | null } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -359,6 +361,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setPicked(null);
     setOpen(null);
     setFocusDecision(null);
+    setAwaited(null);
     discoverRef.current = null;
     setDiscover(null);
     // The generation bump above already makes every proposal load asked before the switch stale (isCurrentLoad).
@@ -461,6 +464,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   // The trace and the Discover tab load their own exports; they wait while the queue's load is under way.
   const exportsBusy = running || discoverBusy || (page === "planning" && discoverState === "loading");
   const openRecord = (row: QueueRow) => {
+    setAwaited(null);
     setFocusDecision(row.kind === "decision" ? row.linkId : null);
     setPage("discover");
   };
@@ -469,7 +473,19 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
     setFocusMilestone(row.linkId);
     setPage("milestones");
   };
-  const openTask = (taskId: string) => { setOpen({ by: "link", value: taskId }); setPage("planning"); };
+  // A merged proposal opens the place its change will show: the record in Discover, or the milestone that holds the task or feature.
+  const openMerged = (row: QueueRow) => {
+    if (row.proposal === "decision" || row.proposal === "research") {
+      setAwaited({ decision: row.proposal === "decision" ? row.linkId : null, research: row.proposal === "research" ? row.linkId : null });
+      setPage("discover");
+      return;
+    }
+    const holder = vm?.roadmap?.milestones.find((m) => (row.proposal === "task" ? m.tasks : m.features).some((r) => r.id === row.linkId));
+    if (!holder && row.proposal === "task" && row.linkId !== null) return openTask(row.linkId);
+    setFocusMilestone(holder?.id ?? null);
+    setPage("milestones");
+  };
+  const openTask = (taskId: string) => { setAwaited(null); setOpen({ by: "link", value: taskId }); setPage("planning"); };
   // Tabs. A tab for the page already shown does nothing. Same rules as the buttons they replace:
   // Discover and Brainstorm wait for the queue's Discover load, Milestones needs a loaded board.
   const tabsDisabled: Partial<Record<TopPage, string>> = {
@@ -479,6 +495,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
   };
   const goTo = (next: TopPage) => {
     if (next === page) return;
+    setAwaited(null);
     if (next === "discover" || next === "planning") setFocusDecision(null);
     if (next === "milestones") setFocusMilestone(null);
     if (next === "brainstorm") setBefore(page as Exclude<TopPage, "brainstorm">);
@@ -520,7 +537,10 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               styles={styles}
               nowMs={nowMs}
               onOpenSettings={() => setPage("settings")}
-              focusDecision={focusDecision}
+              focusDecision={awaited ? awaited.decision : focusDecision}
+              focusResearch={awaited?.research ?? null}
+              awaited={awaited !== null}
+              onRefreshed={() => setReload((n) => n + 1)}
               onOpenTask={openTask}
               send={navigation ? { hostId: host.id, openAgent: navigation.openAgent } : null}
             />
@@ -568,7 +588,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
               needsYou={(openRow) => (
                 <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} proposalsState={proposalSlot.state} exportedAtText={fresh!.exportedAtText}
-                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : openRow(row))} onOpenPull={async (url) => { await openExternalUrl(url); }} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : row.proposal !== null && row.proposal !== "review" ? openMerged(row) : openRow(row))} onOpenPull={async (url) => { await openExternalUrl(url); }} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
               )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />
@@ -582,7 +602,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
                   paused={exportsBusy}
                   onRunningChange={setTraceRunning}
                   task={task}
-                  onOpenDecision={(decisionId) => { setFocusDecision(decisionId); setPage("discover"); }}
+                  onOpenDecision={(decisionId) => { setAwaited(null); setFocusDecision(decisionId); setPage("discover"); }}
                   onOpenSettings={() => setPage("settings")}
                 />
               )}

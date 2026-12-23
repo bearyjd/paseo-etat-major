@@ -5,6 +5,7 @@ import { milestoneStatus, type MilestoneCheckpoint, type MilestoneStatus } from 
 import type { ReviewPullState } from "../shared/review-contract.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
+import { mergedNote } from "./merged-note.ts";
 import { NextSteps } from "./NextSteps.tsx";
 import { MilestoneMove } from "./MilestoneMove.tsx";
 import type { Styles } from "./styles.ts";
@@ -50,8 +51,10 @@ export function MilestoneChange({ styles, milestone, horizon, checkpoints, canEd
   const link = status?.kind === "linked" ? status : null;
   const pending = link !== null && (link.state === "draft" || link.state === "open");
   const unreadable = status?.kind === "unavailable" || link?.state === "unavailable";
-  // Merged, but this export still shows the old horizon: the workspace has not caught up.
-  const behind = link?.state === "merged" && link.proposal?.horizon !== undefined && link.proposal.horizon !== horizon;
+  // Merged, but not in the workspace yet. When that could not be told, a horizon this export does not show counts as not yet.
+  const merged = link?.state === "merged";
+  const behind = merged && (link.workspace === "behind"
+    || (link.workspace !== "in" && link.proposal?.horizon !== undefined && link.proposal.horizon !== horizon));
   const paused = pending || unreadable || behind;
   const url = link && `https://github.com/${link.repository}/pull/${link.number}`;
 
@@ -73,8 +76,8 @@ export function MilestoneChange({ styles, milestone, horizon, checkpoints, canEd
             : !refreshing && link.state !== "unavailable" ? <Text style={styles.text.muted}>Open GitHub to see the current proposal.</Text> : null}
           {pending ? <Text style={styles.text.body}>This proposal is waiting for review. Moves are paused until it is merged or closed.</Text> : null}
           {pending ? <NextSteps styles={styles} kind="pr" /> : null}
-          {behind ? <Text style={styles.text.body}>Merged on GitHub, but this export still shows the old horizon. Pull the merged change into the workspace on the host, then tap Refresh. Moves are paused until then.</Text> : null}
-          {link.state === "merged" && !behind ? <Text style={styles.text.body}>Merged.</Text> : null}
+          {merged ? <Text style={styles.text.body}>{mergedNote(link.workspace)}</Text> : null}
+          {behind ? <Text style={styles.text.body}>Moves are paused until then.</Text> : null}
           {link.state === "closed" ? <Text style={styles.text.body}>Closed without merging. Reopen it on GitHub, or change the milestone file and preview the move again.</Text> : null}
           {link.state === "unavailable" ? <Text style={styles.text.body}>Moves are paused until the status can be read.</Text> : null}
           <Text selectable style={styles.text.muted}>{url}</Text>

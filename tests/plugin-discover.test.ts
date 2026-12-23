@@ -157,3 +157,23 @@ test("cleanup clears the discover cache and drops a result still in flight", asy
   cached.cleanup();
   assert.deepEqual(await cached.call(GET), { ok: false, code: "EXPORT_FAILED" });
 });
+
+test("a Planning refresh makes the next Discover load read the records again; one served from the cache does not", async () => {
+  let t = 1_000_000;
+  let runs = 0;
+  let exportsAt = 0;
+  const s = fakeServer(GOOD);
+  createPlugin(s.ctx as never, {
+    exportPlanning: async () => ({ ok: true, data: {}, exportedAt: String(++exportsAt), version: "0.8.0" }),
+    exportDiscover: async () => (runs++, { ok: true, data: {}, exportedAt: "x", version: "0.8.0" }),
+  } as never, () => t);
+  await s.call("etat-major.planning.get");
+  await s.call(GET);
+  await s.call("etat-major.planning.refresh");
+  await s.call(GET);
+  assert.equal(runs, 2);
+  t += 1_000;
+  await s.call("etat-major.planning.refresh");
+  await s.call(GET);
+  assert.equal(runs, 2, "refreshed again too soon: nothing ran, nothing is dropped");
+});
