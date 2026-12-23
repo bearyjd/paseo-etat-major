@@ -1,7 +1,7 @@
 import type { PendingProposal } from "../shared/contracts.ts";
 import type { WorkspaceState } from "../shared/review-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
-import { blobSha, openMergeReader, type BlobAt, type MergeReader } from "./github-review.ts";
+import { blobSha, openMergeReader, type CommitFiles, type MergeReader } from "./github-review.ts";
 import { readWorkspaceFile } from "./task-source.ts";
 
 // Whether the workspace on this host already has a merged proposal. It compares the record's file in the workspace with
@@ -33,7 +33,8 @@ function recordFiles(paths: readonly string[], workspacePath: string, { kind, su
 }
 
 interface Placed { readonly merge: string; readonly files: readonly string[] }
-interface Versions { readonly after: BlobAt; readonly before: readonly BlobAt[] }
+interface Versions { readonly after: CommitFiles; readonly before: readonly CommitFiles[] }
+interface Held { readonly path: string; readonly at: string; readonly blob: string | null | undefined }
 
 /** Checks merged proposals against the workspace. What a merge changed never changes again, so it is kept in memory once read. */
 export function createWorkspaceCheck(open: (config: GitHubConfig, signal: AbortSignal) => MergeReader = openMergeReader) {
@@ -46,7 +47,7 @@ export function createWorkspaceCheck(open: (config: GitHubConfig, signal: AbortS
     const timeout = setTimeout(() => controller.abort(), CHECK_MS);
     const reader = open(config, controller.signal);
     // One reading of the default branch serves every proposal of this call. It starts after they were seen merged.
-    let current: Promise<BlobAt> | undefined;
+    let current: Promise<CommitFiles> | undefined;
 
     async function stateOf(proposal: MergedProposal): Promise<WorkspaceState> {
       const key = [config.repository, config.workspacePath, proposal.project, proposal.kind, proposal.subject, proposal.number].join("\0");
@@ -59,26 +60,59 @@ export function createWorkspaceCheck(open: (config: GitHubConfig, signal: AbortS
       }
       const { merge, files } = place;
       const now = await (current ??= reader.current());
-      const held = await Promise.all(files.map(async (path) => {
+      const root = config.workspacePath ? `${config.workspacePath}/` : "";
+      const hold = async (path: string): Promise<Held> => {
         const text = await readWorkspaceFile(workspace, path);
-        return { at: [config.workspacePath, path].filter(Boolean).join("/"), blob: typeof text === "string" ? blobSha(text) : text };
-      }));
+        return { path, at: root + path, blob: typeof text === "string" ? blobSha(text) : text };
+      };
+      const held = await Promise.all(files.map(hold));
       // The workspace holds what GitHub holds now, so there is nothing to pull, whatever was edited after the merge.
-      const open = held.filter(({ at, blob }) => blob !== now(at));
+      // A file that neither has any more says nothing yet: it may have been renamed on GitHub.
+      const open = held.filter(({ at, blob }) => blob === null || blob !== now.get(at));
       if (open.length === 0) return "in";
       let known = versions.get(key);
       if (!known) {
         const read = await reader.versions(merge, proposal.head);
-        const keep = (blobs: BlobAt): BlobAt => {
-          const kept = new Map(held.map(({ at }) => [at, blobs(at)]));
-          return (path) => kept.get(path) ?? null;
-        };
-        versions.set(key, known = { after: keep(read.after), before: read.before.map(keep) });
+        // Only what the checks below ask for is kept: the record's files, their copies, and the names in their folders.
+        const own = new Set(held.map(({ at }) => at));
+        const texts = new Set(held.map(({ at }) => read.after.get(at)));
+        const folders = [...new Set(files.map((path) => `${root}${path.split("/")[0]}/`))];
+        const keep = (all: CommitFiles, wanted: (path: string, blob: string) => boolean): CommitFiles => new Map([...all].filter(([path, blob]) => wanted(path, blob)));
+        versions.set(key, known = {
+          after: keep(read.after, (path, blob) => texts.has(blob) || (path.endsWith(".md") && folders.some((folder) => path.startsWith(folder)))),
+          before: read.before.map((all) => keep(all, (path) => own.has(path))),
+        });
       }
       const { after, before } = known;
-      const missing = open.filter(({ at, blob }) => blob !== after(at));
-      if (missing.length === 0) return "in";
-      return missing.some(({ at, blob }) => before.some((version) => version(at) === blob)) ? "behind" : "unknown";
+
+      /** Where a file went that neither the workspace nor GitHub has under its merged name. */
+      async function renamed({ path, at }: Held): Promise<WorkspaceState> {
+        const folder = `${root}${path.split("/")[0]}/`;
+        const added = [...now].filter(([name]) => !after.has(name));
+        const id = path.startsWith(`${FOLDERS[proposal.kind]}/${proposal.subject}-`) ? `${root}${FOLDERS[proposal.kind]}/${proposal.subject}-` : undefined;
+        const same = added.filter(([name, blob]) => blob === after.get(at) || (id !== undefined && name.startsWith(id) && name.endsWith(".md")));
+        if (same.length > 0) {
+          if (same.some(([name]) => !name.startsWith(root))) return "unknown";
+          const copies = await Promise.all(same.map(async ([name, blob]) => ({ copy: await hold(name.slice(root.length)), blob })));
+          if (copies.every(({ copy, blob }) => typeof copy.blob === "string" && (copy.blob === blob || copy.blob === after.get(at)))) return "in";
+          // Only a new record was absent before the merge. An edited one had a file then, so its absence places nothing.
+          return copies.some(({ copy }) => copy.blob === null) && before.some((version) => !version.has(at)) ? "behind" : "unknown";
+        }
+        // Deleted, or renamed and changed beyond recognition. Only a workspace that has every record of this kind added
+        // since the merge is known to be past it.
+        for (const [name, blob] of added) {
+          if (name.startsWith(folder) && name.endsWith(".md") && (await hold(name.slice(root.length))).blob !== blob) return "unknown";
+        }
+        return "in";
+      }
+
+      const states = await Promise.all(open.map((file): WorkspaceState | Promise<WorkspaceState> => {
+        const { at, blob } = file;
+        if (blob === null && !now.has(at)) return renamed(file);
+        if (blob !== null && blob === after.get(at)) return "in";
+        return before.some((version) => (version.get(at) ?? null) === blob) ? "behind" : "unknown";
+      }));
+      return states.includes("behind") ? "behind" : states.includes("unknown") ? "unknown" : "in";
     }
 
     try {

@@ -193,6 +193,61 @@ test("a record deleted later, on GitHub and in the workspace, needs no pull", as
   assert.deepEqual(await s.ask(), NONE);
 });
 
+for (const name of ["decision", "Brainstorm"]) {
+  const rename = (files: Files, text = (value: string) => value) =>
+    Object.fromEntries(Object.entries(files).map(([path, value]) => [path.replace(/-[^/]*$/, "-use-git.md"), text(value)]));
+
+  test(`${name}: a merged new record that was renamed on GitHub is still missing until it is pulled`, async (t) => {
+    const s = await setup(t, name);
+    const files = rename(s.c.after);
+    s.github.main = s.commit("renamed", files, "merge");
+    assert.deepEqual(await s.ask(), s.entry("behind"), "renamed, nothing pulled");
+    s.github.main = sha("merge");
+    assert.deepEqual(await s.ask(), s.entry("behind"), "it was not settled");
+    s.github.main = sha("renamed");
+    await s.workspace(s.c.after);
+    assert.deepEqual(await s.ask(), NONE, "pulled before the rename");
+    const pulled = await setup(t, name);
+    pulled.github.main = pulled.commit("renamed", files, "merge");
+    await pulled.workspace(files);
+    assert.deepEqual(await pulled.ask(), NONE, "pulled after the rename");
+  });
+
+  test(`${name}: renamed and edited on GitHub is told apart before and after the pull`, async (t) => {
+    const s = await setup(t, name);
+    const files = rename(s.c.after, (text) => `${text}more\n`);
+    s.github.main = s.commit("renamed", files, "merge");
+    assert.deepEqual(await s.ask(), s.entry("behind"));
+    await s.workspace(rename(s.c.after, () => "edited on the host\n"));
+    assert.deepEqual(await s.ask(), s.entry("unknown"));
+    await s.workspace(files);
+    assert.deepEqual(await s.ask(), NONE);
+  });
+}
+
+test("a new record that left its name and id on GitHub is unknown until the workspace has what was added since", async (t) => {
+  const s = await setup(t, "decision");
+  s.github.main = s.commit("renumbered", { "decisions/0004-use-git.md": "another text\n" }, "merge");
+  assert.deepEqual(await s.ask(), s.entry("unknown"), "renumbered and edited, or deleted: it cannot be told");
+  await s.workspace({ "decisions/0004-use-git.md": "another text\n" });
+  assert.deepEqual(await s.ask(), NONE);
+
+  const moved = await setup(t, "decision");
+  moved.github.main = moved.commit("moved", { "archive/0003-decision.md": "two\n" }, "merge");
+  assert.deepEqual(await moved.ask(), moved.entry("behind"), "the same text in another folder");
+});
+
+test("an edited record that was renamed: pulled is in, and an absent file is never called a missing pull", async (t) => {
+  const s = await setup(t, "acceptance edit");
+  const path = Object.keys(s.c.after)[0]!.replace("-x.md", "-y.md");
+  s.github.main = s.commit("renamed", { [path]: "two\n" }, "merge");
+  assert.deepEqual(await s.ask(), s.entry("behind"), "the workspace still has the old text under the old name");
+  await s.workspace({});
+  assert.deepEqual(await s.ask(), s.entry("unknown"));
+  await s.workspace({ [path]: "two\n" });
+  assert.deepEqual(await s.ask(), NONE);
+});
+
 test("a merge into another branch, a missing record file or a link in the workspace is unknown", async (t) => {
   const other = await setup(t, "decision");
   other.github.base = "release";
