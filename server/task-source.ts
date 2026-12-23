@@ -43,7 +43,7 @@ async function readTaskFile(path: string) {
   }
 }
 
-async function readRecordSource(workspace: string, kind: "tasks" | "milestones" | "research", project: string, id: string) {
+async function readRecordSource(workspace: string, kind: "tasks" | "features" | "milestones" | "research", project: string, id: string) {
   try {
     // Research records sit directly in `research/`; they belong to no project folder.
     const directory = kind === "research" ? join(await realpath(workspace), kind) : join(await realpath(workspace), kind, project);
@@ -69,6 +69,12 @@ export async function readTaskSource(workspace: string, project: string, task: s
   const [taskProject, id] = task.split("/");
   if (taskProject !== project || !id) return;
   return readRecordSource(workspace, "tasks", project, id);
+}
+
+export async function readFeatureSource(workspace: string, project: string, feature: string) {
+  const [featureProject, id] = feature.split("/");
+  if (featureProject !== project || !id) return;
+  return readRecordSource(workspace, "features", project, id);
 }
 
 export async function readMilestoneSource(workspace: string, project: string, milestone: string) {

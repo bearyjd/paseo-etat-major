@@ -165,6 +165,25 @@ export function createGitHubMilestoneDraft(
   }, change, send);
 }
 
+const FIELD_NAMES = { acceptance: "acceptance", depends_on: "dependencies" } as const;
+export interface RecordDraftSubject {
+  readonly kind: "task" | "feature";
+  readonly record: string;
+  readonly fields: readonly (keyof typeof FIELD_NAMES)[];
+}
+
+/** An edit of one task's or feature's acceptance items or dependencies. Tasks and features have separate prefixes because their ids overlap. */
+export function createGitHubRecordDraft(
+  config: GitHubConfig, subject: RecordDraftSubject, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  const { kind, record, fields } = subject;
+  return publishDraft(config, {
+    prefix: `etat-major/${kind}`, id: record, title: `Update ${fields.map((field) => FIELD_NAMES[field]).join(" and ")} of ${kind} ${record}`,
+    body: `Proposed edit of ${kind} \`${record}\`. It does not record acceptance or mark work done. See the diff for the proposed change.`,
+    rejectClosed: true,
+  }, change, send);
+}
+
 async function publishDraft(
   config: GitHubConfig, subject: DraftSubject, change: ReviewPatch, send: Network,
 ): Promise<PublishedReview> {
