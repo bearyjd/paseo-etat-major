@@ -9,12 +9,13 @@ import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-sche
 import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
-import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, showUnseen, type ContextPackResult } from "../shared/context-pack-contract.ts";
-import { DEFAULT_BRIEF_KIND, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
+import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, type ContextPackResult } from "../shared/context-pack-contract.ts";
+import { DEFAULT_BRIEF_KIND, PROJECT_BRIEF_LIMIT, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
 import { ANSWER_LIMIT, IMPORT_PATCH_LIMIT, IMPORT_FIELD_ERROR_LIMIT, supportsResearchImport, type ImportPreviewResult } from "../shared/research-import-contract.ts";
 import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { PATCH_LIMIT } from "../shared/review-contract.ts";
 import { sanitizeText } from "../shared/sanitize.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import type { FsLike } from "./fs-like.ts";
 import { parseImportPatch } from "./import-patch.ts";
 import { readProjectBrief } from "./project-brief-file.ts";
@@ -118,7 +119,10 @@ const projectBriefView = (briefKind: ProjectBriefKind, title: string): View<stri
   inputs: [],
   briefKind,
   parse(text, project) {
-    const parsed = ProjectBriefText.safeParse(text);
+    // Codes are longer than the characters they replace, so the byte limit is checked on the text that is shown.
+    const shown = showUnseen(text).text;
+    if (utf8Length(shown) > PROJECT_BRIEF_LIMIT) return fail("OUTPUT_TOO_LARGE");
+    const parsed = ProjectBriefText.safeParse(shown);
     const header = `# Project ${title} brief\n\nProject: ${project}\n`;
     return parsed.success && parsed.data.startsWith(header) ? { ok: true, data: parsed.data } : fail("EXPORT_FAILED");
   },
@@ -599,7 +603,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       if (o.kind === "toolarge") return { ok: false, code: "too-large" };
       if (o.kind === "ok") {
         const pack = showUnseen(o.stdout);
-        if (pack.text.length > PACK_LIMIT) return { ok: false, code: "too-large" };
+        if (utf8Length(pack.text) > PACK_LIMIT) return { ok: false, code: "too-large" };
         return ContextPackText.safeParse(pack.text).success ? { ok: true, ...pack, preparedAt: d.now().toISOString() } : failed;
       }
       if (o.status !== 2) return failed;

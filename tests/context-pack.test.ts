@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import { createPlugin } from "../server/plugin.ts";
 import { createRunner, type Runner } from "../server/runner.ts";
 import * as contract from "../shared/context-pack-contract.ts";
-import { ContextPackText, PACK_LIMIT, showUnseen, taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
+import { ContextPackText, PACK_LIMIT, taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import { makeStyles } from "../client/styles.ts";
 import * as viewModel from "../client/view-model.ts";
 import * as sanitizeModule from "../shared/sanitize.ts";
+import { showUnseen } from "../shared/unseen.ts";
 import { INDEPENDENT_FORBIDDEN, STRIPPED_EXAMPLES } from "./forbidden.ts";
 import { fakeServer } from "./fake-server.ts";
 import { SETTINGS, WS, goodEntries, harness, type Script } from "./runner-harness.ts";
@@ -67,10 +68,11 @@ test("characters nobody can see are written as codes and counted, so hidden text
   assert.equal(taskContextPack.output.safeParse(r).success, true);
   assert.equal(taskContextPack.output.safeParse({ ...r, text: `a${hidden}` }).success, false, "the reply cannot carry it raw");
   assert.deepEqual(await run({ stdout: "\ufe0f".repeat(PACK_LIMIT / 4) }), { ok: false, code: "too-large" }, "the limit holds for the text shown");
+  assert.deepEqual(await run({ stdout: "\u6e2f".repeat(Math.ceil((PACK_LIMIT + 1) / 3)) }), { ok: false, code: "too-large" }, "the limit counts UTF-8 bytes");
 });
 
 test("every known invisible character is either refused or written as a code", () => {
-  const more = [0x1160, 0x17b4, 0x17b5, 0x180b, 0x180f, 0x2800, 0xffa0, 0xe000, 0xe0080, 0xe01f0, 0xe0fff, 0x100000].map((n) => [n.toString(16), String.fromCodePoint(n)] as const);
+  const more = [0x1160, 0x17b4, 0x17b5, 0x180b, 0x180f, 0x2065, 0x2800, 0xffa0, 0xfff0, 0xfff8, 0xe000, 0xe0080, 0xe01f0, 0xe0fff, 0x100000].map((n) => [n.toString(16), String.fromCodePoint(n)] as const);
   for (const [name, ch] of [...STRIPPED_EXAMPLES, ...more]) {
     assert.equal(ContextPackText.safeParse(`a${ch}b`).success, false, name);
     const shown = showUnseen(`a${ch}b`);
