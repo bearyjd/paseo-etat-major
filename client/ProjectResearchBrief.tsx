@@ -5,6 +5,7 @@ import { copyText } from "@getpaseo/plugin/client/ui";
 import { projectBriefGenerate } from "../shared/contracts.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { DEFAULT_BRIEF_KIND, PROJECT_BRIEF_KINDS, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
+import { codesNote } from "../shared/unseen.ts";
 import { errorView, HOST_FIX, type Fix } from "./view-model.ts";
 import { Button } from "./controls.tsx";
 import { FixTemplate } from "./FixTemplate.tsx";
@@ -86,12 +87,14 @@ export function ProjectResearchBrief({ styles, revision, version, send, onOpenSe
     setBrief({ kind: "idle" });
   }
 
+  const codes = brief.kind === "ready" ? codesNote("This brief", brief.text) : null;
   return (
     <View style={styles.card}>
       <Text style={styles.text.heading}>{brief.kind === "ready" && brief.of !== DEFAULT_BRIEF_KIND ? `Project research brief: ${KIND_LABELS[brief.of]}` : "Project research brief"}</Text>
       {brief.kind === "ready" ? (
         <>
           <Text style={styles.text.muted}>Review the brief before pasting it into your research tool.</Text>
+          {codes ? <Text accessibilityRole="alert" style={styles.text.warningStrong}>{codes}</Text> : null}
           <TextInput accessibilityLabel="Project research brief" editable={false} multiline
             value={brief.text} placeholderTextColor={styles.text.muted.color} style={styles.text.brief} />
           <View style={styles.row}>
