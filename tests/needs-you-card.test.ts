@@ -51,7 +51,10 @@ interface Wiring {
   // Delays asked of setTimeout, run at once.
   delays?: number[];
   values?: () => Record<string, string>;
-  }
+  // Every address given to the host to open, and whether opening it fails.
+  opened?: string[];
+  openFails?: () => boolean;
+}
 // Planning answers `answer`; the other calls answer from `wiring`, by contract name. Discover answers an empty, valid export by default.
 function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiring: Wiring = {}) {
   const rt = hookRuntime();
@@ -73,7 +76,7 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
   };
   const modules = {
     react: rt.react,
-    "@getpaseo/plugin/client": { useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1", values: {} }), useRpc },
+    "@getpaseo/plugin/client": { openExternalUrl: async (url: string) => { wiring.opened?.push(url); if (wiring.openFails?.()) throw new Error("no browser"); }, useSettings: () => (wiring.values ? { status: "ready", values: wiring.values() } : { status: "ready", revision: "1", values: {} }), useRpc },
     "@getpaseo/plugin/client/ui": { ScrollView: "ScrollView" },
     "../shared/contracts.ts": contracts,
     "./settings-def.ts": { clientSettings: {} },
@@ -990,4 +993,65 @@ test("the card itself sanitizes a hand-built row, so raw id, title and detail ne
   assert.doesNotMatch(out, /[\u202e\u0007]/u);
   assert.ok(rowText(r, 2).length <= 200);
   assert.ok(rowText(r, 1).length <= 256 * 2 + 3);
+});
+
+// Proposals that no detail screen follows (decision, source review, Brainstorm, acceptance and dependency edits).
+const followed = (...proposals: object[]) => ({ ...pending(...proposals), repository: "example/project" });
+const NUMBERED = { decision: "Decision 0050", "source-review": "Research 0050", brainstorm: "Research 0050 and proposed roadmap" };
+const pullUrl = (n: number) => `https://github.com/example/project/pull/${n}`;
+
+test("each followed proposal is a row that opens its pull request, one check per Planning refresh and nothing opened by itself", async () => {
+  const log: string[] = [];
+  const opened: string[] = [];
+  const delays: number[] = [];
+  const plan = exportOf([ready("0003")], 0, { features: [{ id: `${P}/0092`, title: "Feature 92", outcome: null, status: "planned", state: "ready", tasks: [], architecture: [] }] });
+  const s = screen(() => plan, {}, { log, opened, delays, proposals: () => followed(
+    ...Object.keys(NUMBERED).map((kind, i) => ({ kind, subject: "0050", number: 31 + i, state: "draft" })),
+    { kind: "task", subject: `${P}/0003`, fields: ["acceptance"], number: 34, state: "open" }, { kind: "feature", subject: `${P}/0092`, fields: ["acceptance"], number: 35, state: "open" },
+    { kind: "task", subject: `${P}/0404`, fields: ["depends_on"], number: 36, state: "open" }) });
+  let tree = await s.settle();
+  press(tree, "Show all 6");
+  tree = await s.settle();
+  assert.deepEqual([...titles(tree)], [...Object.values(NUMBERED), "Task 0003", "Feature 92", `${P}/0404`]);
+  assert.deepEqual(opened, []);
+  const rows = cardRows(tree);
+  for (const [i, row] of rows.entries()) {
+    assert.match(String(row.props.accessibilityLabel), /Opens the pull request on GitHub$/);
+    assert.ok((row.props.style as { minHeight: number }).minHeight >= 48);
+    (row.props.onPress as () => void)();
+    await s.flush();
+    assert.equal(opened.at(-1), pullUrl(31 + i));
+  }
+  assert.equal(rowText(rows[3]!, 1), `#34 · ${P}/0003`);
+  assert.equal(opened.length, 6);
+  assert.equal(count(log, "proposals.pending"), 1);
+  assert.deepEqual(delays, []);
+  press(await s.settle(), "Refresh");
+  await s.settle();
+  assert.equal(count(log, "proposals.pending"), 2);
+});
+
+test("an unreadable followed proposal is a row that says so, never merged or closed; a refresh that reads it replaces it", async () => {
+  let state = "unavailable";
+  const s = screen(() => exportOf([ready("0003")]), {}, { proposals: () => followed({ kind: "decision", subject: "0050", number: 31, state }) });
+  const tree = await s.settle();
+  const [reason] = texts(hosts(cardRows(tree)[0]!.props.children));
+  assert.equal(reason, "The status of your decision proposal PR #31 could not be read. Open it on GitHub to check");
+  assert.ok(texts(tree).includes(PROPOSAL_FAILED));
+  state = "open";
+  press(tree, "Refresh");
+  assert.match(texts(hosts(cardRows(await s.settle())[0]!.props.children))[0]!, /^Your decision proposal PR #31 is open\./);
+});
+
+test("when GitHub cannot be opened the row shows the address to copy, until a tap that works", async () => {
+  let fails = true;
+  const s = screen(() => exportOf([ready("0003")]), {}, { opened: [], openFails: () => fails, proposals: () => followed({ kind: "decision", subject: "0050", number: 31, state: "open" }) });
+  pressRow(await s.settle(), "Decision 0050");
+  let tree = await s.settle();
+  assert.ok(texts(tree).includes("Could not open GitHub. Use this link."));
+  assert.equal(tree.find((n) => n.type === "Text" && texts([n])[0] === pullUrl(31))!.props.selectable, true);
+  fails = false;
+  pressRow(tree, "Decision 0050");
+  tree = await s.settle();
+  assert.ok(!texts(tree).includes(pullUrl(31)));
 });

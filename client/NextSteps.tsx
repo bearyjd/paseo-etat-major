@@ -14,3 +14,12 @@ export type NextStepsKind = keyof typeof NEXT_STEPS;
 export function NextSteps({ styles, kind }: { styles: Styles; kind: NextStepsKind }) {
   return <Text style={styles.text.body}>{NEXT_STEPS[kind]}</Text>;
 }
+
+/** What a screen says about following a pull request it just published. */
+export const followNote = (remembered: boolean): string => remembered
+  ? "After the next Refresh on the Board, Needs you lists this pull request until it is merged or closed."
+  : "The pull request exists, but its link could not be saved, so Needs you will not list it.";
+
+export function FollowNote({ styles, remembered }: { styles: Styles; remembered: boolean }) {
+  return <Text style={remembered ? styles.text.muted : styles.text.warning}>{followNote(remembered)}</Text>;
+}

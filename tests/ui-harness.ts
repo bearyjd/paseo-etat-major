@@ -50,6 +50,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./decision-draft.ts": decisionDraft,
       "./planning-features.ts": { usePlanningFeatures: () => [] },
       "./research-send.ts": researchSend,
+      "./NextSteps.tsx": load("NextSteps.tsx"),
     } : {}),
     ...modules,
   };

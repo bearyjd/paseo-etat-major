@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { useRpc, useSettings } from "@getpaseo/plugin/client";
+import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { discoverGet, planningChanges, planningGet, planningRefresh, proposalsPending } from "../shared/contracts.ts";
 import { BrainstormView } from "./BrainstormWalk.tsx";
@@ -568,7 +568,7 @@ export function PlanningScreen({ params, theme, layout, host, navigation }: Plug
               defaultLane={queue.rows.some((r) => r.types.includes(2)) ? "review" : null}
               needsYou={(openRow) => (
                 <NeedsYouCard styles={styles} queue={queue} discoverState={discoverState} proposalsState={proposalSlot.state} exportedAtText={fresh!.exportedAtText}
-                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : openRow(row))} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
+                  onOpenRow={(row) => (row.kind === "decision" || row.kind === "feature" || row.kind === "research" ? openRecord(row) : row.proposal === "milestone" ? openMilestone(row) : openRow(row))} onOpenPull={async (url) => { await openExternalUrl(url); }} onShowBlocked={() => { setPicked("blocked"); setOpen(null); }} onOpenSettings={() => setPage("settings")} />
               )}
               session={(taskId) => navigation ? (
                 <TaskSessionAction key={`${host.id}/${taskId}`} styles={styles} hostId={host.id} taskId={taskId} openAgent={navigation.openAgent} />

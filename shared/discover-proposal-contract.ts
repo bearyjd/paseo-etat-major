@@ -74,7 +74,7 @@ export const ProposalPatchResult = z.discriminatedUnion("ok", [
 export type ProposalPatchResult = z.infer<typeof ProposalPatchResult>;
 
 export const ProposalDraftResult = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), number: z.number().int().positive() }).strict(),
+  z.object({ ok: z.literal(true), number: z.number().int().positive(), remembered: z.boolean() }).strict(),
   z.object({ ok: z.literal(false), code: z.enum(["unavailable", "changed", "base-changed", "pr-closed", "github-failed"]) }).strict(),
 ]);
 export type ProposalDraftResult = z.infer<typeof ProposalDraftResult>;

@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { MilestoneMoveInput } from "../shared/milestone-contract.ts";
+import { FollowedProposal } from "../shared/proposal-follow.ts";
 import { ReviewInput } from "../shared/review-contract.ts";
 import type { GitHubConfig } from "./github-config.ts";
 
@@ -49,8 +50,8 @@ async function readRecord<P extends z.ZodType>(path: string, schema: ReturnType<
 
 const defaultRoot = (name: string) => join(homedir(), ".config", "paseo-etat-major", name);
 
-/** Stores one private JSON link per pull request, keyed by destination and subject. */
-function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subjectOf: (proposal: z.infer<P>) => string) {
+/** Stores one private JSON link per pull request, keyed by destination and subject. `listAll` lists every link of a subject, not only its newest. */
+function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subjectOf: (proposal: z.infer<P>) => string, listAll = false) {
   type Record = LinkRecord<z.infer<P>>;
   const Record = linkRecord(proposal);
   function directory(config: Pick<GitHubConfig, "repository" | "workspacePath">, task: string) {
@@ -92,7 +93,7 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
       try {
         await privateDirectory(root);
         await privateDirectory(target);
-        newest = await newestNumber(target);
+        newest = (await savedNumbers(target))[0] ?? 0;
       } catch (error) {
         if (missing(error)) return;
         throw error;
@@ -104,8 +105,8 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
     },
 
     /**
-     * The newest saved link of every subject saved for this repository and workspace path, newest first.
-     * A folder whose record does not hash back to its own name for this destination, or that cannot be read,
+     * The newest saved link (or every one, with `listAll`) of each subject saved for this repository and workspace path,
+     * newest first. A folder whose record does not hash back to its own name for this destination, or that cannot be read,
      * is skipped: it is another destination's link, a stale one or a forged one.
      */
     async list(config: GitHubConfig): Promise<Record[]> {
@@ -119,10 +120,12 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
           const target = join(root, entry.name);
           try {
             await privateDirectory(target);
-            const newest = await newestNumber(target);
-            if (!newest) continue;
-            const result = await readRecord(join(target, `${newest}.json`), Record);
-            if (result.number === newest && directory(config, subjectOf(result.proposal)) === target) found.push(result);
+            const numbers = await savedNumbers(target);
+            for (const number of listAll ? numbers : numbers.slice(0, 1)) {
+              const result = await readRecord(join(target, `${number}.json`), Record);
+              if (result.number !== number || directory(config, subjectOf(result.proposal)) !== target) break;
+              found.push(result);
+            }
           } catch {
             continue;
           }
@@ -136,16 +139,22 @@ function createLinkStore<P extends z.ZodType>(root: string, proposal: P, subject
   };
 }
 
-async function newestNumber(target: string): Promise<number> {
-  let newest = 0;
+/** The pull request numbers saved in one folder, newest first. */
+async function savedNumbers(target: string): Promise<number[]> {
+  const numbers: number[] = [];
   let count = 0;
   for await (const entry of await opendir(target)) {
     if (++count > MAX_LINKS) throw new Error("Too many review links.");
     const number = Number(/^([1-9][0-9]*)\.json$/.exec(entry.name)?.[1]);
-    if (entry.isFile() && Number.isSafeInteger(number) && number > newest) newest = number;
+    if (entry.isFile() && Number.isSafeInteger(number) && number > 0) numbers.push(number);
   }
-  return newest;
+  return numbers.sort((a, b) => b - a);
 }
 
 export const createReviewLinkStore = (root = defaultRoot("reviews")) => createLinkStore(root, ReviewInput, (proposal) => proposal.task);
 export const createMilestoneLinkStore = (root = defaultRoot("milestones")) => createLinkStore(root, MilestoneMoveInput, (proposal) => proposal.milestone);
+
+/** The other proposals the plugin publishes. Two of them can name the same record, so every one is listed. The project scopes the list. */
+export const FollowedLink = z.object({ project: z.string().min(1).max(128), change: FollowedProposal }).strict();
+export const createProposalLinkStore = (root = defaultRoot("proposals")) =>
+  createLinkStore(root, FollowedLink, ({ project, change }) => JSON.stringify([project, change.kind, change.subject]), true);

@@ -33,7 +33,7 @@ export const recordPrepareChange = defineRpc({
 });
 
 const RecordDraftResult = z.discriminatedUnion("ok", [
-  z.object({ ok: z.literal(true), number: z.number().int().positive() }),
+  z.object({ ok: z.literal(true), number: z.number().int().positive(), remembered: z.boolean() }),
   z.object({ ok: z.literal(false), code: z.enum(["unavailable", "stale", "record-changed", "base-changed", "pr-closed", "github-failed"]) }),
 ]);
 export type RecordDraftResult = z.infer<typeof RecordDraftResult>;

@@ -7,6 +7,7 @@ import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
 import { newFilesDigest, draftDigest } from "../server/github-review.ts";
 import { parseNewFiles } from "../server/import-patch.ts";
 import { createPlugin } from "../server/plugin.ts";
+import { createProposalLinkStore } from "../server/review-links.ts";
 import type { Runner } from "../server/runner.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import { fakeServer } from "./fake-server.ts";
@@ -40,6 +41,7 @@ async function setup(options: { config?: boolean; review?: unknown; decision?: u
     readConfig: async () => (options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
     createResearchReviewDraft: async (c: unknown, id: unknown, change: unknown) => (state.published.push(["review", c, id, change]), state.publish),
+    proposalLinks: createProposalLinkStore(join(root, "proposal-links")),
     createDecisionDraft: async (c: unknown, f: unknown, id: unknown) => (state.published.push(["decision", c, f, id]), state.publish),
   } as never);
   return { host, state, root, stop: () => { stop(); return rm(root, { recursive: true, force: true }); } };
@@ -141,7 +143,7 @@ test("a review draft is published only for the unchanged preview, with the rebui
   const { host, state, root, stop } = await setup();
   t.after(stop);
   const digest = draftDigest(config, root, change);
-  assert.deepEqual(await host.call(researchReviewCreateDraft.name, { review: REVIEW, revision: "1", digest }), { ok: true, number: 41 });
+  assert.deepEqual(await host.call(researchReviewCreateDraft.name, { review: REVIEW, revision: "1", digest }), { ok: true, number: 41, remembered: true });
   assert.deepEqual(state.published, [["review", config, "0007", change]]);
   assert.deepEqual(await host.call(researchReviewCreateDraft.name, { review: REVIEW, revision: "1", digest: "0".repeat(64) }), { ok: false, code: "changed" });
   assert.deepEqual(await host.call(researchReviewCreateDraft.name, { review: REVIEW, revision: "0", digest }), { ok: false, code: "changed" });
@@ -153,7 +155,7 @@ test("a decision draft is published only for the unchanged preview", async (t) =
   t.after(stop);
   const files = parseNewFiles(DECISION_PATCH)!;
   const digest = newFilesDigest("decision", config, root, files);
-  assert.deepEqual(await host.call(decisionCreateDraft.name, { decision: DECISION, revision: "1", digest }), { ok: true, number: 41 });
+  assert.deepEqual(await host.call(decisionCreateDraft.name, { decision: DECISION, revision: "1", digest }), { ok: true, number: 41, remembered: true });
   assert.deepEqual(state.published, [["decision", config, files, "0003"]]);
   assert.deepEqual(await host.call(decisionCreateDraft.name, { decision: DECISION, revision: "1", digest: "0".repeat(64) }), { ok: false, code: "changed" });
   // A digest made for a research import or review does not open a decision draft.

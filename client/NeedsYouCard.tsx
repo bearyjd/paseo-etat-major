@@ -8,8 +8,8 @@ import type { Styles } from "./styles.ts";
 
 // The "Needs you" card on the Planning screen (spec: SPEC-needs-your-decision.md, slice 2).
 // Presentational only: it draws the queue exactly as buildDecisionQueue returned it, in that order,
-// and its only action is opening a row. It has no approve, reject, accept, mark-reviewed, dismiss,
-// snooze or seen control, and it keeps no state beyond whether the list is expanded.
+// and its only action is opening a row (a record, or a proposal's pull request on GitHub). It has no approve, reject, accept, mark-reviewed, dismiss,
+// snooze or seen control, and it keeps no state beyond whether the list is expanded and which row failed to open.
 
 const SHOWN = 5;
 
@@ -26,6 +26,8 @@ interface Props {
   // "3 min ago", "just now" or "unknown", from the screen's existing freshness().
   readonly exportedAtText: string;
   readonly onOpenRow: (row: QueueRow) => void;
+  // Opens a proposal's pull request on GitHub; rejects when the host cannot open it.
+  readonly onOpenPull: (url: string) => Promise<void>;
   readonly onShowBlocked: () => void;
   readonly onOpenSettings: () => void;
 }
@@ -46,15 +48,24 @@ export function rowIdentity(row: QueueRow): { readonly id: string; readonly titl
 
 export const rowLabel = (row: QueueRow): string => {
   const { id, title } = rowIdentity(row);
-  return [clean(row.kindLabel, CAPS.ref), id, title, ...row.reasons.map((r) => clean(r, CAPS.prose))].map((p) => p.trim().replace(/\.$/, "")).filter((p) => p !== "").join(". ");
+  return [clean(row.kindLabel, CAPS.ref), id, title, ...row.reasons.map((r) => clean(r, CAPS.prose)), row.url ? "Opens the pull request on GitHub" : ""].map((p) => p.trim().replace(/\.$/, "")).filter((p) => p !== "").join(". ");
 };
 
 const checkedText = (age: string): string => (age === "unknown" ? "check time unknown" : `checked ${age}`);
 
-export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exportedAtText, onOpenRow, onShowBlocked, onOpenSettings }: Props) {
+export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exportedAtText, onOpenRow, onOpenPull, onShowBlocked, onOpenSettings }: Props) {
   const [all, setAll] = useState(false);
   // Issue rows open nothing; a tap shows their whole message instead.
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [unopened, setUnopened] = useState<string | null>(null);
+  async function openPull(row: QueueRow, url: string) {
+    setUnopened(null);
+    try {
+      await onOpenPull(url);
+    } catch {
+      setUnopened(row.key);
+    }
+  }
   const { rows, blockedCount, sourcesMissing } = queue;
   const shown = all ? rows : rows.slice(0, SHOWN);
   // A missing evidence source is shown whatever else is listed: the rows below cannot reveal proof that was never read.
@@ -86,9 +97,10 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
           {shown.map((row) => {
             const ident = rowIdentity(row);
             const open = row.kind === "issue" ? expanded === row.key : false;
-            return (
+            const url = row.url;
+            const pressable = (
               <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={rowLabel(row)} style={styles.decisionRow}
-                onPress={() => (row.kind === "issue" ? setExpanded(open ? null : row.key) : onOpenRow(row))}>
+                onPress={() => (row.kind === "issue" ? setExpanded(open ? null : row.key) : url ? void openPull(row, url) : onOpenRow(row))}>
                 {row.reasons.map((reason, i) => (
                   <Text key={i} style={styles.text.strong} numberOfLines={row.kind === "issue" && !open ? 2 : undefined}>{reason}</Text>
                 ))}
@@ -97,6 +109,13 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
                 <Pill styles={styles} text={clean(row.kindLabel, CAPS.ref)} />
               </Pressable>
             );
+            return url && unopened === row.key ? (
+              <View key={row.key} style={styles.tight}>
+                {pressable}
+                <Text accessibilityRole="alert" style={styles.text.warning}>Could not open GitHub. Use this link.</Text>
+                <Text selectable style={styles.text.muted}>{url}</Text>
+              </View>
+            ) : pressable;
           })}
           {!all && rows.length > SHOWN ? <Button styles={styles} label={`Show all ${rows.length}`} tall onPress={() => setAll(true)} /> : null}
         </View>

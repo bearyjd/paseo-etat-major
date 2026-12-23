@@ -11,7 +11,8 @@ const project = "paseo-etat-major";
 
 const DRAFT = { repository: "example/project", digest: "a".repeat(64) };
 
-function panel(data: unknown, reply: unknown, created: unknown = { ok: true, number: 21 }) {
+const { followNote } = load("NextSteps.tsx") as { followNote: (remembered: boolean) => string };
+function panel(data: unknown, reply: unknown, created: unknown = { ok: true, number: 21, remembered: true }) {
   const rt = hookRuntime();
   const calls: unknown[] = [];
   const copied: string[] = [];
@@ -149,10 +150,22 @@ test("record edit: a draft PR needs its own tap, after the patch and the destina
   const lines = texts(done);
   assert.ok(lines.includes("Draft PR #21 in example/project."));
   assert.ok(lines.includes("https://github.com/example/project/pull/21"));
+  assert.ok(lines.includes(followNote(true)));
   assert.equal(lines.filter(isPrStep).length, 1);
   assert.ok(!lines.includes("Create draft PR"));
   press(done, "Open pull request");
   assert.deepEqual(p.opened, ["https://github.com/example/project/pull/21"]);
+});
+
+test("record edit: a pull request whose link was not saved says that Needs you will not list it", async () => {
+  const p = panel(task, { ok: true, patch: PATCH, draft: DRAFT }, { ok: true, number: 21, remembered: false });
+  press(await p.settle(), "Edit task acceptance and dependencies");
+  press(await p.settle(), "Remove acceptance item 1");
+  press(await p.settle(), "Preview changes");
+  press(await p.settle(), "Create draft PR");
+  await p.settle();
+  const lines = texts(await p.settle());
+  assert.ok(lines.includes("Draft PR #21 in example/project.") && lines.includes(followNote(false)));
 });
 
 test("record edit: copying works beside the draft offer and publishes nothing", async () => {

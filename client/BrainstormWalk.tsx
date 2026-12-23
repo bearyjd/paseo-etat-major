@@ -10,7 +10,7 @@ import { ImportStep, LinkStep, type Imported } from "./BrainstormResearch.tsx";
 import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, RationaleStep } from "./BrainstormSteps.tsx";
 import { STEPS, STEP_LINES, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
-import { NextSteps } from "./NextSteps.tsx";
+import { FollowNote, NextSteps } from "./NextSteps.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links } from "./research-links.ts";
 import { clientSettings } from "./settings-def.ts";
@@ -97,7 +97,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const [copiedPatch, setCopiedPatch] = useState<string | null>(null);
   const [imported, setImported] = useState<Imported>({ kind: "idle" });
   const [links, setLinks] = useState<Links>({});
-  const [pull, setPull] = useState<{ readonly repository: string; readonly number: number } | null>(null);
+  const [pull, setPull] = useState<{ readonly repository: string; readonly number: number; readonly remembered: boolean } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
   // The settings the person last accepted for this draft.
@@ -246,7 +246,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     setDraftNotice("");
     try {
       const reply = await createDraft({ answer: current.answer, proposal: current.proposal, researchId: current.research, revision: accepted.revision, digest: current.offer.digest });
-      if (reply.ok) setPull({ repository: current.offer.repository, number: reply.number });
+      if (reply.ok) setPull({ repository: current.offer.repository, number: reply.number, remembered: reply.remembered });
       else setDraftNotice(DRAFT_ERRORS[reply.code]);
     } catch {
       setDraftNotice(DRAFT_ERRORS["github-failed"]);
@@ -346,6 +346,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
                     <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
                     <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
                     <NextSteps styles={styles} kind="pr" />
+                    <FollowNote styles={styles} remembered={pull.remembered} />
                   </>
                 ) : shown.offer ? (
                   <>

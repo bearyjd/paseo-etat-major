@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
 import { createGitHubRecordDraft } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
+import { createProposalLinkStore } from "../server/review-links.ts";
 import { prepareRecordDraftChange } from "../server/record-change.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { fakeServer } from "./fake-server.ts";
@@ -100,6 +101,7 @@ function plugin(t: { after: (callback: () => void) => void }, root: string, gh: 
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => state.configured ? config : undefined,
     createDraft: async () => { throw new Error("The task review publisher must not run."); },
+    proposalLinks: createProposalLinkStore(join(root, "proposal-links")),
     createRecordDraft: (c, subject, change) => (state.published++, createGitHubRecordDraft(c, subject, change, gh.send)),
   });
   t.after(stop);
@@ -116,7 +118,7 @@ test("a confirmed preview becomes one draft pull request with exactly the previe
   assert.equal(preview.patch, taskPatch);
   assert.equal(preview.draft?.repository, config.repository);
   assert.equal(gh.writes.length, 0, "a preview writes nothing");
-  assert.deepEqual(await p.publish(addSecond, preview.draft!.digest), { ok: true, number: 21 });
+  assert.deepEqual(await p.publish(addSecond, preview.draft!.digest), { ok: true, number: 21, remembered: true });
   assert.deepEqual(gh.writes.map((w) => w.path), ["/git/trees", "/git/commits", "/git/refs", "/pulls"]);
   assert.deepEqual(gh.writes[0]!.body.tree, [{ path: `pilot/${taskPath}`, mode: "100644", type: "blob", content: taskAfter }]);
   assert.match([...gh.branches.keys()][0]!, new RegExp(`^etat-major/task/${taskRow.id}-[a-f0-9]{24}$`));
@@ -134,8 +136,8 @@ test("a retry resolves to the existing branch and pull request, also after a fai
   gh.state.failPull = true;
   assert.deepEqual(await p.publish(addSecond, digest), { ok: false, code: "github-failed" });
   gh.state.failPull = false;
-  assert.deepEqual(await p.publish(addSecond, digest), { ok: true, number: 21 });
-  assert.deepEqual(await p.publish(addSecond, (await p.prepare(addSecond)).draft!.digest), { ok: true, number: 21 });
+  assert.deepEqual(await p.publish(addSecond, digest), { ok: true, number: 21, remembered: true });
+  assert.deepEqual(await p.publish(addSecond, (await p.prepare(addSecond)).draft!.digest), { ok: true, number: 21, remembered: true });
   assert.equal(gh.branches.size, 1);
   assert.equal(gh.pulls.length, 1);
   assert.equal(gh.writes.filter((w) => w.path === "/git/refs").length, 1);
@@ -183,7 +185,7 @@ test("a feature edit publishes the feature file under its own branch prefix", as
   p.state.reply = { ok: true, patch: gitPatch(featurePath, featureFile, after) };
   const change = { kind: "feature", record: featureRow.id, acceptance };
   const preview = await p.prepare(change);
-  assert.deepEqual(await p.publish(change, preview.draft!.digest), { ok: true, number: 21 });
+  assert.deepEqual(await p.publish(change, preview.draft!.digest), { ok: true, number: 21, remembered: true });
   assert.match([...gh.branches.keys()][0]!, new RegExp(`^etat-major/feature/${featureRow.id}-[a-f0-9]{24}$`));
   assert.deepEqual(gh.writes[0]!.body.tree, [{ path: `pilot/${featurePath}`, mode: "100644", type: "blob", content: after }]);
 });
