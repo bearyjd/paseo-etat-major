@@ -8,7 +8,7 @@ import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
 import { proposalsFrom } from "../client/proposals.ts";
 import { buildDecisionQueue } from "../client/decision-queue.ts";
 import { createGitHubDecisionDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, getGitHubProposalStatus } from "../server/github-review.ts";
-import { createPlugin, PROPOSAL_FAILED_TTL_MS } from "../server/plugin.ts";
+import { createPlugin, PROPOSAL_FAILED_TTL_MS, PROPOSAL_TTL_MS } from "../server/plugin.ts";
 import { createMilestoneLinkStore, createProposalLinkStore, createReviewLinkStore } from "../server/review-links.ts";
 import { PROPOSAL_CHECK_LIMIT, ProposalsResult } from "../shared/contracts.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
@@ -171,6 +171,66 @@ for (const name of Object.keys(KINDS) as KindName[]) {
     await assert.rejects(readdir(s.folder), { code: "ENOENT" });
   });
 }
+
+for (const name of Object.keys(KINDS) as KindName[]) {
+  test(`${name}: a closed proposal that was reopened and published again is listed at once`, async (t) => {
+    const s = await setup(t, name);
+    const digest = await s.prepare();
+    await s.create(digest);
+    s.state.states.set(41, "closed");
+    assert.deepEqual(await s.ask(), ok());
+    s.state.states.set(41, "open");
+    assert.deepEqual(await s.create(digest), { ok: true, number: 41, remembered: true });
+    assert.deepEqual(await s.ask(), ok({ ...KINDS[name].entry, number: 41, state: "open" }));
+  });
+
+  test(`${name}: publishing again while the pull request is closed says so and lists nothing`, async (t) => {
+    const s = await setup(t, name);
+    s.state.publish = { ok: false, code: "pr-closed" };
+    assert.deepEqual(await s.create(await s.prepare()), { ok: false, code: "pr-closed" });
+    assert.deepEqual(await s.ask(), ok());
+  });
+}
+
+test("a proposal reopened on GitHub alone is listed again after the normal wait, without a restart", async (t) => {
+  const s = await setup(t);
+  await s.save(41, { kind: "decision", subject: "0003" });
+  s.state.states.set(41, "closed");
+  assert.deepEqual(await s.ask(), ok());
+  s.state.states.set(41, "open");
+  assert.deepEqual(await s.ask(), ok());
+  assert.equal(s.state.asked.length, 1, "not asked again inside the wait");
+  s.state.clock += PROPOSAL_TTL_MS + 1;
+  assert.deepEqual(await s.ask(), ok({ kind: "decision", subject: "0003", number: 41, state: "open" }));
+});
+
+test("a closed proposal whose status cannot be read stays closed and adds no row", async (t) => {
+  const s = await setup(t);
+  await s.save(41, { kind: "decision", subject: "0003" });
+  s.state.states.set(41, "closed");
+  await s.ask();
+  s.state.states.set(41, "unavailable");
+  s.state.clock += PROPOSAL_TTL_MS + 1;
+  assert.deepEqual(await s.ask(), ok());
+  s.state.states.set(41, "open");
+  s.state.clock += PROPOSAL_TTL_MS + 1;
+  assert.equal(((await s.ask()) as { proposals: unknown[] }).proposals.length, 1);
+});
+
+test("closed proposals are checked again only with checks the waiting ones leave over", async (t) => {
+  const s = await setup(t);
+  for (let n = 41; n <= 43; n++) { await s.save(n, { kind: "decision", subject: "0003" }); s.state.states.set(n, "closed"); }
+  await s.ask();
+  for (let n = 1; n <= PROPOSAL_CHECK_LIMIT - 1; n++) await s.save(n, { kind: "decision", subject: "0003" });
+  s.state.clock += PROPOSAL_TTL_MS + 1;
+  s.state.asked.length = 0;
+  const first = await s.ask();
+  assert.ok(first.kind === "ok" && first.complete && first.proposals.length === PROPOSAL_CHECK_LIMIT - 1);
+  const asked = () => s.state.asked.map(([number]) => number).sort((a, b) => a - b);
+  assert.deepEqual(asked(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 43]);
+  await s.ask();
+  assert.deepEqual(asked(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 42, 43], "the next one gets its turn");
+});
 
 test("a pull request whose link could not be saved says so", async (t) => {
   const s = await setup(t);

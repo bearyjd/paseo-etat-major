@@ -80,7 +80,7 @@ test("pending review and milestone proposals are listed newest first with only k
   for (const secret of [config.token, s.directory, "github.com", config.repository, "Reviewer", head]) assert.ok(!text.includes(secret), secret);
 });
 
-test("closed proposals, and merged ones the workspace has, are not returned and are not asked about again", async (t) => {
+test("closed proposals, and merged ones the workspace has, are not returned, and only the closed one is asked about again", async (t) => {
   const s = await setup(t);
   s.state.states.set(17, "merged");
   s.state.states.set(21, "closed");
@@ -90,7 +90,7 @@ test("closed proposals, and merged ones the workspace has, are not returned and 
   assert.equal(s.state.asked.length, 2);
   s.state.clock += PROPOSAL_TTL_MS + 1;
   assert.deepEqual(await s.ask(), { kind: "ok", complete: true, proposals: [] });
-  assert.equal(s.state.asked.length, 2, "known merged or closed, so skipped even after the cache expired");
+  assert.deepEqual(s.state.asked.slice(2).map(([kind]) => kind), ["milestone"], "a merge is final; a closed one can be reopened");
 });
 
 test("an unavailable PR is reported as unavailable, not dropped, and is asked again soon", async (t) => {

@@ -164,19 +164,28 @@ export function createPlugin(
     (v) => runner.exportDiscover({ executable: v.executable, workspace: v.workspace, project: v.project }),
   );
 
-  // Proposal PR states, in memory only. Entries expire; a merged or closed PR is remembered until the plugin stops.
-  // Settled means nothing is left to do: closed, or merged and in the workspace.
+  // Proposal PR states, in memory only. Entries expire; a merged PR is remembered until the plugin stops.
+  // Settled means nothing is left to do: merged and in the workspace. A closed PR can be reopened on GitHub, so it is
+  // kept apart with the time it was last seen closed, and checked again when that is old and a check is left over.
   const proposalStates = new Map<string, { readonly at: number; readonly state: ReviewPullState }>();
   const proposalMerged = new Set<string>();
   const proposalSettled = new Set<string>();
+  const proposalClosed = new Map<string, number>();
   // A check already on its way is shared, so two calls at once still ask GitHub once per PR.
   const proposalChecks = new Map<string, Promise<ReviewPullState>>();
+
+  // A pull request that was just published is open again, whatever was seen before.
+  function forgetStates(kind: string, subject: string, number: number) {
+    proposalStates.clear();
+    const end = ["", kind, subject, number].join("\0");
+    for (const key of proposalClosed.keys()) if (key.endsWith(end)) proposalClosed.delete(key);
+  }
 
   // Saves the link of a pull request that was just published, so the "Needs you" list can follow it. The project is the one
   // the proposal was made for. False when it could not be saved: the pull request exists and the person is told.
   async function follow(config: GitHubConfig, project: string, draft: { readonly number: number; readonly head: string }, change: FollowedProposal) {
     const remembered = await proposalLinks.save(config, { number: draft.number, head: draft.head, proposal: { project, change } });
-    proposalStates.clear();
+    forgetStates(change.kind, change.subject, draft.number);
     return { ok: true, number: draft.number, remembered } as const;
   }
 
@@ -298,7 +307,7 @@ export function createPlugin(
     if (!found.ok || researchDigest(config, v.workspace!, found.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createResearchDraft ?? createGitHubResearchDraft)(config, found.files, researchId);
     if (draft.ok) return follow(config, v.project!, draft, { kind: "brainstorm", subject: researchId });
-    return { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
+    return { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   // A person's source review or proposed Decision, prepared by État-major and checked here. Each call reads the settings,
@@ -372,7 +381,7 @@ export function createPlugin(
     if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createDecisionDraft ?? createGitHubDecisionDraft)(config, result.files, result.id);
     return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
-      : { ok: false, code: draft.code === "base-changed" ? "base-changed" : "github-failed" };
+      : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
 
   async function reviewChange(input: ReviewInput) {
@@ -501,7 +510,7 @@ export function createPlugin(
     if (closed || current.status !== "ready" || current.revision !== result.revision) return { ok: false, code: "unavailable" };
     if (draft.ok) {
       const remembered = await milestoneLinks.save(config, { number: draft.number, head: draft.head, proposal: move });
-      proposalStates.clear();
+      forgetStates("milestone", move.milestone, draft.number);
       return { ok: true, number: draft.number, remembered };
     }
     return { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
@@ -567,7 +576,7 @@ export function createPlugin(
     const draft = await github.createDraft(config, review, result.change);
     if (!draft.ok) return draft.code === "pr-closed" ? { ok: false, code: "github-failed" } : draft;
     const remembered = await reviewLinks.save(config, { number: draft.number, head: draft.head, proposal: review });
-    proposalStates.clear();
+    forgetStates("review", review.task, draft.number);
     return { ok: true, number: draft.number, remembered };
   });
 
@@ -628,9 +637,10 @@ export function createPlugin(
         ...others.filter((l) => l.proposal.project === values.project).map((l) => ({ proposal: l.proposal.change, number: l.number, head: l.head })),
       ].sort((a, b) => b.number - a.number);
       const keyOfLink = (l: (typeof links)[number]) => [values.workspace, config.repository, config.workspacePath, l.proposal.kind, l.proposal.subject, l.number].join("\0");
-      const window = links.filter((l) => !proposalSettled.has(keyOfLink(l)));
-      const picked = window.slice(0, PROPOSAL_CHECK_LIMIT);
       const at = now();
+      const window = links.filter((l) => !proposalSettled.has(keyOfLink(l)) && !proposalClosed.has(keyOfLink(l)));
+      const closedAgain = links.filter((l) => at - (proposalClosed.get(keyOfLink(l)) ?? at) >= PROPOSAL_TTL_MS);
+      const picked = [...window, ...closedAgain].slice(0, PROPOSAL_CHECK_LIMIT).sort((a, b) => b.number - a.number);
       const states = await Promise.all(picked.map(async (l): Promise<ReviewPullState> => {
         const key = keyOfLink(l);
         if (proposalMerged.has(key)) return "merged";
@@ -645,10 +655,13 @@ export function createPlugin(
             : proposal.kind === "milestone"
               ? await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, l.number, proposal.subject, l.head)
               : await (github.getProposalStatus ?? getGitHubProposalStatus)(config, l.number, proposal, l.head);
-          proposalStates.set(key, { at, state: actual.state });
-          if (actual.state === "merged") proposalMerged.add(key);
-          if (actual.state === "closed") proposalSettled.add(key);
-          return actual.state;
+          // One that was closed stays closed until GitHub says otherwise, so a failed check adds no row for it.
+          const state = actual.state === "unavailable" && proposalClosed.has(key) ? "closed" : actual.state;
+          proposalStates.set(key, { at, state });
+          if (state === "merged") proposalMerged.add(key);
+          if (state === "closed") proposalClosed.set(key, at);
+          else proposalClosed.delete(key);
+          return state;
         })().finally(() => proposalChecks.delete(key));
         proposalChecks.set(key, check);
         return check;
@@ -699,6 +712,7 @@ export function createPlugin(
     proposalStates.clear();
     proposalMerged.clear();
     proposalSettled.clear();
+    proposalClosed.clear();
     planning.clear();
     discover.clear();
   };

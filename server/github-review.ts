@@ -305,7 +305,8 @@ export function newFilesDigest(kind: string, config: GitHubDestination, workspac
 /**
  * Publishes new files (the research import and the proposed milestones and features) as one draft pull request. Every
  * file must be absent from the default branch and no file may stand where a folder is needed. The branch name is derived
- * from the files, so a retry finds the same branch and pull request instead of creating another.
+ * from the files, so a retry finds the same branch and pull request instead of creating another. One that is no longer
+ * open is reported instead of being presented as new.
  */
 export function createGitHubResearchDraft(
   config: GitHubConfig, files: readonly NewFileChange[], researchId: string, send: Network = globalThis.fetch,
@@ -428,6 +429,7 @@ async function publishNewFiles(
         if (!pull) throw error;
       }
     }
+    if (pull.state === "closed" && pull.head.repo.full_name.toLowerCase() === config.repository) return { ok: false, code: "pr-closed" };
     if (pull.head.sha !== head || pull.head.repo.full_name.toLowerCase() !== config.repository || pull.base.ref !== base) throw new BaseChanged();
     return { ok: true, number: pull.number, head };
   } catch (error) {
