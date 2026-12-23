@@ -77,6 +77,9 @@ export function TaskContextPack({ styles, taskId, exportedAt, nowMs }: { styles:
       <View style={styles.card}>
         <Text style={styles.text.heading}>Task context pack</Text>
         <Text style={styles.text.muted}>{`Prepared ${age.exportedAtText}. Read all of it before you copy it: secrets are hidden only where État-major recognised them. Nothing is sent. You paste it yourself.`}</Text>
+        {result.escaped > 0 ? (
+          <Text accessibilityRole="alert" style={styles.text.warningStrong}>{`The records hold ${result.escaped} ${result.escaped === 1 ? "character" : "characters"} that cannot be seen. Each is written as a code such as \\ufe0f, here and in the copy. Emoji use some of them, but they can also hide text.`}</Text>
+        ) : null}
         {outdated ? (
           <>
             <Text accessibilityRole="alert" style={styles.text.warningStrong}>May be out of date: the records can have changed since this pack was prepared.</Text>

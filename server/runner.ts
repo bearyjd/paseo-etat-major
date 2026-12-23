@@ -9,7 +9,7 @@ import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-sche
 import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
-import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, type ContextPackResult } from "../shared/context-pack-contract.ts";
+import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, showUnseen, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import { DEFAULT_BRIEF_KIND, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
 import { ANSWER_LIMIT, IMPORT_PATCH_LIMIT, IMPORT_FIELD_ERROR_LIMIT, supportsResearchImport, type ImportPreviewResult } from "../shared/research-import-contract.ts";
 import { FIELD_ERROR_LIMIT, PROPOSAL_LIMIT, ROADMAP_PATCH_LIMIT, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
@@ -596,8 +596,12 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       const o = await withScope(s, ({ exe, ws, home }) => runChild(d, exe, ["task", "context", `task:${task}`, `--workspace=${ws}`, ...inputs], ws, home));
       if (!o || o.kind === "spawn") return failed;
       if (o.kind === "timeout") return { ok: false, code: "timeout" };
-      if (o.kind === "toolarge" || (o.kind === "ok" && o.stdout.length > PACK_LIMIT)) return { ok: false, code: "too-large" };
-      if (o.kind === "ok") return ContextPackText.safeParse(o.stdout).success ? { ok: true, text: o.stdout, preparedAt: d.now().toISOString() } : failed;
+      if (o.kind === "toolarge") return { ok: false, code: "too-large" };
+      if (o.kind === "ok") {
+        const pack = showUnseen(o.stdout);
+        if (pack.text.length > PACK_LIMIT) return { ok: false, code: "too-large" };
+        return ContextPackText.safeParse(pack.text).success ? { ok: true, ...pack, preparedAt: d.now().toISOString() } : failed;
+      }
       if (o.status !== 2) return failed;
       // The argument parser's own words, not a version number: a development build has the command before its version changes.
       if (/^etat-major(?: task)?: error: argument \w+: invalid choice: '(?:task|context)'/m.test(o.stderr)) return { ok: false, code: "unsupported" };

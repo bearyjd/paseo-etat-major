@@ -73,6 +73,14 @@ test("an export without the key says what is needed on reviewed records only", (
   assert.equal(taskOf(board, "harbor/0008").changes!.state, "unsupported");
   assert.equal(taskOf(board, "harbor/0002").changes, null);
   assert.equal(board.features[0]!.changes, null, "nothing says this feature was accepted");
+  const old = JSON.parse(recorded("harbor-0.7-proven"));
+  for (const state of ["verified", "released"]) {
+    old.features[0].state = state;
+    const parsed = parsePlanningJson(JSON.stringify(old));
+    assert.ok(parsed.ok);
+    const vm = buildPlanningVm({ data: parsed.data, exportedAt: at, version: "0.7.0" }, () => Date.parse(at));
+    assert.equal(vm.features[0]!.changes!.state, "unsupported", state);
+  }
 });
 
 test("anything the plugin cannot read is unverified, never unchanged, and never costs the rest of the export", () => {
