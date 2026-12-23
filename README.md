@@ -82,6 +82,16 @@ The **Decisions** and **Research** tabs follow the exporter's order. Open a row 
   etat-major" hint. Any other failure is `EXPORT_FAILED`; one cause is a project with no planning records (features,
   tasks, milestones or components), which the exporter refuses even when it has research and decisions.
 
+### Changes since a review
+
+A reviewed research record and an `approved`, `rejected` or `postponed` Decision in Discover, and an accepted task or feature on the Board, show whether the record changed since the commit that recorded the review. `etat-major` compares the record with its Git history and sends the result as `review_changes`. The plugin only shows it.
+
+- **Changed:** the commit, whether some edits are not committed, and **Show what changed** for a diff of at most 40 lines. Lines left out are counted.
+- **Unchanged:** as of the export on screen. When that export is older than 15 minutes or could not be refreshed, a line says that it may be out of date. The Board also says so when tasks, features or milestones changed after its export.
+- **Unverified:** Git could not answer, with the reason: no repository, not committed yet, cut-off history, unreadable, several matches, or a limit. A value the plugin cannot read is also unverified. Neither is ever shown as unchanged.
+
+A record that nobody reviewed shows nothing. The diff is record text with best-effort redaction by État-major, so check it before you share it. An edit made in the same commit as the review cannot be seen. This needs État-major 0.9.0 or newer (not released yet). With an older exporter an opened reviewed record says so and everything else is as before.
+
 ### Project research brief
 
 The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` in later versions. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
@@ -174,6 +184,17 @@ Create the file on the host with État-major v0.3.0 and the captured artifacts, 
 Use only documented revision flags for artifacts whose source commits you recorded. See the
 [Understand export contract](https://github.com/bearyjd/etat-major/blob/v0.3.0/docs/contracts/understand-export.md)
 and the [pilot recording](fixtures/README.md#exportspilot-understandjson-recorded).
+
+## Copy a task's context pack
+
+Open a task and choose **Prepare context pack** at the end of the screen. The plugin runs `etat-major task context task:<project>/<id> --workspace=<abs>`, with the same `--prs` and `--releases` files as Planning, and shows the whole Markdown text: goal, acceptance items, linked decisions with the options not chosen, cited research, constraints, evidence so far and open questions. Labels such as `unverified` and `unreviewed` stay in it.
+
+Read it, then choose **Copy context pack** and paste it into a session yourself. The plugin has no action that sends it, writes no file and keeps the text only while it is on screen. État-major hides secrets on a best-effort basis.
+
+- A pack from before the last **Refresh**, or older than 15 minutes, says that it may be out of date and offers **Prepare again**. A change of settings drops it.
+- Characters that cannot be seen, such as the variation selector after some emoji, are written as codes like `\ufe0f` on screen and in the copy, and a warning counts them. They can hide text in a record.
+- `--repo` is not passed, so evidence that needs local Git reads `unverified`, as in Planning.
+- It needs an exporter with the `task context` command: État-major 0.9.0 or newer (not released yet). An older one gets a message and the rest of the task screen works as before. The plugin tells by the exporter's own usage error, because a development build can have the command before its version number changes.
 
 ## Open a linked session
 
@@ -425,6 +446,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.milestone.status`: reads the latest saved milestone link and its GitHub status, and for a merged one whether the workspace has the change (`in`, `behind` or `unknown`).
 - `etat-major.milestone.prepare-move`: reads the matching milestone source and returns a bounded Git patch that moves it to another horizon. It never writes.
 - `etat-major.research-brief.generate`: generates a bounded project brief on demand using the current settings revision and returns the preview text. The optional `kind` is `competitor` (the default), `comparison` or `market`; the last two need exporter 0.9.0 or newer and answer `VERSION_UNSUPPORTED` otherwise.
+- `etat-major.task.context-pack`: runs `task context` for one task of the configured project, using the current settings revision, and returns the text, how many unseen characters it wrote as codes and when it was prepared, or a fixed code with the field État-major refused. Never cached, one at a time, and it writes nothing.
 - `etat-major.projects.list`: the selections saved in settings and the Paseo projects that hold records. The daemon asks Paseo for the project folders itself and runs nothing.
 - `etat-major.roadmap.preview`: runs `research roadmap-preview` on a pasted proposal (with the optional `schema` marker added for exporters 0.7.0 and newer) for the configured project, using the current settings revision, and returns a patch of new milestone and feature files or the refused field. It never writes.
 - `etat-major.research.import-preview`: runs `research import --preview` on a pasted answer (exporter 0.8.0 or newer) for the configured workspace, using the current settings revision, and returns the patch, the research id and the findings it lists, or the refused field. It writes nothing.

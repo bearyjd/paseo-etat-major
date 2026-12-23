@@ -8,6 +8,7 @@ import * as discoverModel from "../client/discover-view-model.ts";
 import * as sanitizeModule from "../shared/sanitize.ts";
 import * as proposalsModel from "../client/proposals.ts";
 import * as findingDraft from "../client/finding-draft.ts";
+import * as reviewChangesModel from "../client/review-changes-model.ts";
 import * as mergedNote from "../client/merged-note.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
@@ -46,6 +47,14 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
         "@getpaseo/plugin/client/ui": { copyText: async (text: string) => void fixCopies.push(text) },
         "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
       }),
+    } : {}),
+    // The real "changed since review" block on the two screens that show it, and no context pack unless a test loads it.
+    ...(file === "DiscoverBoard.tsx" || file === "PlanningScreen.tsx" ? {
+      "./ReviewChangesBlock.tsx": load("ReviewChangesBlock.tsx", {
+        react: modules.react ?? { useState: (init: unknown) => [init, () => {}] },
+        "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"), "./review-changes-model.ts": reviewChangesModel,
+      }),
+      "./TaskContextPack.tsx": { TaskContextPack: () => null },
     } : {}),
     ...(file === "DiscoverView.tsx" ? {
       "./planning-features.ts": { useExportLane: () => (job: () => Promise<unknown>) => job() },

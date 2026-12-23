@@ -91,7 +91,7 @@ test("a revision in the export sends the preview through État-major, and a stal
   let reply: Awaited<ReturnType<Parameters<typeof createPlugin>[1]["proposeMilestone"]>> = { ok: true, patch: gitPatch };
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: withRevision, exportedAt: "2026-12-06T12:00:00Z", version: "0.5.2" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async (_s, p) => (asked.push(p), reply),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),

@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROPOSAL_CHECK_LIMIT, discoverCheck, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
+import { taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
 import { DEFAULT_BRIEF_KIND } from "../shared/project-brief.ts";
 import { VERSION } from "../shared/version.ts";
@@ -225,6 +226,11 @@ export function createPlugin(
       return { ok: false, code: "BUSY" } as const;
     }
     return result;
+  });
+  // One task's context pack for a person to copy. Read-only and never cached; a pack made for other settings is dropped.
+  server.handle(taskContextPack, async ({ task, revision }): Promise<ContextPackResult> => {
+    const asked = await withSettings(revision, (v) => runner.taskContext(v, task));
+    return asked.ok ? asked.value : asked;
   });
   // A patch of new records from a pasted proposal. Shown and copied only: nothing is written or published here.
   // With a pasted research answer the roadmap is checked against a private copy that already holds that research, and

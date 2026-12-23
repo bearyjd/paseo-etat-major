@@ -90,6 +90,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.review.status",
     "etat-major.roadmap.preview",
     "etat-major.status.get",
+    "etat-major.task.context-pack",
   ]);
   cleanup();
 });

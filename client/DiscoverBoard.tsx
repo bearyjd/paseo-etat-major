@@ -3,6 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button, Pill } from "./controls.tsx";
 import type { DecisionRow, DiscoverVm, ResearchRow } from "./discover-view-model.ts";
 import { citationFor, recordBlock, type Citation } from "./finding-draft.ts";
+import { ReviewChangesBlock } from "./ReviewChangesBlock.tsx";
+import type { ReviewChangesVm } from "./review-changes-model.ts";
 import type { Styles } from "./styles.ts";
 import { citingDecisions } from "./trace-view-model.ts";
 
@@ -37,7 +39,14 @@ function Notes({ styles, features, omitted }: { styles: Styles; features: readon
   );
 }
 
-function DecisionDetail({ styles, row, delivery }: { styles: Styles; row: DecisionRow; delivery: ReactNode }) {
+// One line on a list row. Every state has its own words; without a value the row is as it was.
+function ChangesLine({ styles, changes }: { styles: Styles; changes: ReviewChangesVm | null }) {
+  if (!changes?.listText) return null;
+  return <Text style={changes.state === "unchanged" ? styles.text.muted : styles.text.warning}>{changes.listText}</Text>;
+}
+const spoken = (changes: ReviewChangesVm | null): string => (changes?.listText ? `. ${changes.listText}` : "");
+
+function DecisionDetail({ styles, row, delivery, outdated }: { styles: Styles; row: DecisionRow; delivery: ReactNode; outdated: boolean }) {
   return (
     <View style={styles.stack}>
       <View style={row.tone === "rejected" ? styles.rowDanger : row.tone === "pending" ? styles.rowWarning : styles.taskRow}>
@@ -45,6 +54,7 @@ function DecisionDetail({ styles, row, delivery }: { styles: Styles; row: Decisi
         <Text style={styles.text.detailTitle}>{row.question}</Text>
         <Text style={styles.text.muted}>{`${row.id} · ${row.dateText}`}</Text>
       </View>
+      <ReviewChangesBlock key={row.key} styles={styles} changes={row.changes} outdated={outdated} />
       {row.chosen === null ? null : (
         <View style={styles.card}>
           <Text style={styles.text.strong}>Chosen</Text>
@@ -95,7 +105,7 @@ function CitedBy({ styles, vm, row, onOpen }: { styles: Styles; vm: DiscoverVm; 
   );
 }
 
-function ResearchDetail({ styles, vm, row, citedBy, review, onDraft, returned }: { styles: Styles; vm: DiscoverVm; row: ResearchRow; citedBy: ReactNode; review: ReactNode; onDraft: DiscoverBoardProps["onDraft"]; returned: DiscoverBoardProps["returned"] }) {
+function ResearchDetail({ styles, vm, row, citedBy, review, onDraft, returned, outdated }: { styles: Styles; vm: DiscoverVm; row: ResearchRow; outdated: boolean; citedBy: ReactNode; review: ReactNode; onDraft: DiscoverBoardProps["onDraft"]; returned: DiscoverBoardProps["returned"] }) {
   const blocked = onDraft ? recordBlock(vm, row) : null;
   return (
     <View style={styles.stack}>
@@ -104,6 +114,7 @@ function ResearchDetail({ styles, vm, row, citedBy, review, onDraft, returned }:
         <Text style={styles.text.detailTitle}>{row.title}</Text>
         <Text style={styles.text.muted}>{`${row.id} · ${row.project} · ${row.findingsText}`}</Text>
       </View>
+      <ReviewChangesBlock key={row.key} styles={styles} changes={row.changes} outdated={outdated} />
       {blocked === null || row.findings.length === 0 ? null : <Text style={styles.text.warning}>{blocked}</Text>}
       {row.findings.map((f) => {
         const cite = onDraft && blocked === null ? citationFor(vm, row, f) : null;
@@ -137,10 +148,11 @@ function DecisionList({ styles, rows, onSelect }: { styles: Styles; rows: readon
   return (
     <View style={styles.tight}>
       {rows.map((d) => (
-        <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={`${d.statusText}. ${d.question}. ${d.evidenceText}`} onPress={() => onSelect(d.key)} style={d.tone === "rejected" ? styles.rowDanger : d.tone === "pending" ? styles.rowWarning : styles.taskRow}>
+        <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={`${d.statusText}. ${d.question}. ${d.evidenceText}${spoken(d.changes)}`} onPress={() => onSelect(d.key)} style={d.tone === "rejected" ? styles.rowDanger : d.tone === "pending" ? styles.rowWarning : styles.taskRow}>
           <DecisionStatus styles={styles} row={d} />
           <Text style={styles.text.body}>{d.question}</Text>
           <Text style={d.evidenceNeedsCheck ? styles.text.warning : styles.text.muted}>{d.evidenceText}</Text>
+          <ChangesLine styles={styles} changes={d.changes} />
         </Pressable>
       ))}
     </View>
@@ -152,10 +164,11 @@ function ResearchList({ styles, rows, onSelect }: { styles: Styles; rows: readon
   return (
     <View style={styles.tight}>
       {rows.map((r) => (
-        <Pressable key={r.key} accessibilityRole="button" accessibilityLabel={`${r.title}. ${r.statusText}. ${r.provenanceText}. ${r.findingsText}`} onPress={() => onSelect(r.key)} style={r.needsCheck ? styles.rowWarning : styles.taskRow}>
+        <Pressable key={r.key} accessibilityRole="button" accessibilityLabel={`${r.title}. ${r.statusText}. ${r.provenanceText}. ${r.findingsText}${spoken(r.changes)}`} onPress={() => onSelect(r.key)} style={r.needsCheck ? styles.rowWarning : styles.taskRow}>
           <Text style={styles.text.strong}>{r.title}</Text>
           <ResearchTrust styles={styles} row={r} />
           <Text style={styles.text.muted}>{r.findingsText}</Text>
+          <ChangesLine styles={styles} changes={r.changes} />
         </Pressable>
       ))}
     </View>
@@ -167,6 +180,8 @@ export interface DiscoverBoardProps {
   readonly vm: DiscoverVm;
   readonly section: DiscoverSection;
   readonly selected: string | null;
+  // The export is old or could not be refreshed, so what it says about changes may no longer hold.
+  readonly outdated?: boolean;
   readonly onSection: (section: DiscoverSection) => void;
   readonly onSelect: (key: string | null) => void;
   readonly onOpenDecision: (key: string) => void;
@@ -180,7 +195,7 @@ export interface DiscoverBoardProps {
   readonly returned?: { readonly research: string; readonly finding: string; readonly onShown: (node: View) => void } | null | undefined;
 }
 
-export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery, review, onDraft, returned }: DiscoverBoardProps) {
+export function DiscoverBoard({ styles, vm, section, selected, onSection, onSelect, onOpenDecision, delivery, review, onDraft, returned, outdated = false }: DiscoverBoardProps) {
   const decision = section === "decisions" ? vm.decisions.find((d) => d.key === selected) : undefined;
   const research = section === "research" ? vm.research.find((r) => r.key === selected) : undefined;
   if (decision || research) {
@@ -188,9 +203,9 @@ export function DiscoverBoard({ styles, vm, section, selected, onSection, onSele
       <View style={styles.stack}>
         <Button styles={styles} label="Back to list" onPress={() => onSelect(null)} />
         {decision ? (
-          <DecisionDetail styles={styles} row={decision} delivery={delivery?.(decision)} />
+          <DecisionDetail styles={styles} row={decision} outdated={outdated} delivery={delivery?.(decision)} />
         ) : (
-          <ResearchDetail styles={styles} vm={vm} row={research!} onDraft={onDraft} returned={returned} review={review?.(research!)} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
+          <ResearchDetail styles={styles} vm={vm} row={research!} outdated={outdated} onDraft={onDraft} returned={returned} review={review?.(research!)} citedBy={<CitedBy styles={styles} vm={vm} row={research!} onOpen={onOpenDecision} />} />
         )}
       </View>
     );

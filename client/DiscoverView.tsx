@@ -159,6 +159,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
             vm={loaded.vm}
             section={section}
             selected={selected}
+            outdated={fresh!.stale !== null || loaded.refreshError !== undefined}
             onSection={(next) => { pending.current = null; setSection(next); setSelected(null); setFocusNote(null); }}
             onSelect={(key) => { pending.current = null; setSelected(key); setFocusNote(null); }}
             review={revision ? (row) => <ResearchReview key={row.key} styles={styles} row={row} revision={revision} /> : undefined}

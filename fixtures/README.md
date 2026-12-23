@@ -65,6 +65,20 @@ Real output of État-major's default branch at commit 2e7e40e: a development bui
     etat-major research import fixtures/inputs/research-answer-comparison.md --workspace=fixtures/workspace --preview \
       > fixtures/exports/0.9-dev-import-comparison.patch
 
+## exports/0.9-dev-changes-*.json and exports/0.9-dev-context-pack.md (recorded, development build)
+Real output of État-major's default branch at commit a87d0f5: a development build that precedes any 0.9.0 tag, not a tagged release. It reports `0.8.0` itself. `record-0.9-dev.sh` makes them, with fixed dates so that the commit ids are the same every time:
+
+    sh fixtures/record-0.9-dev.sh <etat-major executable>
+
+It copies `proven-workspace/` into a new Git repository, commits it (with an acceptance on feature 0001 that only this recording has, and without decision 0004), then edits reviewed records. The names and dates in it are synthetic.
+
+- `0.9-dev-changes-discover.json`: research 0001 changed, decision 0001 unchanged, 0002 changed and not committed, 0004 `unverified` because it is in no commit.
+- `0.9-dev-changes-planning.json`: feature 0001 and task 0001 changed, task 0008 unchanged.
+- `0.9-dev-changes-no-history.json`: a Discover export of the same workspace before it is a repository, so every reviewed record is `unverified`.
+- `0.9-dev-context-pack.md`: `task context task:harbor/0001`.
+
+`tests/review-changes.test.ts` and `tests/context-pack.test.ts` read them. Record them again from the tagged 0.9.0 when it exists.
+
 ## exports/harbor-discover.json (recorded)
 Real `export discover` output, not edited by hand. Recorded with etat-major 0.1.0 (commit 570b31d).
 
