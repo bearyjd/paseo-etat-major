@@ -29,7 +29,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, stat
   const asked: [number, string, string][] = [];
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
@@ -39,6 +39,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, stat
     createMilestoneDraft: async () => ({ ok: true, number: 21, head }),
     getMilestoneStatus: async (_config, number, id, linked) => { asked.push([number, id, linked]); return { state, sameProposal }; },
     milestoneLinks: links,
+    checkWorkspace: async () => { throw new Error("nothing here is merged and listed"); },
   });
   t.after(async () => stop());
   return { host, directory, links, asked, project: source.project, setConfigured: (value: boolean) => { configured = value; } };
@@ -121,7 +122,7 @@ function panel(reply: unknown) {
   const props: Props = { styles: makeStyles(sentinelTheme, { compact: true }), milestone: "project/m1", horizon: "now" };
   return { calls, opened, settle: () => rt.settle(MilestoneChange, props) };
 }
-const linked = (state: string, proposal?: object) => ({ kind: "linked", repository: "example/project", number: 21, state, ...(proposal ? { proposal } : {}) });
+const linked = (state: string, proposal?: object, workspace?: string) => ({ ...(workspace ? { workspace } : {}), kind: "linked", repository: "example/project", number: 21, state, ...(proposal ? { proposal } : {}) });
 
 test("a pending PR shows its status and pauses new moves", async () => {
   const p = panel(linked("draft", { milestone: "project/m1", horizon: "next" }));
@@ -136,19 +137,33 @@ test("a pending PR shows its status and pauses new moves", async () => {
 });
 
 test("a merged PR pauses moves until the export shows the new horizon, then offers them again", async () => {
-  const behind = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "next" })).settle());
-  assert.ok(behind.includes("Milestone PR #21 · Merged"));
-  assert.ok(behind.some((line) => line.startsWith("Merged on GitHub, but this export still shows the old horizon. Pull the merged change")));
-  assert.ok(!behind.includes("MOVE CONTROLS"));
-  const applied = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "now" })).settle());
-  assert.ok(applied.includes("Merged."));
+  // With an unknown workspace, a horizon this export does not show is the only sign, so it still pauses.
+  for (const workspace of ["behind", "unknown", undefined]) {
+    const behind = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "next" }, workspace)).settle());
+    assert.ok(behind.includes("Milestone PR #21 · Merged"));
+    assert.ok(behind.some((line) => line.includes("Pull the workspace on the host, then tap Refresh.")));
+    assert.ok(behind.includes("Moves are paused until then."));
+    assert.ok(!behind.includes("MOVE CONTROLS"));
+  }
+  const applied = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "now" }, "in")).settle());
+  assert.ok(applied.some((line) => line.startsWith("This merged change has reached the workspace.")));
   assert.ok(applied.includes("MOVE CONTROLS"));
 });
 
-test("a merged edit that did not change the horizon never pauses the milestone", async () => {
-  const applied = texts(await panel(linked("merged", { milestone: "project/m1", outcome: "A clearer outcome" })).settle());
-  assert.ok(applied.includes("Merged."));
-  assert.ok(applied.includes("MOVE CONTROLS"));
+test("any merged edit says it is not in the workspace yet, and pauses the milestone until it is", async () => {
+  const edit = { milestone: "project/m1", outcome: "A clearer outcome" };
+  const behind = texts(await panel(linked("merged", edit, "behind")).settle());
+  assert.ok(behind.some((line) => line.startsWith("This merged change is not in the workspace yet. Pull the workspace on the host")));
+  assert.ok(!behind.includes("MOVE CONTROLS"));
+  const unknown = texts(await panel(linked("merged", edit, "unknown")).settle());
+  assert.ok(unknown.some((line) => line.startsWith("It could not be told whether the workspace has this merged change.")));
+  assert.ok(unknown.includes("MOVE CONTROLS"));
+});
+
+test("a horizon that a later edit changed again does not pause the milestone", async () => {
+  const shown = texts(await panel(linked("merged", { milestone: "project/m1", horizon: "next" }, "in")).settle());
+  assert.ok(shown.some((line) => line.includes("A later edit may have changed the record again.")));
+  assert.ok(shown.includes("MOVE CONTROLS"));
 });
 
 test("a closed PR explains how to continue and offers moves again", async () => {

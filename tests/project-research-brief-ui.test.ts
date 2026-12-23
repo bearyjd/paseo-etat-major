@@ -98,6 +98,7 @@ test("Send to session is offered only beside a ready brief and only when a proje
 const KIND_LABELS = ["Competitors and roadmap", "Feature comparison", "Market"];
 const kindTabs = (tree: Awaited<ReturnType<ReturnType<typeof panel>["settle"]>>) => tree.filter((n) => n.type === "Pressable" && n.props.accessibilityRole === "tab");
 const NEEDS_09 = "Feature comparison and market briefs need État-major 0.9.0 or newer. Update État-major on the host, then refresh Discover. The project brief works as it is.";
+const NEEDS_051 = "Project research briefs need État-major 0.5.1 or newer, and feature comparison and market briefs need 0.9.0 or newer. Update État-major on the host, then refresh Discover.";
 
 test("with exporter 0.9.0 the brief kinds are a fixed choice, and choosing one asks and sends nothing", async () => {
   const target = { hostId: "host-1", project: "harbor", openAgent: () => {} };
@@ -128,14 +129,53 @@ test("the current brief is asked for exactly as before, with no kind", async () 
   assert.deepEqual(p.inputs, [{ revision: "1" }]);
 });
 
-test("an exporter before 0.9.0 keeps the current brief, offers no kind and says plainly what is needed", async () => {
-  const p = panel({ ok: true, data: "brief" }, Promise.resolve(), null, "0.8.9");
-  const tree = await p.settle();
-  assert.equal(kindTabs(tree).length, 0);
+test("an exporter from 0.5.1 to 0.8.x keeps the current brief, offers no kind and says what the other two need", async () => {
+  for (const version of ["0.5.1", "0.8.9"]) {
+    const p = panel({ ok: true, data: "brief" }, Promise.resolve(), null, version);
+    const tree = await p.settle();
+    assert.equal(kindTabs(tree).length, 0, version);
+    assert(texts(tree).includes(NEEDS_09), version);
+    assert(!texts(tree).includes(NEEDS_051), version);
+    press(tree, "Generate project brief");
+    await p.settle();
+    assert.deepEqual(p.inputs, [{ revision: "1" }], version);
+  }
+});
+
+test("an exporter below 0.5.1 is not told the project brief works, and its refusal agrees", async () => {
+  for (const version of ["0.1.0", "0.5.0"]) {
+    const p = panel({ ok: false, code: "VERSION_UNSUPPORTED" }, Promise.resolve(), null, version);
+    const tree = await p.settle();
+    assert.equal(kindTabs(tree).length, 0, version);
+    assert(texts(tree).includes(NEEDS_051), version);
+    assert(!texts(tree).some((text) => text.includes("works as it is")), version);
+    assert.deepEqual(p.inputs, [], version);
+    press(tree, "Generate project brief");
+    const failed = await p.settle();
+    assert.deepEqual(p.inputs, [{ revision: "1" }], version);
+    assert(texts(failed).includes("Project research briefs require État-major v0.5.1 or newer. This is fixed on the host. Check etat-major --version."), version);
+    assert(!texts(failed).includes("Copy brief"), version);
+  }
+});
+
+test("exporter 0.9.0 offers the kinds and shows neither version message", async () => {
+  const tree = await panel({ ok: true, data: "brief" }, Promise.resolve(), null, "0.9.0").settle();
+  assert.equal(kindTabs(tree).length, 3);
+  assert(!texts(tree).includes(NEEDS_09));
+  assert(!texts(tree).includes(NEEDS_051));
+});
+
+test("the message follows the exporter version of the export now on screen", async () => {
+  const p = panel({ ok: true, data: "brief" }, Promise.resolve(), null, "0.5.0");
+  assert(texts(await p.settle()).includes(NEEDS_051));
+  p.props.version = "0.5.1";
+  let tree = await p.settle();
   assert(texts(tree).includes(NEEDS_09));
-  press(tree, "Generate project brief");
-  await p.settle();
-  assert.deepEqual(p.inputs, [{ revision: "1" }]);
+  assert(!texts(tree).includes(NEEDS_051));
+  p.props.version = "0.9.0";
+  tree = await p.settle();
+  assert(!texts(tree).includes(NEEDS_09));
+  assert(!texts(tree).includes(NEEDS_051));
 });
 
 test("a kind chosen before the exporter went back to 0.8.x is not asked for", async () => {
@@ -151,6 +191,7 @@ test("where the exporter version is not known (Brainstorm) there is no choice an
   const tree = await panel({ ok: true, data: "brief" }).settle();
   assert.equal(kindTabs(tree).length, 0);
   assert(!texts(tree).includes(NEEDS_09));
+  assert(!texts(tree).includes(NEEDS_051));
 });
 
 test("a new kind refused for the exporter version says 0.9.0, not 0.5.1, and choosing again clears it", async () => {

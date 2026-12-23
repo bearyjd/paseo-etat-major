@@ -7,6 +7,10 @@ import * as decisionQueue from "../client/decision-queue.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
 import * as sanitizeModule from "../shared/sanitize.ts";
 import * as proposalsModel from "../client/proposals.ts";
+import * as findingDraft from "../client/finding-draft.ts";
+import * as reviewChangesModel from "../client/review-changes-model.ts";
+import * as mergedNote from "../client/merged-note.ts";
+import * as unseen from "../shared/unseen.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
 // stubbed modules, then expanded into a tree of host elements. This checks what is put on screen
@@ -26,6 +30,9 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
   const stubs: Record<string, unknown> = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
+    "./merged-note.ts": mergedNote,
+    "../shared/unseen.ts": unseen,
+    "./finding-draft.ts": findingDraft,
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
     ...(file === "PlanningScreen.tsx" ? {
       "./planning-features.ts": { PlanningFeatures: (props: Props) => props.children },
@@ -43,6 +50,14 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
         "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"),
       }),
     } : {}),
+    // The real "changed since review" block on the two screens that show it, and no context pack unless a test loads it.
+    ...(file === "DiscoverBoard.tsx" || file === "PlanningScreen.tsx" ? {
+      "./ReviewChangesBlock.tsx": load("ReviewChangesBlock.tsx", {
+        react: modules.react ?? { useState: (init: unknown) => [init, () => {}] },
+        "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx"), "./review-changes-model.ts": reviewChangesModel,
+      }),
+      "./TaskContextPack.tsx": { TaskContextPack: () => null },
+    } : {}),
     ...(file === "DiscoverView.tsx" ? {
       "./planning-features.ts": { useExportLane: () => (job: () => Promise<unknown>) => job() },
     } : {}),
@@ -50,6 +65,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./decision-draft.ts": decisionDraft,
       "./planning-features.ts": { usePlanningFeatures: () => [] },
       "./research-send.ts": researchSend,
+      "./NextSteps.tsx": load("NextSteps.tsx"),
     } : {}),
     ...modules,
   };

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
-import { discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { discoverCheck, discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { researchCreateDraft, researchImportPreview, type ResearchDraftOffer, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { PROPOSAL_LIMIT, roadmapPreview, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
@@ -10,7 +10,9 @@ import { ImportStep, LinkStep, type Imported } from "./BrainstormResearch.tsx";
 import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, RationaleStep } from "./BrainstormSteps.tsx";
 import { STEPS, STEP_LINES, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
-import { NextSteps } from "./NextSteps.tsx";
+import { CiteCard, FindingDraftForm } from "./FindingDraft.tsx";
+import { emptyForm, hasForm, patchCites, proposalCites, staleCitation, suggestedIds, type Citation, type DraftForm } from "./finding-draft.ts";
+import { FollowNote, NextSteps } from "./NextSteps.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links } from "./research-links.ts";
 import { clientSettings } from "./settings-def.ts";
@@ -26,7 +28,9 @@ type Preview =
   | { readonly kind: "idle" | "busy" }
   // `research` is set when the patch includes a research import; `offer` only when draft publishing is configured.
   | { readonly kind: "patch"; readonly patch: string; readonly research?: string; readonly offer?: ResearchDraftOffer; readonly answer?: string; readonly proposal?: string }
-  | ({ readonly kind: "failed" } & Omit<Failure, "ok">);
+  | ({ readonly kind: "failed" } & Omit<Failure, "ok">)
+  // The finding this draft cites could not be confirmed, so there is no patch.
+  | { readonly kind: "uncited"; readonly reason: string };
 
 const DRAFT_ERRORS: Record<Extract<ResearchDraftResult, { ok: false }>["code"], string> = {
   unavailable: "Draft PR publishing is unavailable on this daemon.",
@@ -63,21 +67,27 @@ interface Scope {
 interface Props {
   readonly styles: Styles;
   readonly onClose: () => void;
+  // The reviewed finding this walk was started from. Its citation must be in every patch until the person removes it.
+  readonly cite?: Citation | null;
 }
+
+const PROPOSALS = 6;
+const CITE_UNCHECKED = "The cited finding could not be checked against the workspace. Try again.";
 
 export function BrainstormView(props: Props) {
   const settings = useSettings(clientSettings);
   const now = settings.status === "ready"
     ? { revision: settings.revision, project: sanitizeText(settings.values.project ?? "", CAPS.ref) } : null;
   // Not keyed by the settings: a change or a reload must not discard the draft.
-  return <Walk styles={walkStyles(props.styles)} onClose={props.onClose} now={now} />;
+  return <Walk styles={walkStyles(props.styles)} onClose={props.onClose} now={now} from={props.cite ?? null} />;
 }
 
-function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => void; now: Scope | null }) {
+function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () => void; now: Scope | null; from: Citation | null }) {
   const getPlanning = useRpc(planningGet);
   const refreshPlanning = useRpc(planningRefresh);
   const getDiscover = useRpc(discoverGet);
   const refreshDiscover = useRpc(discoverRefresh);
+  const checkDiscover = useRpc(discoverCheck);
   const prepare = useRpc(roadmapPreview);
   const previewImport = useRpc(researchImportPreview);
   const createDraft = useRpc(researchCreateDraft);
@@ -85,7 +95,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   // One exporter runs at a time, so Discover waits for Planning instead of being told it is busy.
   const discover = useExport({ get: () => getDiscover({}), refresh: () => refreshDiscover({}), build: buildDiscoverVm, errorFor: discoverErrorView },
     planning.loaded.kind === "loading" || planning.running);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(from ? PROPOSALS : 0);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [preview, setPreview] = useState<Preview>({ kind: "idle" });
   const [notice, setNotice] = useState("");
@@ -97,9 +107,14 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const [copiedPatch, setCopiedPatch] = useState<string | null>(null);
   const [imported, setImported] = useState<Imported>({ kind: "idle" });
   const [links, setLinks] = useState<Links>({});
-  const [pull, setPull] = useState<{ readonly repository: string; readonly number: number } | null>(null);
+  const [pull, setPull] = useState<{ readonly repository: string; readonly number: number; readonly remembered: boolean } | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
+  const [cite, setCite] = useState<Citation | null>(from);
+  const [form, setForm] = useState<DraftForm>(emptyForm);
+  // The text the form last put in Proposals: only that, with no links ticked, may be replaced without asking.
+  const [placed, setPlaced] = useState<string | null>(null);
+  const [askReplace, setAskReplace] = useState(false);
   // The settings the person last accepted for this draft.
   const [accepted, setAccepted] = useState<Scope | null>(now);
   if (accepted === null && now !== null) setAccepted(now);
@@ -116,6 +131,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
 
   function change(next: Draft) {
     const answerChanged = next.answer !== draft.answer;
+    if (next.proposal !== draft.proposal) setAskReplace(false);
     if (next.proposal !== draft.proposal || answerChanged) {
       edition.current += 1;
       setPreview({ kind: "idle" });
@@ -130,6 +146,31 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
       setImported({ kind: "idle" });
     }
     setDraft(next);
+  }
+
+  function place(text: string, replace: boolean) {
+    // Other text drops the ticked links, so they are asked about even when the text is the form's own.
+    const theirs = draft.proposal !== placed || linkCount(links) > 0;
+    if (!replace && draft.proposal.trim() !== "" && draft.proposal !== text && theirs) return setAskReplace(true);
+    change({ ...draft, proposal: text });
+    setPlaced(text);
+    setAskReplace(false);
+  }
+
+  function dropCitation() {
+    edition.current += 1;
+    setPreview({ kind: "idle" });
+    setCite(null);
+  }
+
+  // Runs the Discover export again (a refresh may answer from the cache), because the record can change while the draft is written. Null when the finding still stands.
+  async function citationProblem(current: Citation): Promise<string | null> {
+    try {
+      const fresh = await checkDiscover({});
+      return fresh.ok ? staleCitation(buildDiscoverVm(fresh), current) : CITE_UNCHECKED;
+    } catch {
+      return CITE_UNCHECKED;
+    }
   }
 
   function toggle(feature: number, finding: string) {
@@ -181,6 +222,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   const proposal = withImport ? withResearchLinks(draft.proposal, imported.id, links) : draft.proposal;
   const unlinkable = withImport && draft.proposal.trim() !== "" && proposal === null;
   const sent = proposal ?? draft.proposal;
+  const uncited = cite !== null && draft.proposal.trim() !== "" && !proposalCites(sent, cite);
   const tooBig = utf8Length(sent) > PROPOSAL_LIMIT;
 
   async function previewFindings() {
@@ -204,13 +246,22 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
   }
 
   async function preparePatch() {
-    if (blocked || tooBig || unlinkable || !draft.proposal.trim() || preparing.current === edition.current) return;
+    if (blocked || tooBig || unlinkable || uncited || !draft.proposal.trim() || preparing.current === edition.current) return;
     const asked = edition.current;
     preparing.current = asked;
     setPreview({ kind: "busy" });
     setCopiedPatch(null);
     setNotice("");
     let next: Preview;
+    const problem = cite ? await citationProblem(cite) : null;
+    if (edition.current !== asked) {
+      if (preparing.current === asked) preparing.current = null;
+      return;
+    }
+    if (problem !== null) {
+      preparing.current = null;
+      return setPreview({ kind: "uncited", reason: problem });
+    }
     try {
       const result = await prepare({
         proposal: sent, revision: accepted.revision,
@@ -220,6 +271,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
         : imported.kind === "ok" && result.importPatch !== undefined
           ? { kind: "patch", patch: result.importPatch + result.patch, research: imported.id, ...(result.draft ? { offer: result.draft, answer: draft.answer, proposal: sent } : {}) }
           : { kind: "patch", patch: result.patch };
+      if (cite && next.kind === "patch" && !patchCites(next.patch, cite)) next = { kind: "uncited", reason: `The patch État-major returned does not cite ${cite.ref}, so it is not shown.` };
     } catch {
       next = { kind: "failed", code: "unavailable" };
     }
@@ -244,9 +296,13 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
     if (publishing || blocked || !current.offer || current.research === undefined || current.answer === undefined || current.proposal === undefined) return;
     setPublishing(true);
     setDraftNotice("");
+    const asked = edition.current;
     try {
+      const problem = cite ? await citationProblem(cite) : null;
+      if (edition.current !== asked) return;
+      if (problem !== null) return setDraftNotice(`${problem} Nothing was published.`);
       const reply = await createDraft({ answer: current.answer, proposal: current.proposal, researchId: current.research, revision: accepted.revision, digest: current.offer.digest });
-      if (reply.ok) setPull({ repository: current.offer.repository, number: reply.number });
+      if (reply.ok) setPull({ repository: current.offer.repository, number: reply.number, remembered: reply.remembered });
       else setDraftNotice(DRAFT_ERRORS[reply.code]);
     } catch {
       setDraftNotice(DRAFT_ERRORS["github-failed"]);
@@ -281,7 +337,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
         <Text style={styles.text.muted}>{STEP_LINES[step]}</Text>
         <Text style={styles.text.muted}>Nothing is saved. This draft is gone when you close it or leave this screen.</Text>
         <View style={styles.row}>
-          <Button styles={styles} label="Close brainstorm" onPress={() => (hasDraft(draft) ? setClosing(true) : onClose())} />
+          <Button styles={styles} label="Close brainstorm" onPress={() => (hasDraft(draft) || hasForm(form) ? setClosing(true) : onClose())} />
         </View>
         {closing ? (
           <View accessibilityRole="alert" style={styles.cardWarning}>
@@ -293,6 +349,8 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
           </View>
         ) : null}
       </View>
+
+      {cite ? <CiteCard styles={styles} cite={cite} full={step === PROPOSALS || step === 8} /> : null}
 
       {changed ? (
         <View accessibilityRole="alert" style={styles.cardWarning}>
@@ -315,7 +373,11 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
       {step === 3 ? <ApproachesStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === 4 ? <QuestionsStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === 5 ? <RationaleStep styles={styles} draft={draft} onChange={change} /> : null}
-      {step === 6 ? <ProposalStep styles={styles} draft={draft} onChange={change} /> : null}
+      {step === PROPOSALS && cite ? <FindingDraftForm styles={styles} cite={cite} form={form} project={project}
+        ids={suggestedIds(planning.loaded.kind === "vm" ? planning.loaded.vm : null)}
+        asking={askReplace} placed={!askReplace && placed !== null && draft.proposal === placed}
+        onForm={(next) => { setForm(next); setAskReplace(false); }} onPlace={(text) => place(text, false)} onReplace={(text) => place(text, true)} onKeep={() => setAskReplace(false)} /> : null}
+      {step === PROPOSALS ? <ProposalStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === 7 ? <LinkStep styles={styles} imported={imported} features={proposedFeatures(draft.proposal)} links={links} onToggle={toggle} /> : null}
       {step === 8 ? (
         <View style={styles.loose}>
@@ -325,9 +387,16 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
             {tooBig ? <Text style={styles.text.warning}>The proposals are over the 64 KiB limit. Go back to Proposals and shorten them.</Text> : null}
             {now === null ? <Text style={styles.text.warning}>Settings are not ready yet.</Text> : null}
             {unlinkable ? <Text style={styles.text.warning}>The links cannot be added because a feature's research is not a list. Go back to Proposals and correct it, or untick the links.</Text> : null}
+            {uncited ? (
+              <View accessibilityRole="alert" style={styles.cardWarning}>
+                <Text style={styles.text.warningStrong}>{`No feature in the proposals cites ${cite.ref}.`}</Text>
+                <Text style={styles.text.body}>Go back to Proposals and add it to a feature's research list, or go on without it.</Text>
+                <Button styles={styles} label="Go on without the citation" onPress={dropCitation} />
+              </View>
+            ) : null}
             {withImport ? <Text style={styles.text.muted}>{`This patch will include research ${imported.id}${linkCount(links) ? ` and ${linkCount(links)} ${linkCount(links) === 1 ? "link" : "links"}` : ""}.`}</Text> : null}
             <Button styles={styles} label={preview.kind === "busy" ? "Preparing patch" : "Prepare patch"}
-              disabled={preview.kind === "busy" || blocked || tooBig || unlinkable || draft.proposal.trim() === ""} onPress={() => void preparePatch()} />
+              disabled={preview.kind === "busy" || blocked || tooBig || unlinkable || uncited || draft.proposal.trim() === ""} onPress={() => void preparePatch()} />
             {shown.kind === "failed" ? (
               <View accessibilityRole="alert" style={styles.cardDanger}>
                 <Text style={styles.text.dangerStrong}>{FAILURES[shown.code]}</Text>
@@ -336,8 +405,15 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
                 {shown.code === "refused" ? <Text style={styles.text.body}>Go back to Proposals, correct it and prepare the patch again.</Text> : null}
               </View>
             ) : null}
+            {shown.kind === "uncited" ? (
+              <View accessibilityRole="alert" style={styles.cardDanger}>
+                <Text style={styles.text.dangerStrong}>{shown.reason}</Text>
+                <Text style={styles.text.body}>No patch was made. Copy anything you want to keep, then close the brainstorm to see the finding as it is now.</Text>
+              </View>
+            ) : null}
             {shown.kind === "patch" ? (
               <>
+                {cite ? <Text style={styles.text.strong}>{`This patch cites ${cite.ref}.`}</Text> : null}
                 {shown.research !== undefined ? <Text style={styles.text.strong}>{`Includes research ${shown.research}: its findings stay ai-generated and unreviewed.`}</Text> : null}
                 <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review. New features stay proposed and checkpoints unverified.</Text>
                 {pull ? (
@@ -346,6 +422,7 @@ function Walk({ styles, onClose, now }: { styles: WalkStyles; onClose: () => voi
                     <Text selectable style={styles.text.muted}>{`https://github.com/${pull.repository}/pull/${pull.number}`}</Text>
                     <Button styles={styles} label="Open pull request" onPress={() => void openPull(pull)} />
                     <NextSteps styles={styles} kind="pr" />
+                    <FollowNote styles={styles} remembered={pull.remembered} />
                   </>
                 ) : shown.offer ? (
                   <>

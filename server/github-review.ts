@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { EDITOR_FILE_LIMIT, type DraftResult, type EditorResult, type GitHubDestination, type ReviewInput, type ReviewPullState } from "../shared/review-contract.ts";
 import type { MilestoneMoveInput } from "../shared/milestone-contract.ts";
+import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import type { GitHubConfig } from "./github-config.ts";
 import type { ReviewPatch } from "./review-patch.ts";
 
@@ -76,7 +77,7 @@ function githubRequest(config: GitHubDestination & { token?: string }, send: Net
   };
 }
 
-function blobSha(contents: string) {
+export function blobSha(contents: string) {
   return createHash("sha1").update(`blob ${Buffer.byteLength(contents)}\0`).update(contents).digest("hex");
 }
 
@@ -161,6 +162,34 @@ export function createGitHubMilestoneDraft(
   return publishDraft(config, {
     prefix: "etat-major/milestone", id: move.milestone, title: milestoneTitle(move),
     body: `Milestone proposal for \`${move.milestone}\`. See the milestone diff for the proposed change.`,
+    rejectClosed: true,
+  }, change, send);
+}
+
+/** The branch prefix of each followed kind. Its publisher and its status check share it. */
+const FOLLOWED_PREFIX = {
+  decision: "etat-major/decision",
+  "source-review": "etat-major/research-review",
+  brainstorm: "etat-major/research",
+  task: "etat-major/task",
+  feature: "etat-major/feature",
+} as const satisfies Record<FollowedProposal["kind"], string>;
+
+const FIELD_NAMES = { acceptance: "acceptance", depends_on: "dependencies" } as const;
+export interface RecordDraftSubject {
+  readonly kind: "task" | "feature";
+  readonly record: string;
+  readonly fields: readonly (keyof typeof FIELD_NAMES)[];
+}
+
+/** An edit of one task's or feature's acceptance items or dependencies. Tasks and features have separate prefixes because their ids overlap. */
+export function createGitHubRecordDraft(
+  config: GitHubConfig, subject: RecordDraftSubject, change: ReviewPatch, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  const { kind, record, fields } = subject;
+  return publishDraft(config, {
+    prefix: FOLLOWED_PREFIX[kind], id: record, title: `Update ${fields.map((field) => FIELD_NAMES[field]).join(" and ")} of ${kind} ${record}`,
+    body: `Proposed edit of ${kind} \`${record}\`. It does not record acceptance or mark work done. See the diff for the proposed change.`,
     rejectClosed: true,
   }, change, send);
 }
@@ -282,7 +311,7 @@ export function createGitHubResearchDraft(
   config: GitHubConfig, files: readonly NewFileChange[], researchId: string, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishNewFiles(config, files, {
-    prefix: "etat-major/research", id: researchId, title: `Add research ${researchId} and proposed roadmap`,
+    prefix: FOLLOWED_PREFIX.brainstorm, id: researchId, title: `Add research ${researchId} and proposed roadmap`,
     body: "Research import and roadmap proposal. The findings are ai-generated and unreviewed, and the features are proposed. See the diff.",
   }, send);
 }
@@ -292,7 +321,7 @@ export function createGitHubDecisionDraft(
   config: GitHubConfig, files: readonly NewFileChange[], decisionId: string, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishNewFiles(config, files, {
-    prefix: "etat-major/decision", id: decisionId, title: `Propose decision ${decisionId}`,
+    prefix: FOLLOWED_PREFIX.decision, id: decisionId, title: `Propose decision ${decisionId}`,
     body: "Decision proposal. The decision is proposed, not decided: only a person records it. See the diff.",
   }, send);
 }
@@ -302,7 +331,7 @@ export function createGitHubResearchReviewDraft(
   config: GitHubConfig, researchId: string, change: ReviewPatch, send: Network = globalThis.fetch,
 ): Promise<PublishedReview> {
   return publishDraft(config, {
-    prefix: "etat-major/research-review", id: researchId, title: `Record source review of research ${researchId}`,
+    prefix: FOLLOWED_PREFIX["source-review"], id: researchId, title: `Record source review of research ${researchId}`,
     body: "Source review of one research record, with the reviewer, date and evidence classes a person chose. The status is unchanged: a person sets it. See the diff.",
     rejectClosed: true,
   }, change, send);
@@ -420,6 +449,12 @@ export function getGitHubMilestoneStatus(
   return pullStatus(config, number, `etat-major/milestone/${milestone}-`, head, send);
 }
 
+export function getGitHubProposalStatus(
+  config: GitHubConfig, number: number, proposal: FollowedProposal, head: string, send: Network = globalThis.fetch,
+): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
+  return pullStatus(config, number, `${FOLLOWED_PREFIX[proposal.kind]}/${proposal.subject}-`, head, send);
+}
+
 async function pullStatus(
   config: GitHubConfig, number: number, prefix: string, head: string, send: Network,
 ): Promise<{ state: ReviewPullState; sameProposal: boolean }> {
@@ -440,3 +475,49 @@ async function pullStatus(
     clearTimeout(timeout);
   }
 }
+
+/** Every file of one commit: its path and its Git blob. */
+export type CommitFiles = ReadonlyMap<string, string>;
+const MergedPull = PullState.extend({ merged: z.literal(true), merge_commit_sha: Sha });
+const CHANGED_FILES = 100;
+const ChangedFiles = z.array(z.object({ filename: z.string().min(1).max(4096) })).max(CHANGED_FILES);
+
+/**
+ * Read-only lookups that place one merged pull request on the default branch, for the workspace check. Paths are those
+ * of the repository. Everything throws when it cannot be read whole: a cut-off answer must never look like a missing file.
+ */
+export function openMergeReader(config: GitHubConfig, signal: AbortSignal, send: Network = globalThis.fetch) {
+  const request = githubRequest(config, send, signal);
+  const commit = (sha: string) => request(`git/commits/${sha}`, Commit);
+  async function filesOf(sha: string): Promise<CommitFiles> {
+    const { tree } = await request(`git/trees/${(await commit(sha)).tree.sha}?recursive=1`, Tree);
+    return new Map(tree.filter((entry) => entry.type === "blob").map((entry) => [entry.path, entry.sha]));
+  }
+  async function parentFiles(sha: string): Promise<CommitFiles> {
+    const parent = (await commit(sha)).parents[0];
+    if (!parent) throw new Error("The commit has no parent.");
+    return filesOf(parent.sha);
+  }
+  return {
+    /** The commit a pull request was merged as on the default branch, and every path it changed. */
+    async merge(number: number): Promise<{ readonly commit: string; readonly paths: readonly string[] }> {
+      const [pull, repository, files] = await Promise.all([
+        request(`pulls/${number}`, MergedPull), request("", DefaultBranch), request(`pulls/${number}/files?per_page=${CHANGED_FILES}`, ChangedFiles),
+      ]);
+      if (pull.number !== number || pull.base.ref !== repository.default_branch) throw new Error("Not merged into the default branch.");
+      if (files.length === CHANGED_FILES) throw new Error("The list of changed files may be cut off.");
+      return { commit: pull.merge_commit_sha, paths: files.map((file) => file.filename) };
+    },
+    /** The files of the default branch now. */
+    async current(): Promise<CommitFiles> {
+      const { default_branch } = await request("", DefaultBranch);
+      return filesOf((await request(branchRef(default_branch), Ref)).object.sha);
+    },
+    /** The files right after the merge, and the two versions a workspace may still hold: before the merge, and what the proposal was made on. */
+    async versions(merge: string, proposal: string): Promise<{ readonly after: CommitFiles; readonly before: readonly CommitFiles[] }> {
+      const [after, ...before] = await Promise.all([filesOf(merge), parentFiles(merge), parentFiles(proposal)]);
+      return { after, before };
+    },
+  };
+}
+export type MergeReader = ReturnType<typeof openMergeReader>;

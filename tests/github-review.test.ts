@@ -158,13 +158,14 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   const links = createReviewLinkStore(join(directory, "review-links"));
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => configured ? config : undefined,
     createDraft: async () => { published++; return { ok: true, number: 17, head: reviewCommit }; },
     links,
     getStatus: async () => ({ state: "merged", sameProposal: true }),
+    checkWorkspace: async (_config, _workspace, merged) => merged.map(() => "behind" as const),
   });
   t.after(stop);
   const offline = await host.call("etat-major.review.prepare", input);
@@ -181,7 +182,7 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   assert.deepEqual(await submit(), { ok: true, number: 17, remembered: true });
   assert.equal(published, 1);
   assert.deepEqual(await host.call("etat-major.review.status", { task: input.task }), {
-    kind: "linked", number: 17, repository: config.repository, state: "merged", proposal: input,
+    kind: "linked", number: 17, repository: config.repository, state: "merged", proposal: input, workspace: "behind",
   });
   const taskFile = join(directory, "tasks", source.project, "0012-review-trace.md");
   await writeFile(taskFile, (await readFile(taskFile, "utf8")) + "\nEdited after preview.\n");
@@ -276,7 +277,7 @@ test("the configured browser destination is bound to the exact preview", async (
   let reads = 0;
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: source, exportedAt: "2026-12-06T12:00:00Z", version: "0.3.0" }),
-    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }),
+    generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => undefined,

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ErrorCode } from "./errors.ts";
+import { OptionalReviewChanges } from "./review-changes.ts";
 
 // Mirrors the exporter's Discover payload interface (marker etat-major/discover@1).
 // z.object strips unknown keys. The marker and version are the compatibility gate, and the
@@ -38,6 +39,7 @@ const Research = z.object({
   findings: z.array(Finding),
   omitted_findings: Count,
   features: Strings,
+  review_changes: OptionalReviewChanges,
 });
 
 // Status and provenance are empty strings when the cited record is missing.
@@ -61,6 +63,7 @@ const Decision = z.object({
   cites: z.array(Cite),
   omitted_cites: Count,
   features: Strings,
+  review_changes: OptionalReviewChanges,
 });
 
 export const DiscoverPayload = z.object({

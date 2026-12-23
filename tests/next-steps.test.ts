@@ -155,3 +155,15 @@ test("task review without GitHub: Copy Git patch is the only action, before the 
   assertActionsBeforePatch(copied, { primary: "Copy Git patch", confirmation: "Git patch copied.", patch: PATCH });
   assertPatchSelectable(copied, PATCH);
 });
+
+test("a merged review PR says whether the workspace has the change, and never claims it without an answer", async () => {
+  const shown = async (workspace?: string) => {
+    const b = board({ status: { kind: "linked", repository: "example/project", number: 7, state: "merged", ...(workspace ? { workspace } : {}), proposal: { task: "project/0012", reviewer: "Alex", outcome: "approve" } } });
+    const lines = texts(await b.settle());
+    assertNoReassurance(lines);
+    return lines.filter((line) => line.includes("merged change"));
+  };
+  assert.match((await shown("behind")).join(), /^This merged change is not in the workspace yet\. Pull the workspace on the host, then tap Refresh\.$/);
+  assert.match((await shown("in")).join(), /^This merged change has reached the workspace\. If this page still shows older values, tap Refresh\./);
+  for (const answer of ["unknown", undefined]) assert.match((await shown(answer)).join(), /^It could not be told whether/);
+});

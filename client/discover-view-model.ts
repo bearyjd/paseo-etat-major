@@ -2,6 +2,7 @@ import type { DiscoverPayload } from "../shared/discover-schema.ts";
 import type { ErrorCode } from "../shared/errors.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { findingId, globalId, localId, researchTarget, type ResearchTarget } from "./links.ts";
+import { reviewChangesVm, type ReviewChangesVm } from "./review-changes-model.ts";
 import { HOST_FIX, errorView, freshness, type ErrorView, type PlanningVm, type RecordRef } from "./view-model.ts";
 
 // Pure mapping from the validated Discover payload to view rows. Every payload string goes
@@ -38,6 +39,8 @@ export interface DecisionRow {
   readonly evidenceNeedsCheck: boolean;
   readonly features: readonly RecordRef[];
   readonly featuresCapped: boolean;
+  // What the export says changed since the review; null when nobody reviewed the record.
+  readonly changes: ReviewChangesVm | null;
   readonly omitted: readonly string[];
 }
 export interface FindingRow {
@@ -65,6 +68,7 @@ export interface ResearchRow {
   readonly findingsText: string;
   readonly features: readonly string[];
   readonly featureLinks: readonly (string | null)[];
+  readonly changes: ReviewChangesVm | null;
   readonly omitted: readonly string[];
 }
 export interface DiscoverVm {
@@ -90,6 +94,8 @@ const DECISION_STATUS: Record<Decision["status"], string> = {
   postponed: "Postponed",
   superseded: "Superseded",
 };
+// The statuses that record a person's decision.
+const DECIDED: ReadonlySet<Decision["status"]> = new Set(["approved", "rejected", "postponed"]);
 const RESEARCH_STATUS: Record<Research["status"], string> = {
   unreviewed: "Unreviewed",
   reviewed: "Reviewed",
@@ -161,6 +167,7 @@ function decisionRow(d: Decision, i: number): DecisionRow {
     ...evidence(cites, d.omitted_cites),
     features: d.features.map((f) => ({ id: ref(f), linkId: localId(f) })),
     featuresCapped: d.features.length >= FEATURE_CAP,
+    changes: reviewChangesVm(d.review_changes, DECIDED.has(d.status), "decision"),
     omitted: [...omitted(d.omitted_alternatives, "alternative"), ...omitted(d.omitted_cites, "citation")],
   };
 }
@@ -200,6 +207,7 @@ function researchRow(r: Research, i: number): ResearchRow {
     findingsText: unsourced === 0 ? total : `${total}, ${unsourced} unsourced`,
     features: r.features.map(ref),
     featureLinks: r.features.map(localId),
+    changes: reviewChangesVm(r.review_changes, r.status === "reviewed", "review"),
     omitted: omitted(r.omitted_findings, "finding"),
   };
 }
