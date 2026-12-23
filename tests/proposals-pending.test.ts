@@ -52,6 +52,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, extr
       return { state: (state.states.get(number) ?? "open") as State, sameProposal: true };
     },
     links: reviews, milestoneLinks: milestones,
+    checkWorkspace: async (_c: unknown, _w: string, merged: unknown[]) => merged.map(() => "in"),
   } as never);
   t.after(async () => stop());
   const review = (n: number, task = `${project}/0012`) => reviews.save(config, { number: n, head, proposal: { task, reviewer: "Reviewer", outcome: "approve" } });
@@ -79,7 +80,7 @@ test("pending review and milestone proposals are listed newest first with only k
   for (const secret of [config.token, s.directory, "github.com", config.repository, "Reviewer", head]) assert.ok(!text.includes(secret), secret);
 });
 
-test("merged and closed proposals are not returned and are not asked about again", async (t) => {
+test("closed proposals, and merged ones the workspace has, are not returned and are not asked about again", async (t) => {
   const s = await setup(t);
   s.state.states.set(17, "merged");
   s.state.states.set(21, "closed");

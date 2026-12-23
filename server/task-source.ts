@@ -43,6 +43,28 @@ async function readTaskFile(path: string) {
   }
 }
 
+/** One file of the workspace by its relative path: its text, null when there is no such file, undefined when it cannot be read as a plain file. Read only. */
+export async function readWorkspaceFile(workspace: string, path: string): Promise<string | null | undefined> {
+  const absent = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT" ? null : undefined;
+  try {
+    const root = await realpath(workspace);
+    const parts = path.split("/");
+    if (parts.some((part) => part === "" || part === "." || part === "..")) return;
+    const target = join(root, ...parts);
+    try {
+      // A link anywhere on the way is refused, never followed.
+      const directory = join(target, "..");
+      if (await realpath(directory) !== directory) return;
+      await lstat(target);
+    } catch (error) {
+      return absent(error);
+    }
+    return await readTaskFile(target);
+  } catch {
+    return;
+  }
+}
+
 async function readRecordSource(workspace: string, kind: "tasks" | "features" | "milestones" | "research", project: string, id: string) {
   try {
     // Research records sit directly in `research/`; they belong to no project folder.

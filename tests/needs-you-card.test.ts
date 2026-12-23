@@ -536,7 +536,7 @@ test("the Discover tab is opened exactly as before: same props plus the optional
   tree = await s.settle();
   press(tree, "Discover");
   tree = await s.settle();
-  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["focusDecision", "nowMs", "onOpenSettings", "onOpenTask", "send", "styles"]);
+  assert.deepEqual(Object.keys(s.seen.discover!).sort(), ["awaited", "focusDecision", "focusResearch", "nowMs", "onOpenSettings", "onOpenTask", "onRefreshed", "send", "styles"]);
   assert.equal(s.seen.discover!.focusDecision, null);
   assert.ok(!texts(tree).some((t) => t.startsWith("Needs you")), "the card belongs to Planning");
 });
@@ -1054,4 +1054,83 @@ test("when GitHub cannot be opened the row shows the address to copy, until a ta
   pressRow(tree, "Decision 0050");
   tree = await s.settle();
   assert.ok(!texts(tree).includes(pullUrl(31)));
+});
+
+// Merged proposals whose change is not known to be in the workspace.
+const BEHIND = "This merged change is not in the workspace yet. Pull the workspace on the host, then tap Refresh.";
+const UNKNOWN = "It could not be told whether the workspace has this merged change.";
+const MERGED_KINDS: [string, object, string][] = [
+  ["proposal PR", { kind: "review", subject: `${P}/0003` }, "Task 0003"],
+  ["proposal PR", { kind: "milestone", subject: `${P}/m1` }, "First"],
+  ["decision proposal PR", { kind: "decision", subject: "0050" }, "Decision 0050"],
+  ["source review PR", { kind: "source-review", subject: "0007" }, "Research 0007"],
+  ["Brainstorm proposal PR", { kind: "brainstorm", subject: "0008" }, "Research 0008 and proposed roadmap"],
+  ["acceptance list edit PR", { kind: "task", subject: `${P}/0003`, fields: ["acceptance"] }, "Task 0003"],
+  ["dependency edit PR", { kind: "task", subject: `${P}/0003`, fields: ["depends_on"] }, "Task 0003"],
+  ["acceptance list edit PR", { kind: "feature", subject: `${P}/0001`, fields: ["acceptance"] }, "Feature one"],
+];
+const withMilestone = () => exportOf([ready("0003")], 0, {
+  features: [{ id: `${P}/0001`, title: "Feature one", status: "planned", state: "planned", outcome: "", tasks: [], architecture: [] }],
+  roadmap: { complete: true, omitted: { milestones: 0, task_details: 0, feature_details: 0 }, task_details: [], feature_details: [],
+    milestones: [{ id: `${P}/m1`, title: "First", outcome: "O", horizon: "now", target_date: null, task_ids: [`${P}/0003`], feature_ids: [`${P}/0001`], checkpoints: [] }] },
+});
+
+test("every kind of merged proposal says that its change is not in the workspace and what to do; one that cannot be told says so", async () => {
+  for (const [name, entry, title] of MERGED_KINDS) for (const [workspace, note] of [["behind", BEHIND], ["unknown", UNKNOWN]] as const) {
+    const s = screen(withMilestone, {}, { proposals: () => pending({ ...entry, number: 41, state: "merged", workspace }) });
+    const tree = await s.settle();
+    const row = cardRows(tree)[0]!;
+    assert.equal(rowTitle(row), title);
+    const [reason] = texts(hosts(row.props.children));
+    assert.ok(reason!.startsWith(`Your ${name} #41 is merged on GitHub. ${note}`), reason);
+    assert.ok(reason!.includes("Pull the workspace on the host, then tap Refresh."), reason);
+    assert.ok(reason!.endsWith("A merged PR is not human acceptance"));
+    // Large text: the row grows, because neither it nor its reason has a fixed height or a line limit.
+    assert.equal(hosts(row.props.children)[0]!.props.numberOfLines, undefined);
+    assert.equal((row.props.style as { height?: number }).height, undefined);
+    assert.ok((row.props.style as { minHeight: number }).minHeight >= 48);
+    assert.ok(!texts(tree).includes(CALM));
+  }
+});
+
+test("a merged proposal opens its record, never GitHub, and a refresh after the pull removes the row and keeps the place", async () => {
+  for (const [, entry, title] of MERGED_KINDS) {
+    const { kind, subject } = entry as { kind: string; subject: string };
+    const seen: { milestone: Props | null } = { milestone: null };
+    const opened: string[] = [];
+    let pulled = false;
+    const s = screen(withMilestone, { "./MilestoneView.tsx": { MilestoneView: (p: Props) => ((seen.milestone = p), { type: "MilestoneStub", props: {} }) } },
+      { opened, proposals: () => (pulled ? pending() : pending({ ...entry, number: 41, state: "merged", workspace: "behind" })) });
+    pressRow(await s.settle(), title);
+    let tree = await s.settle();
+    const place = () => kind === "review" ? (texts(tree).includes("Back to list") ? (s.seen.trace!.task as { id: string }).id : null)
+      : tree.some((n) => n.type === "MilestoneStub") ? seen.milestone!.focus
+      : tree.some((n) => n.type === "DiscoverViewStub") ? JSON.stringify([s.seen.discover!.focusDecision, s.seen.discover!.focusResearch, s.seen.discover!.awaited]) : null;
+    const wanted = kind === "review" ? subject : kind === "decision" ? JSON.stringify([subject, null, true]) : kind === "source-review" || kind === "brainstorm" ? JSON.stringify([null, subject, true]) : `${P}/m1`;
+    assert.equal(place(), wanted, kind);
+    pulled = true;
+    if (tree.some((n) => n.type === "DiscoverViewStub")) (s.seen.discover!.onRefreshed as () => void)();
+    else press(tree, "Refresh");
+    tree = await s.settle();
+    assert.equal(place(), wanted, `${kind} after the refresh`);
+    press(tree, kind === "review" ? "Back to list" : "Board");
+    tree = await s.settle();
+    assert.deepEqual([...titles(tree)], [], kind);
+    assert.deepEqual(opened, []);
+  }
+});
+
+test("a merged record does not follow the person to another tab", async () => {
+  const s = screen(withMilestone, {}, { proposals: () => pending({ kind: "decision", subject: "0050", number: 41, state: "merged", workspace: "behind" }) });
+  pressRow(await s.settle(), "Decision 0050");
+  press(await s.settle(), "Board");
+  press(await s.settle(), "Discover");
+  await s.settle();
+  assert.deepEqual([s.seen.discover!.focusDecision, s.seen.discover!.focusResearch, s.seen.discover!.awaited], [null, null, false]);
+});
+
+test("a merged task edit whose task is in no milestone opens the task", async () => {
+  const s = screen(() => exportOf([ready("0003")]), {}, { proposals: () => pending({ kind: "task", subject: `${P}/0003`, fields: ["acceptance"], number: 41, state: "merged", workspace: "behind" }) });
+  pressRow(await s.settle(), "Task 0003");
+  assert.ok(texts(await s.settle()).includes("Back to list"));
 });

@@ -77,7 +77,7 @@ function githubRequest(config: GitHubDestination & { token?: string }, send: Net
   };
 }
 
-function blobSha(contents: string) {
+export function blobSha(contents: string) {
   return createHash("sha1").update(`blob ${Buffer.byteLength(contents)}\0`).update(contents).digest("hex");
 }
 
@@ -475,3 +475,50 @@ async function pullStatus(
     clearTimeout(timeout);
   }
 }
+
+/** The Git blob of one file in one commit; null when the commit has no such file. */
+export type BlobAt = (path: string) => string | null;
+const MergedPull = PullState.extend({ merged: z.literal(true), merge_commit_sha: Sha });
+const CHANGED_FILES = 100;
+const ChangedFiles = z.array(z.object({ filename: z.string().min(1).max(4096) })).max(CHANGED_FILES);
+
+/**
+ * Read-only lookups that place one merged pull request on the default branch, for the workspace check. Paths are those
+ * of the repository. Everything throws when it cannot be read whole: a cut-off answer must never look like a missing file.
+ */
+export function openMergeReader(config: GitHubConfig, signal: AbortSignal, send: Network = globalThis.fetch) {
+  const request = githubRequest(config, send, signal);
+  const commit = (sha: string) => request(`git/commits/${sha}`, Commit);
+  async function filesOf(sha: string): Promise<BlobAt> {
+    const { tree } = await request(`git/trees/${(await commit(sha)).tree.sha}?recursive=1`, Tree);
+    const blobs = new Map(tree.map((entry) => [entry.path, entry.sha]));
+    return (path) => blobs.get(path) ?? null;
+  }
+  async function parentFiles(sha: string): Promise<BlobAt> {
+    const parent = (await commit(sha)).parents[0];
+    if (!parent) throw new Error("The commit has no parent.");
+    return filesOf(parent.sha);
+  }
+  return {
+    /** The commit a pull request was merged as on the default branch, and every path it changed. */
+    async merge(number: number): Promise<{ readonly commit: string; readonly paths: readonly string[] }> {
+      const [pull, repository, files] = await Promise.all([
+        request(`pulls/${number}`, MergedPull), request("", DefaultBranch), request(`pulls/${number}/files?per_page=${CHANGED_FILES}`, ChangedFiles),
+      ]);
+      if (pull.number !== number || pull.base.ref !== repository.default_branch) throw new Error("Not merged into the default branch.");
+      if (files.length === CHANGED_FILES) throw new Error("The list of changed files may be cut off.");
+      return { commit: pull.merge_commit_sha, paths: files.map((file) => file.filename) };
+    },
+    /** The files of the default branch now. */
+    async current(): Promise<BlobAt> {
+      const { default_branch } = await request("", DefaultBranch);
+      return filesOf((await request(branchRef(default_branch), Ref)).object.sha);
+    },
+    /** The files right after the merge, and the two versions a workspace may still hold: before the merge, and what the proposal was made on. */
+    async versions(merge: string, proposal: string): Promise<{ readonly after: BlobAt; readonly before: readonly BlobAt[] }> {
+      const [after, ...before] = await Promise.all([filesOf(merge), parentFiles(merge), parentFiles(proposal)]);
+      return { after, before };
+    },
+  };
+}
+export type MergeReader = ReturnType<typeof openMergeReader>;

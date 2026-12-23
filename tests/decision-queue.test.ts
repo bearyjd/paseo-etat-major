@@ -285,7 +285,7 @@ test("the module stays pure: no React, no server, no component imports", async (
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../client/decision-queue.ts", import.meta.url), "utf8");
   const specs = [...src.matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(specs.sort(), ["../shared/sanitize.ts", "./discover-view-model.ts", "./links.ts", "./view-model.ts"]);
+  assert.deepEqual(specs.sort(), ["../shared/sanitize.ts", "./discover-view-model.ts", "./links.ts", "./merged-note.ts", "./view-model.ts"]);
 });
 
 // Slice 4: which detail a proposal row opens, and the planning-only count the sidebar uses.

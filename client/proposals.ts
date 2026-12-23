@@ -27,10 +27,11 @@ export function proposalsFrom(result: unknown, planning: PlanningVm | null): Pro
   const features = new Map((planning?.features ?? []).map((f) => [f.linkId, f.title] as const));
   const { repository } = parsed.data;
   const proposals = parsed.data.proposals.map((p): ProposalState => {
-    const base = { kind: p.kind, subject: p.subject, number: p.number, state: p.state };
+    const base = { kind: p.kind, subject: p.subject, number: p.number, state: p.state, ...(p.workspace ? { workspace: p.workspace } : {}) };
     if (p.kind === "review") return { ...base, title: tasks.get(p.subject) ?? p.subject };
     if (p.kind === "milestone") return { ...base, title: milestones.get(p.subject) ?? p.subject };
-    const pull = repository === undefined ? {} : { url: `https://github.com/${repository}/pull/${p.number}` };
+    // A merged one opens its record: what is left to do is on this side, not on GitHub.
+    const pull = repository === undefined || p.state === "merged" ? {} : { url: `https://github.com/${repository}/pull/${p.number}` };
     if ("fields" in p) {
       const name = (p.kind === "task" ? tasks : features).get(p.subject);
       return { ...base, ...pull, fields: p.fields, title: name ?? p.subject, ...(name === undefined ? {} : { detail: p.subject }) };

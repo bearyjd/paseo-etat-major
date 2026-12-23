@@ -7,6 +7,7 @@ import * as decisionQueue from "../client/decision-queue.ts";
 import * as discoverModel from "../client/discover-view-model.ts";
 import * as sanitizeModule from "../shared/sanitize.ts";
 import * as proposalsModel from "../client/proposals.ts";
+import * as mergedNote from "../client/merged-note.ts";
 
 // Node cannot load .tsx or react-native, so real client source is transpiled and run in a vm with
 // stubbed modules, then expanded into a tree of host elements. This checks what is put on screen
@@ -26,6 +27,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
   const stubs: Record<string, unknown> = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
+    "./merged-note.ts": mergedNote,
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
     ...(file === "PlanningScreen.tsx" ? {
       "./planning-features.ts": { PlanningFeatures: (props: Props) => props.children },

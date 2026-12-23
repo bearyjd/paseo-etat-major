@@ -22,6 +22,8 @@
 
 15. `etat-major.proposals.pending` is read-only. It reads the saved review, milestone and followed proposal PR links ([`server/review-links.ts`](../../server/review-links.ts)) and the cached Planning export (it never runs an exporter), checks at most ten links per call, newest first, through the same verified GitHub status request, and returns only `{kind, subject, number, state}`, plus the edited lists and the repository name for the kinds in [`shared/proposal-follow.ts`](../../shared/proposal-follow.ts), whose rows open the pull request. States are cached in memory for five minutes (thirty seconds when unavailable). [`client/proposals.ts`](../../client/proposals.ts) turns the answer into rows for the Needs you list.
 
+16. [`server/workspace-check.ts`](../../server/workspace-check.ts) tells whether the workspace has a merged proposal, for `proposals.pending` and the task and milestone status calls. It compares Git hashes of the record's files, read through the bounded reader in [`server/task-source.ts`](../../server/task-source.ts), with the default branch now, the merge, and the versions before it (`openMergeReader` in [`server/github-review.ts`](../../server/github-review.ts)). A match with the first two is `in`, with the last is `behind`, and anything else or a failed read is `unknown`. [`client/merged-note.ts`](../../client/merged-note.ts) holds the words shown. [Tests](../../tests/merged-in-workspace.test.ts)
+
 ## Where to verify changes
 
 | Change | Checks |

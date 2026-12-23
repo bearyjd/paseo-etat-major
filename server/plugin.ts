@@ -23,6 +23,7 @@ import { prepareReviewPatch } from "./review-patch.ts";
 import { readResearchSource, readTaskReviewDetails } from "./task-source.ts";
 import type { ExportFailure, ExportResult, Runner } from "./runner.ts";
 import { SETTINGS_ID, SETTINGS_VERSION, SettingsSchema } from "./settings.ts";
+import { createWorkspaceCheck, type MergedProposal } from "./workspace-check.ts";
 import { readUnderstandRecording } from "./understand-recording.ts";
 import { listProjects } from "./projects.ts";
 import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
@@ -56,6 +57,7 @@ interface GitHubReview {
   links?: ReturnType<typeof createReviewLinkStore>;
   getProposalStatus?: typeof getGitHubProposalStatus;
   proposalLinks?: ReturnType<typeof createProposalLinkStore>;
+  checkWorkspace?: ReturnType<typeof createWorkspaceCheck>;
 }
 
 export function createPlugin(
@@ -66,6 +68,7 @@ export function createPlugin(
   const reviewLinks = github.links ?? createReviewLinkStore();
   const milestoneLinks = github.milestoneLinks ?? createMilestoneLinkStore();
   const proposalLinks = github.proposalLinks ?? createProposalLinkStore();
+  const checkWorkspace = github.checkWorkspace ?? createWorkspaceCheck();
   let lastError: ErrorCode | null = null;
   let lastErrorReason: ExeReason | undefined;
   let latestKey: string | null = null;
@@ -158,7 +161,9 @@ export function createPlugin(
   );
 
   // Proposal PR states, in memory only. Entries expire; a merged or closed PR is remembered until the plugin stops.
+  // Settled means nothing is left to do: closed, or merged and in the workspace.
   const proposalStates = new Map<string, { readonly at: number; readonly state: ReviewPullState }>();
+  const proposalMerged = new Set<string>();
   const proposalSettled = new Set<string>();
   // A check already on its way is shared, so two calls at once still ask GitHub once per PR.
   const proposalChecks = new Map<string, Promise<ReviewPullState>>();
@@ -192,7 +197,15 @@ export function createPlugin(
     const changed = pair && countChangedRecords(pair.before.data.roadmap, pair.after.data.roadmap);
     return typeof changed === "number" ? { ok: true, changed } as const : { ok: false } as const;
   });
-  server.handle(planningRefresh, () => planning.load(true));
+  let refreshed: unknown = null;
+  server.handle(planningRefresh, async () => {
+    const result = await planning.load(true);
+    // A person refreshes after a pull, which can also bring research and decisions, so the next Discover load reads them
+    // again. A refresh answered from the cache ran nothing and drops nothing.
+    if (result.ok && result !== refreshed) discover.clear();
+    refreshed = result;
+    return result;
+  });
   server.handle(discoverGet, () => discover.load(false));
   server.handle(discoverRefresh, () => discover.load(true));
   server.handle(projectBriefGenerate, async ({ revision, kind }) => {
@@ -498,11 +511,14 @@ export function createPlugin(
         return { kind: "none" };
       }
       const actual = await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, link.number, milestone, link.head);
+      const [workspace] = actual.state === "merged" ? await checkWorkspace(config, (initial.values as Configured).workspace,
+        [{ kind: "milestone", subject: milestone, project: initial.values.project!, number: link.number, head: link.head }]) : [];
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
       return {
         kind: "linked", repository: config.repository, number: link.number, state: actual.state,
         ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+        ...(workspace ? { workspace } : {}),
       };
     } catch {
       return { kind: "unavailable" };
@@ -559,18 +575,22 @@ export function createPlugin(
         return { kind: "none" };
       }
       const actual = await (github.getStatus ?? getGitHubReviewStatus)(config, link.number, task, link.head);
+      const [workspace] = actual.state === "merged" ? await checkWorkspace(config, (initial.values as Configured).workspace,
+        [{ kind: "review", subject: task, project: initial.values.project!, number: link.number, head: link.head }]) : [];
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
       return {
         kind: "linked", repository: config.repository, number: link.number, state: actual.state,
         ...(actual.sameProposal ? { proposal: link.proposal } : {}),
+        ...(workspace ? { workspace } : {}),
       };
     } catch {
       return { kind: "unavailable" };
     }
   });
 
-  // Read-only list of the proposal PRs still waiting on a human, for the "Needs you" list. It reads the private link
+  // Read-only list of the proposal PRs still waiting on a human (to merge them, or to pull a merged one into the
+  // workspace), for the "Needs you" list. It reads the private link
   // store and asks GitHub about each link through the same verification as the per-task and per-milestone status
   // calls. It never runs the exporter (it reads the cached planning export only), so it cannot overlap one, and it
   // writes nothing. At most PROPOSAL_CHECK_LIMIT entries are returned and checked per call, newest first.
@@ -597,12 +617,13 @@ export function createPlugin(
           .map((l) => ({ proposal: { kind: "milestone" as const, subject: l.proposal.milestone }, number: l.number, head: l.head })),
         ...others.filter((l) => l.proposal.project === values.project).map((l) => ({ proposal: l.proposal.change, number: l.number, head: l.head })),
       ].sort((a, b) => b.number - a.number);
-      const keyOfLink = (l: (typeof links)[number]) => [config.repository, config.workspacePath, l.proposal.kind, l.proposal.subject, l.number].join("\0");
+      const keyOfLink = (l: (typeof links)[number]) => [values.workspace, config.repository, config.workspacePath, l.proposal.kind, l.proposal.subject, l.number].join("\0");
       const window = links.filter((l) => !proposalSettled.has(keyOfLink(l)));
       const picked = window.slice(0, PROPOSAL_CHECK_LIMIT);
       const at = now();
       const states = await Promise.all(picked.map(async (l): Promise<ReviewPullState> => {
         const key = keyOfLink(l);
+        if (proposalMerged.has(key)) return "merged";
         const hit = proposalStates.get(key);
         if (hit && at - hit.at < (hit.state === "unavailable" ? PROPOSAL_FAILED_TTL_MS : PROPOSAL_TTL_MS)) return hit.state;
         const running = proposalChecks.get(key);
@@ -615,19 +636,31 @@ export function createPlugin(
               ? await (github.getMilestoneStatus ?? getGitHubMilestoneStatus)(config, l.number, proposal.subject, l.head)
               : await (github.getProposalStatus ?? getGitHubProposalStatus)(config, l.number, proposal, l.head);
           proposalStates.set(key, { at, state: actual.state });
-          if (actual.state === "merged" || actual.state === "closed") proposalSettled.add(key);
+          if (actual.state === "merged") proposalMerged.add(key);
+          if (actual.state === "closed") proposalSettled.add(key);
           return actual.state;
         })().finally(() => proposalChecks.delete(key));
         proposalChecks.set(key, check);
         return check;
       }));
+      // Asked only once the merges are known, so the default branch that is read then already holds them.
+      const merged = picked.filter((_, i) => states[i] === "merged");
+      const places = await checkWorkspace(config, values.workspace, merged.map((l): MergedProposal => (
+        { kind: l.proposal.kind, subject: l.proposal.subject, project: values.project, number: l.number, head: l.head })));
+      const placeOf = new Map(merged.map((l, i) => [l, places[i]!] as const));
       const current = await settings.read();
       if (closed || current.status !== "ready" || current.revision !== initial.revision) return { kind: "unavailable" };
-      const proposals: PendingProposal[] = picked.flatMap((l, i) => {
+      const proposals: PendingProposal[] = picked.flatMap((l, i): PendingProposal[] => {
         const state = states[i]!;
-        return state === "merged" || state === "closed" ? [] : [{ ...l.proposal, number: l.number, state }];
+        if (state === "closed") return [];
+        if (state !== "merged") return [{ ...l.proposal, number: l.number, state }];
+        const workspace = placeOf.get(l)!;
+        if (workspace !== "in") return [{ ...l.proposal, number: l.number, state, workspace }];
+        proposalSettled.add(keyOfLink(l));
+        return [];
       });
-      const opensPull = proposals.some((p) => p.kind !== "review" && p.kind !== "milestone");
+      // A merged entry opens its record, not its pull request.
+      const opensPull = proposals.some((p) => p.state !== "merged" && p.kind !== "review" && p.kind !== "milestone");
       return { kind: "ok", proposals, complete: window.length <= PROPOSAL_CHECK_LIMIT, ...(opensPull ? { repository: config.repository } : {}) };
     } catch {
       return { kind: "unavailable" };
@@ -654,6 +687,7 @@ export function createPlugin(
   return () => {
     closed = true;
     proposalStates.clear();
+    proposalMerged.clear();
     proposalSettled.clear();
     planning.clear();
     discover.clear();

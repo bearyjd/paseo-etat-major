@@ -165,6 +165,7 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
     createDraft: async () => { published++; return { ok: true, number: 17, head: reviewCommit }; },
     links,
     getStatus: async () => ({ state: "merged", sameProposal: true }),
+    checkWorkspace: async (_config, _workspace, merged) => merged.map(() => "behind" as const),
   });
   t.after(stop);
   const offline = await host.call("etat-major.review.prepare", input);
@@ -181,7 +182,7 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
   assert.deepEqual(await submit(), { ok: true, number: 17, remembered: true });
   assert.equal(published, 1);
   assert.deepEqual(await host.call("etat-major.review.status", { task: input.task }), {
-    kind: "linked", number: 17, repository: config.repository, state: "merged", proposal: input,
+    kind: "linked", number: 17, repository: config.repository, state: "merged", proposal: input, workspace: "behind",
   });
   const taskFile = join(directory, "tasks", source.project, "0012-review-trace.md");
   await writeFile(taskFile, (await readFile(taskFile, "utf8")) + "\nEdited after preview.\n");

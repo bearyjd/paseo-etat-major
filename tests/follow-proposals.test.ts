@@ -113,6 +113,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, name
       return { state: state.states.get(number) ?? "open", sameProposal: true };
     },
     links: createReviewLinkStore(join(root, "reviews")), milestoneLinks: createMilestoneLinkStore(join(root, "milestones")), proposalLinks: links,
+    checkWorkspace: async (_c: unknown, _w: string, merged: unknown[]) => merged.map(() => "in"),
   } as never);
   t.after(async () => stop());
   const prepare = async () => {
@@ -133,7 +134,7 @@ const ok = (...proposals: object[]) => ({ kind: "ok", complete: true, proposals,
 const rowsOf = (result: unknown) => buildDecisionQueue(null, null, proposalsFrom(result, null).proposals).rows;
 
 for (const name of Object.keys(KINDS) as KindName[]) {
-  test(`${name}: a published proposal is followed with its status until it is merged or closed`, async (t) => {
+  test(`${name}: a published proposal is followed with its status until it is closed, or merged and in the workspace`, async (t) => {
     const s = await setup(t, name);
     const { entry, reason } = KINDS[name];
     const digest = await s.prepare();

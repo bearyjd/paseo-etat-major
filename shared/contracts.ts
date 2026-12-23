@@ -5,7 +5,7 @@ import { ErrorCode, ExeReason } from "./errors.ts";
 import { PlanningPayload } from "./planning-schema.ts";
 import { ProjectBriefKind, ProjectBriefText } from "./project-brief.ts";
 import { FollowedEdit, FollowedNumber } from "./proposal-follow.ts";
-import { GitHubRepository, ReviewPullState } from "./review-contract.ts";
+import { GitHubRepository, ReviewPullState, WorkspaceState } from "./review-contract.ts";
 import { ScopedId } from "./roadmap-schema.ts";
 import { ArchitectureEvidence } from "./understand-schema.ts";
 
@@ -63,10 +63,12 @@ export const projectBriefGenerate = defineRpc({
 // Most proposal PR states one call reports, and so the most GitHub checks it makes.
 export const PROPOSAL_CHECK_LIMIT = 10;
 
-// Read-only: the pull requests this plugin opened that are still waiting on a human. Each entry is only what the
+// Read-only: the pull requests this plugin opened that are still waiting on a human, to merge them or to pull a merged
+// one into the workspace. Each entry is only what the
 // "Needs you" list needs: which kind of record, its id, the PR number and a state. No path, URL, token, reviewer,
 // reason or proposal text. The client builds the PR address itself, as the existing "View review PR" does.
-const pullOf = { number: z.number().int().positive(), state: ReviewPullState };
+// workspace is set on a merged entry only, and never "in": a change that has arrived is not listed.
+const pullOf = { number: z.number().int().positive(), state: ReviewPullState, workspace: WorkspaceState.exclude(["in"]).optional() };
 export const PendingProposal = z.discriminatedUnion("kind", [
   z.object({ kind: z.enum(["review", "milestone"]), subject: ScopedId, ...pullOf }).strict(),
   FollowedNumber.extend(pullOf).strict(),
@@ -79,7 +81,7 @@ export const ProposalsResult = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("not-configured") }).strict(),
   // The links or the planning export could not be read.
   z.object({ kind: z.literal("unavailable") }).strict(),
-  // Draft, open or unavailable proposals, newest first. complete is false when more links were left unchecked.
+  // Draft, open or unavailable proposals, and merged ones the workspace is not known to have, newest first. complete is false when more links were left unchecked.
   // repository is present only when an entry has no screen of its own that shows its pull request, so its row opens it.
   z.object({
     kind: z.literal("ok"), proposals: z.array(PendingProposal).max(PROPOSAL_CHECK_LIMIT), complete: z.boolean(), repository: GitHubRepository.optional(),

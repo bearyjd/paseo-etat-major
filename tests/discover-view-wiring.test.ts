@@ -39,7 +39,7 @@ function host(reply: (name: string) => unknown) {
   return { rt, calls, modules };
 }
 
-function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: () => Promise<T>) => Promise<T>) {
+function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: () => Promise<T>) => Promise<T>, extra: Props = {}) {
   const h = host(reply);
   const { DiscoverView } = load("DiscoverView.tsx", {
     ...(exportLane ? { "./planning-features.ts": { useExportLane: () => exportLane } } : {}),
@@ -52,7 +52,7 @@ function discoverView(reply: (name: string) => unknown, exportLane?: <T>(job: ()
     "./TraceSections.tsx": { DeliverySection: () => null },
   });
   const opened: string[] = [];
-  const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => opened.push("settings") };
+  const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: () => opened.push("settings"), ...extra };
   return { ...h, opened, render: () => h.rt.render(DiscoverView, props), settle: () => h.rt.settle(DiscoverView, props) };
 }
 const alerts = (tree: Node[]) => tree.filter((n) => n.props.accessibilityRole === "alert").map((n) => texts(hosts(n.props.children)));
@@ -370,4 +370,38 @@ test("DiscoverView draws one reload button: Refresh, and Try again while its loa
     .flatMap((n) => texts(hosts(n.props.children))).filter((l) => ["Refresh", "Try again", "Refreshing", "Trying again"].includes(l));
   assert.deepEqual(label(await discoverView(() => ok()).settle()), ["Refresh"]);
   assert.deepEqual(label(await discoverView(() => failed("TIMEOUT")).settle()), ["Try again"]);
+});
+
+// A record of a merged proposal: it is asked for before the workspace has it.
+const without = (id: string) => { const data = recorded(); return ok({ ...data, decisions: data.decisions.filter((d) => d.id !== id), research: data.research.filter((r) => r.id !== id) }); };
+for (const [what, prop, id] of [["decision", "focusDecision", "0002"], ["research record", "focusResearch", "0002"]] as const) {
+  test(`a merged ${what} that is not in the export says what to do, and opens by itself after the refresh that brings it`, async () => {
+    let pulled = false;
+    let refreshed = 0;
+    const v = discoverView(() => (pulled ? ok() : without(id)), undefined, { [prop]: id, awaited: true, onRefreshed: () => { refreshed += 1; } });
+    const note = `${what === "decision" ? "Decision" : "Research record"} ${id} is not in this export yet. Pull the workspace on the host, then tap Refresh. It opens here once the export has it.`;
+    let tree = await v.settle();
+    assert.ok(texts(tree).includes(note));
+    press(tree, "Refresh");
+    tree = await v.settle();
+    assert.ok(texts(tree).includes(note), "refreshed before the pull: still waiting");
+    pulled = true;
+    press(tree, "Refresh");
+    tree = await v.settle();
+    assert.ok(!texts(tree).includes(note));
+    assert.ok(texts(tree).includes("Back to list"));
+    if (what === "decision") assert.ok(texts(tree).some((line) => line.startsWith("Should Harbor send a text message")));
+    else assert.ok(texts(tree).includes("review form 0002 1"));
+    assert.equal(refreshed, 2);
+  });
+}
+
+test("choosing another section stops waiting for a merged record", async () => {
+  let pulled = false;
+  const v = discoverView(() => (pulled ? ok() : without("0002")), undefined, { focusDecision: "0002", awaited: true });
+  const tab = (await v.settle()).find((n) => n.props.accessibilityRole === "tab" && texts(hosts(n.props.children)).some((t) => t.startsWith("Research")))!;
+  (tab.props.onPress as () => void)();
+  pulled = true;
+  press(await v.settle(), "Refresh");
+  assert.ok(!texts(await v.settle()).includes("Back to list"));
 });
