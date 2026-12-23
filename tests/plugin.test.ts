@@ -32,6 +32,7 @@ test("registers host settings v1 and the expected RPC handlers", () => {
   assert.deepEqual([...s.handlers.keys()].sort(), [
     "etat-major.decision.create-draft",
     "etat-major.decision.prepare",
+    "etat-major.discover.check",
     "etat-major.discover.get",
     "etat-major.discover.refresh",
     "etat-major.milestone.create-draft",

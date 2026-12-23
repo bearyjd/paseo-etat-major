@@ -11,6 +11,7 @@ const DISCOVER = readFileSync(new URL("../fixtures/exports/harbor-discover.json"
 const GOOD = { executable: EXE, workspace: WS, project: "harbor" };
 const GET = "etat-major.discover.get";
 const REFRESH = "etat-major.discover.refresh";
+const CHECK = "etat-major.discover.check";
 const both: Script = (c) => ({ stdout: c.args[0] === "--version" ? "etat-major 0.1.0\n" : c.args[1] === "discover" ? DISCOVER : FIXTURE });
 const setup = (values: unknown = GOOD, script: Script = both, now?: () => number, entries = goodEntries()) => {
   const h = harness(script, entries);
@@ -61,6 +62,49 @@ test("discover refresh re-runs, rate limited independently of planning refresh",
   t += 5_000;
   await s.call(REFRESH);
   assert.equal(s.exports("discover"), 3);
+});
+
+test("discover check always runs a new export, inside the refresh window too, and replaces the cached one", async () => {
+  let title = "first";
+  const s = setup(GOOD, (c) => (c.args[1] === "discover" ? { stdout: JSON.stringify({ ...JSON.parse(DISCOVER), research: [{ ...JSON.parse(DISCOVER).research[0], title }] }) } : both(c)), () => 1_000_000);
+  const titleOf = (r: unknown) => (r as { data: { research: { title: string }[] } }).data.research[0]!.title;
+  await s.call(REFRESH);
+  title = "second";
+  assert.equal(titleOf(await s.call(REFRESH)), "first", "a refresh inside the window is the cached export");
+  assert.equal(titleOf(await s.call(CHECK)), "second");
+  assert.equal(titleOf(await s.call(GET)), "second");
+  title = "third";
+  assert.equal(titleOf(await s.call(CHECK)), "third");
+  assert.equal(s.exports("discover"), 3);
+});
+
+test("discover check does not join an export that was already running", async () => {
+  const waiting: Array<() => void> = [];
+  let runs = 0;
+  let status = "reviewed";
+  let running: Promise<ExportResult<never>> | null = null;
+  const base = createRunner(harness(both, goodEntries()).deps);
+  // Like the real runner: a second call joins the export in progress, which read the records when it started.
+  const runner: Runner = { ...base, exportDiscover: () => (running ??= (() => {
+    runs += 1;
+    const read = status;
+    return new Promise<void>((done) => waiting.push(done)).then(() => { running = null; return { ok: true, data: { read }, exportedAt: "", version: "" } as never; });
+  })()) };
+  const s = fakeServer(GOOD);
+  createPlugin(s.ctx as never, runner);
+  const tick = () => new Promise((r) => setImmediate(r));
+  const earlier = s.call(GET);
+  await tick();
+  status = "unreviewed";
+  const check = s.call(CHECK);
+  await tick();
+  assert.equal(runs, 1);
+  waiting[0]!();
+  await earlier;
+  await tick();
+  assert.equal(runs, 2);
+  waiting[1]!();
+  assert.deepEqual((await check).data, { read: "unreviewed" });
 });
 
 test("the discover cache ignores prs and releases but follows executable, workspace and project", async () => {

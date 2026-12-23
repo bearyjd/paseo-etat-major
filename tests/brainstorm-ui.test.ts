@@ -16,6 +16,10 @@ import * as sanitize from "../shared/sanitize.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { assertNoReassurance, isBrainstormStep, isCopyStep, isPrStep, steps } from "./next-steps-check.ts";
 import { assertActionsBeforePatch, assertPatchSelectable } from "./patch-layout-check.ts";
+import { createPlugin } from "../server/plugin.ts";
+import { createRunner } from "../server/runner.ts";
+import { fakeServer } from "./fake-server.ts";
+import { EXE, WS, goodEntries, harness } from "./runner-harness.ts";
 import { hookRuntime, hosts, load, press, texts, type Node, type Props } from "./ui-harness.ts";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8"));
@@ -876,10 +880,11 @@ const CITED = `${PATCH}+research:\n+- ${CITE.ref}\n+milestones: []\n`;
 const proposalText = (tree: Node[]) => String(tree.find((n) => n.props.accessibilityLabel === "Proposals JSON")!.props.value);
 
 // A walk started from the finding. `data` is what a fresh Discover export returns, and can be changed by the test.
-function fromFinding(patch: () => unknown = () => ({ ok: true, patch: CITED }), research?: (name: string) => unknown, compact = true) {
+function fromFinding(patch: () => unknown = () => ({ ok: true, patch: CITED }), research?: (name: string) => unknown, compact = true, check?: () => unknown) {
   const state = { data: discoverData() as DiscoverPayload | null };
+  const live = check ?? (() => (state.data ? envelope(state.data) : { ok: false, code: "BUSY" }));
   const w = walk(patch, (name) => name.startsWith("etat-major.planning") ? envelope(PlanningPayload.parse(read("harbor-0.6.json")))
-    : name === "etat-major.discover.refresh" ? (state.data ? envelope(state.data) : { ok: false, code: "BUSY" }) : envelope(discoverData()), true, research, { cite: CITE }, compact);
+    : name === "etat-major.discover.check" ? live() : envelope(discoverData()), true, research, { cite: CITE }, compact);
   const load3 = async () => { await w.settle(); await w.settle(); return w.settle(); };
   const place = async () => { await load3(); await w.type("Feature title", "Silent sensor list"); return w.tap("Put this draft in Proposals"); };
   return { ...w, state, load3, place };
@@ -1004,6 +1009,67 @@ test("publishing checks the finding once more, after its own tap", async () => {
   w.state.data = discoverData();
   await w.tap("Create draft PR");
   assert.equal(published(), 1);
+});
+
+test("links ticked for a placed draft are dropped only after a yes", async () => {
+  const w = fromFinding(undefined, () => IMPORTED);
+  await w.load3();
+  await w.goTo(3);
+  await w.type("Research answer", "### F1");
+  await w.tap("Preview import");
+  await w.goTo(7);
+  await w.place();
+  await w.goTo(8);
+  assert.ok(has(await w.tap("Link f1 to feature 1"), "1 link will be added"));
+  await w.goTo(7);
+  // The same text keeps the links, so there is nothing to ask.
+  assert.equal(button(await w.tap("Put this draft in Proposals"), "Replace proposals"), undefined);
+  await w.type("Feature title", "Silent sensors");
+  let tree = await w.tap("Put this draft in Proposals");
+  assert.ok(button(tree, "Replace proposals"));
+  assert.ok(has(tree, "any links ticked for it"));
+  assert.ok(!has(tree, "The draft is in Proposals JSON below"), "not said while the newer draft is not");
+  tree = await w.tap("Keep my text");
+  assert.ok(proposalText(tree).includes("Silent sensor list"));
+  assert.ok(has(await w.goTo(8), "1 link will be added"));
+  await w.goTo(7);
+  await w.tap("Put this draft in Proposals");
+  assert.ok(proposalText(await w.tap("Replace proposals")).includes('"Silent sensors"'));
+  assert.ok(has(await w.goTo(8), "0 links will be added"));
+});
+
+test("through the real server, a review lost seconds after Prepare patch stops the draft PR, and one lost after a Refresh stops the patch", async () => {
+  for (const at of ["publish", "prepare"]) {
+    let data = discoverData();
+    let t = 1_000_000;
+    const h = harness((c) => ({ stdout: c.args[0] === "--version" ? "etat-major 0.8.0\n" : JSON.stringify(data) }), goodEntries());
+    const server = fakeServer({ executable: EXE, workspace: WS, project: "harbor" });
+    createPlugin(server.ctx as never, createRunner(h.deps), () => t);
+    const w = fromFinding(() => ({ ok: true, patch: CITED, importPatch: IMPORT_PATCH, draft: COMBINED.draft }),
+      (name) => (name === importContract.researchImportPreview.name ? IMPORTED : { ok: true, number: 7, remembered: true }), true,
+      () => server.call(contracts.discoverCheck.name));
+    await w.load3();
+    await w.goTo(3);
+    await w.type("Research answer", "### F1");
+    await w.tap("Preview import");
+    await w.goTo(7);
+    await w.place();
+    await w.goTo(9);
+    const lose = () => { data = { ...data, research: data.research.map((r) => ({ ...r, status: "unreviewed" as const })) }; t += 3_000; };
+    if (at === "prepare") {
+      await server.call(contracts.discoverRefresh.name);
+      lose();
+    }
+    let tree = await w.tap("Prepare patch");
+    if (at === "publish") {
+      assert.ok(button(tree, "Create draft PR"));
+      lose();
+      tree = await w.tap("Create draft PR");
+      assert.ok(has(tree, "Nothing was published."));
+    } else assert.equal(button(tree, "Create draft PR"), undefined);
+    assert.ok(has(tree, "is now unreviewed, not reviewed."));
+    assert.ok(!w.calls.some(([name]) => name === importContract.researchCreateDraft.name));
+  }
 });
 
 test("closing asks first once the form holds text", async () => {

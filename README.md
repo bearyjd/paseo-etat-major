@@ -135,8 +135,8 @@ The plugin makes no model call and no network call for the walk, and writes noth
 
 In Discover, open a research record with status `reviewed` and choose **Draft from this finding** under a finding. An `unreviewed` or `superseded` record says why it does not offer this. Brainstorm opens on **Proposals** with the finding's text, source and date.
 
-- Fill in a short form for a feature, or choose **Draft a milestone instead** for a milestone and its first feature. A milestone record holds no research links, so the citation goes on the feature. IDs are suggested from the last export. **Put this draft in Proposals** writes the JSON with `research:<id>#<finding>` already in the feature's `research` list. If Proposals holds other text, it asks before replacing it.
-- **Prepare patch** first runs the Discover export again. It gives no patch if the record is no longer `reviewed`, the finding is gone or its text or source changed, or the check failed. État-major then builds the patch, and the plugin shows it only when a feature in it lists the citation. If you removed the citation yourself, **Go on without the citation** is a separate tap. **Create draft PR**, where it is offered, checks the finding again.
+- Fill in a short form for a feature, or choose **Draft a milestone instead** for a milestone and its first feature. A milestone record holds no research links, so the citation goes on the feature. IDs are suggested from the last export. **Put this draft in Proposals** writes the JSON with `research:<id>#<finding>` already in the feature's `research` list. If Proposals holds other text, or links are ticked for the draft on **Link findings**, it asks before replacing it.
+- **Prepare patch** first runs the Discover export again, even right after a **Refresh**. It gives no patch if the record is no longer `reviewed`, the finding is gone or its text or source changed, or the check failed. État-major then builds the patch, and the plugin shows it only when a feature in it lists the citation. If you removed the citation yourself, **Go on without the citation** is a separate tap. **Create draft PR**, where it is offered, checks the finding again.
 - **Close brainstorm** returns to the same record in Discover, with the finding marked, and asks first when there is a draft.
 
 ## Trace
@@ -414,10 +414,11 @@ Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 RPCs (wired in `server/plugin.ts`):
 - `etat-major.planning.get`: returns the cached export with `exportedAt`; runs the exporter only when nothing is cached
   for the current settings. Failures are cached too, so a broken setup is not re-spawned on every screen open.
-- `etat-major.planning.refresh`: the only call that replaces an existing cache entry with a new export.
+- `etat-major.planning.refresh`: replaces an existing cache entry with a new export, at most once every 5 seconds; a faster repeat returns the cached one.
 - `etat-major.planning.changes`: runs the exporter read-only without touching the cache and counts the milestone, task and feature records whose revision differs from the cached export. Planning calls it after each load and once a minute, and shows a warning when the count is above zero. Needs an exporter that sends revisions (État-major 0.6.0).
 - `etat-major.discover.get` and `etat-major.discover.refresh`: the same two calls for the Discover export, with their
   own cache entry and refresh limit.
+- `etat-major.discover.check`: always runs a new Discover export, whatever the refresh limit, and replaces the cached one. An export already running is waited out first. Brainstorm calls it on **Prepare patch** and **Create draft PR** when the draft cites a finding.
 - `etat-major.record.prepare-change`: returns État-major's patch for one task or feature edit, and a draft offer when publishing is configured. It writes nothing.
 - `etat-major.record.create-draft`: publishes the previewed task or feature edit as a draft pull request, only when draft publishing is configured and the digest still matches a fresh preview, and remembers the pull request.
 - `etat-major.milestone.create-draft`: publishes a previewed milestone move as a draft pull request when the preview digest still matches the current file, and remembers the pull request.

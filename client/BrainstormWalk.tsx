@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { openExternalUrl, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
-import { discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
+import { discoverCheck, discoverGet, discoverRefresh, planningGet, planningRefresh } from "../shared/contracts.ts";
 import { researchCreateDraft, researchImportPreview, type ResearchDraftOffer, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { PROPOSAL_LIMIT, roadmapPreview, utf8Length, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
@@ -87,6 +87,7 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
   const refreshPlanning = useRpc(planningRefresh);
   const getDiscover = useRpc(discoverGet);
   const refreshDiscover = useRpc(discoverRefresh);
+  const checkDiscover = useRpc(discoverCheck);
   const prepare = useRpc(roadmapPreview);
   const previewImport = useRpc(researchImportPreview);
   const createDraft = useRpc(researchCreateDraft);
@@ -111,7 +112,7 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
   const [draftNotice, setDraftNotice] = useState("");
   const [cite, setCite] = useState<Citation | null>(from);
   const [form, setForm] = useState<DraftForm>(emptyForm);
-  // The text the form last put in Proposals: only that may be replaced without asking.
+  // The text the form last put in Proposals: only that, with no links ticked, may be replaced without asking.
   const [placed, setPlaced] = useState<string | null>(null);
   const [askReplace, setAskReplace] = useState(false);
   // The settings the person last accepted for this draft.
@@ -148,7 +149,9 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
   }
 
   function place(text: string, replace: boolean) {
-    if (!replace && draft.proposal.trim() !== "" && draft.proposal !== placed && draft.proposal !== text) return setAskReplace(true);
+    // Other text drops the ticked links, so they are asked about even when the text is the form's own.
+    const theirs = draft.proposal !== placed || linkCount(links) > 0;
+    if (!replace && draft.proposal.trim() !== "" && draft.proposal !== text && theirs) return setAskReplace(true);
     change({ ...draft, proposal: text });
     setPlaced(text);
     setAskReplace(false);
@@ -160,10 +163,10 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
     setCite(null);
   }
 
-  // Reads Discover again, because the record can change while the draft is written. Null when the finding still stands.
+  // Runs the Discover export again (a refresh may answer from the cache), because the record can change while the draft is written. Null when the finding still stands.
   async function citationProblem(current: Citation): Promise<string | null> {
     try {
-      const fresh = await refreshDiscover({});
+      const fresh = await checkDiscover({});
       return fresh.ok ? staleCitation(buildDiscoverVm(fresh), current) : CITE_UNCHECKED;
     } catch {
       return CITE_UNCHECKED;
@@ -372,7 +375,7 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
       {step === 5 ? <RationaleStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === PROPOSALS && cite ? <FindingDraftForm styles={styles} cite={cite} form={form} project={project}
         ids={suggestedIds(planning.loaded.kind === "vm" ? planning.loaded.vm : null)}
-        asking={askReplace} placed={placed !== null && draft.proposal === placed}
+        asking={askReplace} placed={!askReplace && placed !== null && draft.proposal === placed}
         onForm={(next) => { setForm(next); setAskReplace(false); }} onPlace={(text) => place(text, false)} onReplace={(text) => place(text, true)} onKeep={() => setAskReplace(false)} /> : null}
       {step === PROPOSALS ? <ProposalStep styles={styles} draft={draft} onChange={change} /> : null}
       {step === 7 ? <LinkStep styles={styles} imported={imported} features={proposedFeatures(draft.proposal)} links={links} onToggle={toggle} /> : null}
