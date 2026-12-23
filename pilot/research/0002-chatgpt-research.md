@@ -1,6 +1,6 @@
 ---
 id: '0002'
-title: ChatGPT research
+title: Closed and merged pull requests get the same advice
 status: unreviewed
 provenance: ai-generated
 sources:
@@ -16,7 +16,7 @@ findings:
   source: https://github.com/bearyjd/paseo-etat-major/pull/151
   evidence: author
   conflicts_with: []
-collected_by: chatgpt
+collected_by: claude-code
 unresolved:
 - 'f1 conflicts: none'
 - 'f1: how often maintainers publish the same change twice'
