@@ -90,7 +90,7 @@ A reviewed research record and an `approved`, `rejected` or `postponed` Decision
 - **Unchanged:** as of the export on screen. When that export is older than 15 minutes or could not be refreshed, a line says that it may be out of date. The Board also says so when tasks, features or milestones changed after its export.
 - **Unverified:** Git could not answer, with the reason: no repository, not committed yet, cut-off history, unreadable, several matches, or a limit. A value the plugin cannot read is also unverified. Neither is ever shown as unchanged.
 
-A record that nobody reviewed shows nothing. The diff is record text with best-effort redaction by État-major, so check it before you share it. An edit made in the same commit as the review cannot be seen. This needs État-major 0.9.0 or newer (not released yet). With an older exporter an opened reviewed record says so and everything else is as before.
+A record that nobody reviewed shows nothing. The diff is record text with best-effort redaction by État-major, so check it before you share it. An edit made in the same commit as the review cannot be seen. This needs État-major 0.9.0 or newer. With an older exporter an opened reviewed record says so and everything else is as before.
 
 When a record is changed or unverified, **Draft decision** and **Draft from this finding** warn beside its findings. The findings stay usable. The comparison covers the whole record, so the finding itself may be the same as before.
 
@@ -99,7 +99,7 @@ When a record is changed or unverified, **Draft decision** and **Draft from this
 The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` from v0.12.0. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones. Characters that cannot be seen, including the selector after some emoji, are written as codes such as `\ufe0f` in the preview, the copy and the sent text, and a note counts them.
-   With exporter `0.9.0` or newer (not released yet) you can first choose the kind of brief: **Competitors and roadmap** (the default, described above), **Feature comparison** (products against capabilities) or **Market** (users and jobs, segments, pricing and positioning). Choosing a kind asks and sends nothing. To change the kind of a brief on screen, choose **Close brief** first. Exporters from `0.5.1` to `0.8.x` keep the default brief, and Discover says what the other two need. Exporters older than `0.5.1` are refused for every project brief, and Discover says so.
+   With exporter `0.9.0` or newer you can first choose the kind of brief: **Competitors and roadmap** (the default, described above), **Feature comparison** (products against capabilities) or **Market** (users and jobs, segments, pricing and positioning). Choosing a kind asks and sends nothing. To change the kind of a brief on screen, choose **Close brief** first. Exporters from `0.5.1` to `0.8.x` keep the default brief, and Discover says what the other two need. Exporters older than `0.5.1` are refused for every project brief, and Discover says so.
 2. Review and verify the returned sources. Use the État-major CLI to import findings as a draft and generate a roadmap patch preview from the separate proposals JSON. Record the source review in the imported artifact.
 3. Optional: with the brief on screen, choose **Send to session**. Sending needs Paseo 0.18.2 or newer on the host; older hosts still load the plugin and use Copy. See [Send the brief to a session](#send-the-brief-to-a-session). Copying still works without it.
 4. Review the patch in Git. The plugin generates the brief locally. You run external research, import findings, and review roadmap changes outside Paseo. After approved records reach the configured workspace, refresh Discover or Planning to see the results. [Upstream research handoff and CLI instructions](https://github.com/bearyjd/etat-major/blob/v0.5.1/docs/contracts/research-answer-format.md)
@@ -196,7 +196,7 @@ Read it, then choose **Copy context pack** and paste it into a session yourself.
 - A pack from before the last **Refresh**, or older than 15 minutes, says that it may be out of date and offers **Prepare again**. A change of settings drops it.
 - Characters that cannot be seen, such as the variation selector after some emoji, are written as codes like `\ufe0f` on screen and in the copy, and a warning counts them. They can hide text in a record.
 - `--repo` is passed only when **Repository folder** is set, as in Planning. Without it, evidence that needs local Git reads `unverified`.
-- It needs an exporter with the `task context` command: État-major 0.9.0 or newer (not released yet). An older one gets a message and the rest of the task screen works as before. The plugin tells by the exporter's own usage error, because a development build can have the command before its version number changes.
+- It needs an exporter with the `task context` command: État-major 0.9.0 or newer. An older one gets a message and the rest of the task screen works as before. The plugin tells by the exporter's own usage error, because a development build can have the command before its version number changes.
 
 ## Open a linked session
 
@@ -377,16 +377,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.12.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.13.0
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.12.0 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.13.0 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.12.0`.
+On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.13.0`.
 
 To try the v0.11.12 walk build of the simplified UI (not the pilot build), run `paseo plugin update etat-major --ref v0.11.12 --yes`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
@@ -515,7 +515,7 @@ exercised invalid settings and the older-exporter hint.
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
 - The Import findings, Link findings and combined draft PR steps against the tagged exporter 0.8.0 and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
-- The feature comparison and market briefs against a tagged exporter 0.9.0 (it is not released yet), and the choice of brief kind in a running Paseo client. The runner was checked against a development build of État-major (commit `2e7e40e`, reporting 0.8.0) behind a version shim.
+- The choice of brief kind in a running Paseo client. The tagged exporter 0.9.0 writes the same three briefs as the recordings the tests use.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 

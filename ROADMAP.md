@@ -6,19 +6,19 @@ This plugin is the main way to navigate, explore and change an État-major proje
 
 From any task, a maintainer or reviewer should be able to answer three questions: why are we doing it, what does the delivery evidence show, and what still needs a human decision? They should then be able to propose a change, review it, and return to where they were.
 
-Horizons are an order, not dates. Version numbers after v0.12.0 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
+Horizons are an order, not dates. Version numbers after v0.13.0 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
 
 ## Where we are
 
 | Part of the loop | On `main` | Gap |
 | --- | --- | --- |
 | **Find what needs you** | **Needs you** follows every proposal published from the plugin | Pull requests opened by hand from a copied patch are not followed. |
-| **Explore** | Task to decision to finding and back, milestones as lanes or timeline, code targets, changes since a review | Changes since a review need État-major 0.9.0, which is not released. |
+| **Explore** | Task to decision to finding and back, milestones as lanes or timeline, code targets, changes since a review | Changes since a review need État-major 0.9.0 or newer. |
 | **Propose a change** | Every record edit can end in a draft PR, and a reviewed finding can start a proposal | Not checked against live GitHub for the newest kinds. |
 | **Return to the result** | The plugin says when a merged change has not reached the workspace | Someone must still pull the workspace on the host. |
 | **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | Agents did all four pilot runs and answered correctly, but no person has done a timed run, so it is not known whether the plugin saves time. The phone check of v0.12.0 is not written up in the runbook yet. |
 
-The latest release is v0.12.0. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
+The latest release is v0.13.0. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
 
 ## Now: prove what exists
 
