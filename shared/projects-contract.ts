@@ -12,6 +12,7 @@ export const ProjectChoice = z.object({
   records: z.literal(false).optional(),
   prs: z.string().max(4096).optional(),
   releases: z.string().max(4096).optional(),
+  repository: z.string().max(4096).optional(),
   understand: z.string().max(4096).optional(),
   editorRepository: z.string().max(256).optional(),
   editorWorkspacePath: z.string().max(4096).optional(),

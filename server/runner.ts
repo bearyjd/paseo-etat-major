@@ -21,7 +21,7 @@ import { parseImportPatch } from "./import-patch.ts";
 import { readProjectBrief } from "./project-brief-file.ts";
 import { redactStderrLine } from "./redact.ts";
 import { diagnoseExecutable, isInside, validateExecutable } from "./validate-exe.ts";
-import { isValidProject, validateInputFile, validateWorkspace } from "./validate-input.ts";
+import { isValidProject, validateInputFile, validateRepository, validateWorkspace } from "./validate-input.ts";
 
 export const TIMEOUT_MS = 20_000;
 export const MAX_BUFFER = 4 * 1024 * 1024;
@@ -74,6 +74,8 @@ export interface RunnerSettings {
   // Recorded pull request and release JSON files; empty or unset passes no flag.
   readonly prs?: string | undefined;
   readonly releases?: string | undefined;
+  // A local clone the exporter reads Git evidence from; empty or unset passes no flag.
+  readonly repository?: string | undefined;
 }
 
 export type ExportFailure = { readonly ok: false; readonly code: ErrorCode; readonly reason?: ExeReason };
@@ -84,11 +86,13 @@ export type ExportResult<T = PlanningPayload> =
 const fail = (code: ErrorCode): ExportFailure => ({ ok: false, code });
 const failExe = (reason: ExeReason): ExportFailure => ({ ok: false, code: "EXE_INVALID", reason });
 
+type InputName = "prs" | "releases" | "repository";
+
 // What differs between the two exports; validation, environment, caps and single-flight do not.
 interface View<T> {
   readonly name: "planning" | "discover" | "research-brief";
-  // Settings holding recorded input files that this export accepts.
-  readonly inputs: readonly ("prs" | "releases")[];
+  // Settings holding the evidence inputs that this export accepts.
+  readonly inputs: readonly InputName[];
   readonly parse: (text: string, project: string) => { readonly ok: true; readonly data: T } | ExportFailure;
   // An exit 2 whose stderr matches this means the installed exporter lacks the command.
   readonly unsupported?: { readonly stderr: RegExp; readonly code: ErrorCode };
@@ -96,7 +100,7 @@ interface View<T> {
   readonly briefKind?: ProjectBriefKind;
 }
 
-const PLANNING: View<PlanningPayload> = { name: "planning", inputs: ["prs", "releases"], parse: parsePlanningJson };
+const PLANNING: View<PlanningPayload> = { name: "planning", inputs: ["prs", "releases", "repository"], parse: parsePlanningJson };
 
 const DISCOVER: View<DiscoverPayload> = {
   name: "discover",
@@ -310,9 +314,9 @@ export interface Runner {
   // `research:<id>#fN` links resolve. Returns both patches; the workspace itself is only read.
   previewRoadmapWithImport(settings: RunnerSettings, input: { answer: string; researchId: string; proposal: string }): Promise<RoadmapPreviewResult>;
   // Runs (or joins) one export. Concurrent identical calls share one child; a call for another
-  // view or different (exe, workspace, project, prs, releases) while one is running returns BUSY.
+  // view or different (exe, workspace, project, prs, releases, repository) while one is running returns BUSY.
   exportPlanning(settings: RunnerSettings): Promise<ExportResult>;
-  // `export discover`: workspace and project only; the recorded input files are not read.
+  // `export discover`: workspace and project only; the recorded files and the repository are not read.
   exportDiscover(settings: RunnerSettings): Promise<ExportResult<DiscoverPayload>>;
   // `research brief`. Kinds other than the default need exporter 0.9.0 or newer.
   generateProjectBrief(settings: RunnerSettings, kind?: ProjectBriefKind): Promise<ExportResult<string>>;
@@ -375,6 +379,18 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     }
   }
 
+  // The flags for the evidence inputs that are set, in a fixed order; null when one cannot be used.
+  async function inputFlags(s: RunnerSettings, names: readonly InputName[]): Promise<string[] | null> {
+    const flags: string[] = [];
+    for (const name of names) {
+      if (!s[name]) continue;
+      const input = await (name === "repository" ? validateRepository : validateInputFile)(s[name], { fs: d.fs });
+      if (!input.ok) return null;
+      flags.push(`--${name === "repository" ? "repo" : name}=${input.realpath}`);
+    }
+    return flags;
+  }
+
   async function run<T>(view: View<T>, s: RunnerSettings): Promise<ExportResult<T>> {
     try {
       if (!s.executable || !s.workspace || !s.project || !isValidProject(s.project)) return fail("NOT_CONFIGURED");
@@ -384,13 +400,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       if (!ws.ok) return fail(ws.code);
       // Workspace content is writable by whoever edits the project; never run code from inside it.
       if (isInside(exe.realpath, ws.realpath)) return failExe("INSIDE_WORKSPACE");
-      const inputs: string[] = [];
-      for (const name of view.inputs) {
-        if (!s[name]) continue;
-        const file = await validateInputFile(s[name], { fs: d.fs });
-        if (!file.ok) return fail(file.code);
-        inputs.push(`--${name}=${file.realpath}`);
-      }
+      const inputs = await inputFlags(s, view.inputs);
+      if (!inputs) return fail("INPUT_INVALID");
       const key = [view.name, view.briefKind ?? "", exe.realpath, ws.realpath, s.project, ...inputs].join("\0");
       // The key names the view, so a joined promise always carries this view's payload type.
       if (inflight) return inflight.key === key ? (inflight.promise as Promise<ExportResult<T>>) : fail("BUSY");
@@ -590,13 +601,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     packRunning = true;
     try {
       if (!s.project || !task.startsWith(`${s.project}/`)) return failed;
-      const inputs: string[] = [];
-      for (const name of PLANNING.inputs) {
-        if (!s[name]) continue;
-        const file = await validateInputFile(s[name], { fs: d.fs });
-        if (!file.ok) return { ok: false, code: "input-invalid" };
-        inputs.push(`--${name}=${file.realpath}`);
-      }
+      const inputs = await inputFlags(s, PLANNING.inputs);
+      if (!inputs) return { ok: false, code: "input-invalid" };
       const o = await withScope(s, ({ exe, ws, home }) => runChild(d, exe, ["task", "context", `task:${task}`, `--workspace=${ws}`, ...inputs], ws, home));
       if (!o || o.kind === "spawn") return failed;
       if (o.kind === "timeout") return { ok: false, code: "timeout" };

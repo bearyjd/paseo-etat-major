@@ -17,7 +17,7 @@ test("discover: exact argv, options and scrubbed env; prs, releases and --repo a
   process.env["PEM_CANARY"] = "leaked";
   try {
     const h = harness(both);
-    const r = await createRunner(h.deps).exportDiscover({ ...SETTINGS, prs: "/srv/rec/prs.json", releases: "/missing" });
+    const r = await createRunner(h.deps).exportDiscover({ ...SETTINGS, prs: "/srv/rec/prs.json", releases: "/missing", repository: "/missing" });
     assert.equal(r.ok, true);
     if (r.ok) {
       assert.equal(r.data.schema, "etat-major/discover@1");

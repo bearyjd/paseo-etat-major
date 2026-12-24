@@ -1,7 +1,7 @@
 import type { ProjectChoice } from "../shared/projects-contract.ts";
 
 // Settings changes made by switching project. The executable stays; everything else belongs to a project.
-const FIELDS = ["workspace", "project", "prs", "releases", "understand", "editorRepository", "editorWorkspacePath"] as const;
+const FIELDS = ["workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath"] as const;
 export const MAX_REMEMBERED = 32;
 
 export type Selection = Partial<Record<(typeof FIELDS)[number], string>>;

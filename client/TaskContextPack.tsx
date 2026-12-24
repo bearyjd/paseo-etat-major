@@ -17,7 +17,7 @@ const FAILURES: Record<PackFailure, string> = {
   busy: "Another context pack is being prepared. Wait a moment, then try again.",
   timeout: `The context pack took too long and was stopped. ${HOST_FIX} Check the workspace size there, then try again.`,
   "too-large": "The context pack is larger than this plugin accepts.",
-  "input-invalid": "A recorded input file cannot be used. Check Pull requests file and Releases file in Settings.",
+  "input-invalid": "A recorded input cannot be used. Check Pull requests file, Releases file and Repository folder in Settings.",
   "settings-changed": "The settings changed, so no context pack was made. Try again.",
   unavailable: "The context pack could not be prepared. Tap Refresh and see whether the export still loads, then try again.",
 };

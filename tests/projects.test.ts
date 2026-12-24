@@ -92,15 +92,16 @@ test("the list is capped", async () => {
 const harbor = { project: "harbor", name: "Harbor", workspace: "/a/pilot", root: "/a", prs: "/a/pilot/prs.json" };
 
 test("switching keeps the executable and remembers the project being left", () => {
-  const before = { executable: "/bin/em", workspace: "/q", project: "quay", editorRepository: "o/q", understand: "/q/u.json" };
+  const before = { executable: "/bin/em", workspace: "/q", project: "quay", editorRepository: "o/q", repository: "/q/repo", understand: "/q/u.json" };
   const after = nextSettings(before, harbor);
   assert.deepEqual(after, {
     executable: "/bin/em", workspace: "/a/pilot", project: "harbor", prs: "/a/pilot/prs.json",
-    remembered: [{ workspace: "/q", project: "quay", editorRepository: "o/q", understand: "/q/u.json" }],
+    remembered: [{ workspace: "/q", project: "quay", editorRepository: "o/q", repository: "/q/repo", understand: "/q/u.json" }],
   });
-  const back = nextSettings(after, { project: "quay", name: "quay", workspace: "/q", root: null, editorRepository: "o/q", understand: "/q/u.json" });
+  const back = nextSettings(after, { project: "quay", name: "quay", workspace: "/q", root: null, editorRepository: "o/q", repository: "/q/repo", understand: "/q/u.json" });
   assert.equal(back.editorRepository, "o/q");
   assert.equal(back.understand, "/q/u.json");
+  assert.equal(back.repository, "/q/repo");
   assert.equal(back.prs, undefined);
   assert.deepEqual(back.remembered, [{ workspace: "/a/pilot", project: "harbor", prs: "/a/pilot/prs.json" }]);
 });
