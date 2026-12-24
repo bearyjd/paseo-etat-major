@@ -1,12 +1,12 @@
 # Paseo État-major roadmap
 
-**Updated · 23 December 2026**
+**Updated · 24 December 2026**
 
 This plugin is the main way to navigate, explore and change an État-major project from Paseo, on a phone or a computer. État-major owns the records, the derivation rules and roadmap authoring. Paseo owns sessions and access. [Who does what](docs/PRODUCT-SPLIT.md)
 
 From any task, a maintainer or reviewer should be able to answer three questions: why are we doing it, what does the delivery evidence show, and what still needs a human decision? They should then be able to propose a change, review it, and return to where they were.
 
-Horizons are an order, not dates. Version numbers after v0.11.13 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
+Horizons are an order, not dates. Version numbers after v0.12.0 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
 
 ## Where we are
 
@@ -16,9 +16,9 @@ Horizons are an order, not dates. Version numbers after v0.11.13 are proposals. 
 | **Explore** | Task to decision to finding and back, milestones as lanes or timeline, code targets, changes since a review | Changes since a review need État-major 0.9.0, which is not released. |
 | **Propose a change** | Every record edit can end in a draft PR, and a reviewed finding can start a proposal | Not checked against live GitHub for the newest kinds. |
 | **Return to the result** | The plugin says when a merged change has not reached the workspace | Someone must still pull the workspace on the host. |
-| **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | No pilot run has been done yet, and the newest features have not been used on a phone. |
+| **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | Agents did all four pilot runs and answered correctly, but no person has done a timed run, so it is not known whether the plugin saves time. The phone check of v0.12.0 is not written up in the runbook yet. |
 
-The latest release is v0.11.13. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
+The latest release is v0.12.0. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
 
 ## Now: prove what exists
 
@@ -29,7 +29,7 @@ The features first planned for after the pilot were built early, at the maintain
 | 1 | **Freeze the pilot build.** The maintainer chose `main` (decision 1 below). | Only fixes go in until the pilot is done. | Maintainer |
 | 2 | **Walk that build on a phone.** Cover the task screen, **Needs you**, tab bar, milestone detail, Brainstorm, **Send to session**, **Draft decision** and one real draft PR through to the merged and pulled state. | The maintainer records the device, versions and result of each step, and every blocking problem is fixed. | 1 |
 | 3 | **Release v0.12.0.** | The tag installs on a Paseo 0.22 host, Planning, Discover, refresh and **Send to session** work there, and the runbook names the exact versions. | 2 |
-| 4 | **Run the two-reviewer pilot.** The maintainer and Codex each do two runs, using the [runbook](docs/TRACE-PILOT.md#run-and-score-the-pilot). | All four rows of the scoring table are filled in, with every misread, and compared with the [gate](#pilot-and-decision-criteria). | 3 |
+| 4 | **Run the two-reviewer pilot.** The maintainer and Codex each do two runs, using the [runbook](docs/TRACE-PILOT.md#run-and-score-the-pilot). | All four rows of the scoring table are filled in, with every misread, and compared with the [gate](#pilot-and-decision-criteria). **Run by agents on 2026-12-24:** 12 of 12 answers correct. The gate's time condition is [not measured](docs/TRACE-PILOT.md#result-of-the-2026-12-24-runs), because it needs a person. | 3 |
 | 5 | **Complete one real research loop on NetLens.** Go from brief to import, source review, decision, adopted work and the refreshed roadmap. | A maintainer has reviewed the sources and decided on the Ping-gap proposal, and the result shows in Milestones. | Maintainer. Can run beside 4. |
 | 6 | **Close milestone `m1`.** Record human acceptance, or a rework reason, for tasks 0012 and 0013. | Planning shows the recorded outcome, not just the merge. | 4 |
 

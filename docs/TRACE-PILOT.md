@@ -28,12 +28,28 @@ Give each reviewer only the starting task and this prompt: “Why was this work 
 
 | Reviewer | Run | Workflow | Case | Elapsed seconds | Correct (0–3) | Evidence misread or navigation issue |
 | --- | --- | --- | --- | --- | --- | --- |
-| Maintainer | 1 | Current | A | | | |
-| Maintainer | 2 | Plugin | B | | | |
-| Codex | 1 | Plugin | A | | | |
-| Codex | 2 | Current | B | | | |
+| Claude, in the maintainer's place | 1 | Current | A | 42 | 3 | No misread. |
+| Claude, in the maintainer's place | 2 | Plugin | B | 50 | 3 | No misread. Could not tell what the recorded check covered. |
+| Codex | 1 | Plugin | A | 53 | 3 | No misread. |
+| Codex | 2 | Current | B | 40 | 3 | No misread. |
 
 The proposed pass condition is three correct answers on each run, at least 30% lower time for the maintainer in the plugin, and no case where missing evidence or a merged PR is counted as human acceptance. Compare only the maintainer's two elapsed times. Record Codex's times, but leave them out of the gate because they say nothing about how fast a person is. Record the first screen or label that caused any misread. [Roadmap](../ROADMAP.md#pilot-and-decision-criteria)
+
+### Result of the 2026-12-24 runs
+
+The maintainer asked for all four runs to be done by agents. Fresh Claude sessions took the maintainer's two runs, so **no person has done a timed run**.
+
+| Gate condition | Result |
+| --- | --- |
+| Three correct answers on each run | Met by the agents, 12 of 12 |
+| No missing evidence or merged PR counted as human acceptance | Met by the agents |
+| At least 30% lower time for the maintainer in the plugin | **Not measured** |
+
+- **Time.** Both agents were slower in the plugin: Claude by 8 seconds and Codex by 13. This is not a result for the gate. Agents read files faster than they drive a browser, each agent used a different case per workflow, and Claude's plugin run included fixed waits between pages.
+- **What the plugin did not show.** The runs in the repository and GitHub found evidence that the plugin runs did not: the published v0.1.0 release and its tagged commit for task 0013, and the reported Pixel 10 Pro Fold check for task 0012. The pilot recording has no Releases source, so the plugin showed **shipped** as unverified. That is accurate for the recording, but it leaves out the strongest evidence for task 0013.
+- **Setup.** Isolated Paseo 0.22.1 host, plugin v0.12.0 (`5849945`), exporter 0.8.0, headless Chromium at 1280 × 900. PR recording from the pilot workspace (PRs merged 2026-12-04), architecture capture at `d285b79`. Codex CLI 0.179.0 with its default model, and Claude Code 2.1.358 with Claude Opus 5.6.
+- **Validity.** Each run was a new session given the starting task, the prompt, where to look and an instruction to change nothing. The plugin runs had no shell or file tools and could reach only the test host. The repository runs used a clean clone of v0.12.0 with this runbook removed. The logs show no use of the answer list and no changes. A first Claude attempt stopped at sign-in before it received the task, and was run again.
+- **Scoring.** A Claude session wrote the answer key from the records before the runs and scored the answers. The maintainer has not checked the scores. The answers and logs are kept on the test host.
 
 ### Codex runs
 
@@ -79,7 +95,7 @@ The recorded trace fixtures were produced with exporter `v0.3.0`. Plugin `v0.8.0
 
 The v0.3.0 tagged release passed web checks on Paseo 0.19.2. An automated rehearsal followed case A at desktop width and case B at 390 pixels, checking the cited finding, merged evidence, unverified acceptance, and return to the exact task. The current [pilot architecture capture](../pilot/understand.json) records the source at plugin `v0.3.0`, with 30 of 76 paths owned by the two declared components. Trail is absent from the recording.
 
-The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo app 0.17.4, connected to the pilot daemon on Paseo 0.19.1. The device opened Planning, showed finding `research:0001#f1` and the recorded revision and coverage, opened decision `0001` in Discover, and returned through **Delivery** to task `0012`. The pilot still needs both reviewers' timing results.
+The native checklist passed on a Pixel 10 Pro Fold running Android 17 and Paseo app 0.17.4, connected to the pilot daemon on Paseo 0.19.1. The device opened Planning, showed finding `research:0001#f1` and the recorded revision and coverage, opened decision `0001` in Discover, and returned through **Delivery** to task `0012`. Agents did the four [timed runs](#result-of-the-2026-12-24-runs) on 2026-12-24. A person's timing is still missing.
 
 The Harbor rehearsal confirmed that Discover showed decision `0002` as rejected, identified finding `f2` as unsourced in both the decision and research views, and returned from the research record to the citing decision at a 390-pixel width.
 
