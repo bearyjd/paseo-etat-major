@@ -48,16 +48,27 @@ const failed = (error: string) => ({ ok: false, error } as const);
 function labelError(kind: string) {
   return failed(kind === "ambiguous" ? "More than one research session is labelled for this project."
     : kind === "missing" ? "No research session is labelled for this project."
+    : kind === "invalid" ? "The project id in settings is not a valid id."
     : "The labelled research session changed. Close the form and start again.");
+}
+
+export type DecisionTarget = { readonly agentId: string; readonly title: string };
+
+// Names the session a decision prompt would go to, so the person sees it before the send. It sends nothing.
+export async function findDecisionTarget(agents: Pick<Agents, "list">, project: string) {
+  const found = await findResearchSession(agents, project);
+  if (found.kind !== "found") return failed(`${labelError(found.kind).error} Nothing was sent.`);
+  return { ok: true, target: { agentId: found.agentId, title: sanitizeText(found.title, CAPS.title) } } as const;
 }
 
 // A check is issued only after this screen's own decision send succeeds. No public
 // reader takes a session ID, cursor, arbitrary prompt or reply text from the UI.
 export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, project: string,
-  draft: DecisionDraft, active: () => boolean) {
+  draft: DecisionDraft, target: DecisionTarget, active: () => boolean) {
   if (!draft.prompt || !draft.findings.length || !active()) return unavailable;
   const found = await findResearchSession(agents, project);
-  if (found.kind !== "found") return labelError(found.kind);
+  // Only the session the person saw may receive the prompt.
+  if (found.kind !== "found" || found.agentId !== target.agentId) return failed("The labelled session changed. Nothing was sent. Check the target again.");
   if (!active()) return unavailable;
   const messageId = crypto.randomUUID();
   const foundId = found.agentId;
