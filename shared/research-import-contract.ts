@@ -53,7 +53,7 @@ const Digest = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const ResearchDraftResult = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), number: z.number().int().positive(), remembered: z.boolean() }).strict(),
-  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "changed", "base-changed", "github-failed"]) }).strict(),
+  z.object({ ok: z.literal(false), code: z.enum(["unavailable", "changed", "base-changed", "pr-closed", "github-failed"]) }).strict(),
 ]);
 export type ResearchDraftResult = z.infer<typeof ResearchDraftResult>;
 

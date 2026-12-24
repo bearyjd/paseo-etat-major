@@ -124,7 +124,7 @@ test("publishing is unavailable without a configuration, and a failed preview pu
 
 test("publisher failures are reported without GitHub's wording", async (t) => {
   for (const [publish, expected] of [
-    [{ ok: false, code: "base-changed" }, "base-changed"], [{ ok: false, code: "github-failed" }, "github-failed"], [{ ok: false, code: "pr-closed" }, "github-failed"],
+    [{ ok: false, code: "base-changed" }, "base-changed"], [{ ok: false, code: "github-failed" }, "github-failed"], [{ ok: false, code: "pr-closed" }, "pr-closed"],
   ] as const) {
     const { host, stop } = setup({ publish });
     t.after(stop);

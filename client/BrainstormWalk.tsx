@@ -36,6 +36,7 @@ const DRAFT_ERRORS: Record<Extract<ResearchDraftResult, { ok: false }>["code"], 
   unavailable: "Draft PR publishing is unavailable on this daemon.",
   changed: "The workspace, the answer or the destination changed since the preview. Prepare the patch again.",
   "base-changed": "A file in this patch already exists on GitHub, or the default branch changed. Sync the workspace and prepare the patch again.",
+  "pr-closed": "A pull request for this change was already closed or merged. If it was merged, pull the workspace on the host. If it was closed, reopen it on GitHub or change what you propose.",
   "github-failed": "GitHub did not confirm the draft PR. Check access and retry.",
 };
 

@@ -94,7 +94,7 @@ A record that nobody reviewed shows nothing. The diff is record text with best-e
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` in later versions. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` from v0.12.0. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones. Characters that cannot be seen, including the selector after some emoji, are written as codes such as `\ufe0f` in the preview, the copy and the sent text, and a note counts them.
    With exporter `0.9.0` or newer (not released yet) you can first choose the kind of brief: **Competitors and roadmap** (the default, described above), **Feature comparison** (products against capabilities) or **Market** (users and jobs, segments, pricing and positioning). Choosing a kind asks and sends nothing. To change the kind of a brief on screen, choose **Close brief** first. Exporters from `0.5.1` to `0.8.x` keep the default brief, and Discover says what the other two need. Exporters older than `0.5.1` are refused for every project brief, and Discover says so.
@@ -363,16 +363,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.13
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.12.0
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.11.13 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.12.0 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.11.13`.
+On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.12.0`.
 
 To try the v0.11.12 walk build of the simplified UI (not the pilot build), run `paseo plugin update etat-major --ref v0.11.12 --yes`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
@@ -385,7 +385,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` through `v0.11.13` accept `>=0.1.0 <0.9.0`; later versions accept `>=0.1.0 <0.10.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer; the feature comparison and market briefs need `0.9.0` or newer.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` through `v0.11.13` accept `>=0.1.0 <0.9.0`; `v0.12.0` and newer accept `>=0.1.0 <0.10.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer; the feature comparison and market briefs need `0.9.0` or newer.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.
@@ -460,7 +460,7 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.review.prepare-editor`: verifies the preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task, and for a merged one whether the workspace has the change (`in`, `behind` or `unknown`).
-- `etat-major.proposals.pending`: read-only. Lists the proposal PRs this plugin saved links for (task review, milestone, decision, source review, Brainstorm, and task or feature edits) that are still draft, open or unavailable, or merged but not known to be in the workspace, as `{kind, subject, number, state}` only (plus `workspace: "behind"` or `"unknown"` on a merged one, which lists a task or feature edit changes, and one `repository` name when a row opens its pull request), at most 10 per call and newest first. It reads the saved links and the cached Planning export (it never runs an exporter) and checks each PR through the same verified read-only request as the two status calls above. States are cached in memory for 5 minutes (an unavailable one for 30 seconds) and cleared when a new proposal PR is made; a merge or closing is remembered until the plugin stops, and a merged one is compared with the workspace on each call until its change has arrived. That comparison adds read-only GitHub requests and reads only the record's own files; one that fails reads `unknown`. Answers `{kind:"not-configured"}` without any request when GitHub is not set up and `{kind:"unavailable"}` when it cannot tell.
+- `etat-major.proposals.pending`: read-only. Lists the proposal PRs this plugin saved links for (task review, milestone, decision, source review, Brainstorm, and task or feature edits) that are still draft, open or unavailable, or merged but not known to be in the workspace, as `{kind, subject, number, state}` only (plus `workspace: "behind"` or `"unknown"` on a merged one, which lists a task or feature edit changes, and one `repository` name when a row opens its pull request), at most 10 per call and newest first. It reads the saved links and the cached Planning export (it never runs an exporter) and checks each PR through the same verified read-only request as the two status calls above. States are cached in memory for 5 minutes (an unavailable one for 30 seconds) and cleared when a new proposal PR is made; a merge is remembered until the plugin stops, and a merged one is compared with the workspace on each call until its change has arrived. That comparison adds read-only GitHub requests and reads only the record's own files; one that fails reads `unknown`. Answers `{kind:"not-configured"}` without any request when GitHub is not set up and `{kind:"unavailable"}` when it cannot tell. A PR seen closed is left out, and is checked again after five minutes only when fewer than ten others need a check, so one reopened on GitHub comes back.
 - `etat-major.review.details`: reads the authored criteria for the matched task and shows the reviewer and date when Planning confirms acceptance.
 
 Export results are `{ok:true, data, exportedAt, version}` or `{ok:false, code}` with one of the fixed codes in
@@ -499,7 +499,7 @@ exercised invalid settings and the older-exporter hint.
 
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
-- The Import findings, Link findings and combined draft PR steps against a tagged exporter 0.8.0 (it is not released yet) and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
+- The Import findings, Link findings and combined draft PR steps against the tagged exporter 0.8.0 and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
 - The feature comparison and market briefs against a tagged exporter 0.9.0 (it is not released yet), and the choice of brief kind in a running Paseo client. The runner was checked against a development build of État-major (commit `2e7e40e`, reporting 0.8.0) behind a version shim.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.

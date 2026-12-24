@@ -177,7 +177,7 @@ test("publishing is unavailable without a configuration, a failed preview publis
     const s = await setup({ publish });
     t.after(s.stop);
     const files = parseNewFiles(DECISION_PATCH)!;
-    assert.deepEqual(await s.host.call(decisionCreateDraft.name, { decision: DECISION, revision: "1", digest: newFilesDigest("decision", config, s.root, files) }), { ok: false, code: expected === "pr-closed" ? "github-failed" : expected });
+    assert.deepEqual(await s.host.call(decisionCreateDraft.name, { decision: DECISION, revision: "1", digest: newFilesDigest("decision", config, s.root, files) }), { ok: false, code: expected });
   }
 });
 

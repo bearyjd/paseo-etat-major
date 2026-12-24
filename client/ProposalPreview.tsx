@@ -22,7 +22,7 @@ export function draftFailure(code: Extract<ProposalDraftResult, { ok: false }>["
   switch (code) {
     case "changed": return "The record, the settings or the destination changed since the preview. Preview again before you create a draft.";
     case "base-changed": return "The repository's default branch changed, so nothing was published. Preview again.";
-    case "pr-closed": return "A pull request for this change was closed earlier. Reopen it in GitHub or change what you propose.";
+    case "pr-closed": return "A pull request for this change was already closed or merged. If it was merged, pull the workspace on the host. If it was closed, reopen it on GitHub or change what you propose.";
     case "github-failed": return "GitHub could not complete the request. Nothing was merged. Try again.";
     case "unavailable": return "Draft publishing is not configured.";
     case "failed": return "The draft could not be created. Try again.";

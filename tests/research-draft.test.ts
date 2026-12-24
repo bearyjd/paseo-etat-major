@@ -95,6 +95,31 @@ test("a retry finds the existing PR and a changed branch is detected", async () 
   assert.deepEqual(await createGitHubResearchDraft(config, files, "0008", changed.send), { ok: false, code: "base-changed" });
 });
 
+test("a matching pull request that is closed or merged is reported, not presented as new", async () => {
+  for (const publish of [
+    (send: typeof fetch) => createGitHubResearchDraft(config, files, "0008", send),
+    (send: typeof fetch) => createGitHubDecisionDraft(config, [{ path: "decisions/0003-decision.md", content: "x\n" }], "0003", send),
+  ]) {
+    const gh = mockGitHub();
+    assert.deepEqual(await publish(gh.send), { ok: true, number: 31, head: newCommit });
+    const written = gh.writes.length;
+    const closed: typeof fetch = async (url, input) => {
+      const response = await gh.send(url, input);
+      if (!new URL(String(url)).pathname.endsWith("/pulls")) return response;
+      return Response.json(((await response.json()) as object[]).map((pull) => ({ ...pull, state: "closed" })));
+    };
+    assert.deepEqual(await publish(closed), { ok: false, code: "pr-closed" });
+    assert.ok(gh.writes.slice(written).every((w) => w.path === "/git/trees"), "no branch, commit or pull request is created");
+    // Its branch was deleted, so a new commit was made: the old closed pull request then has another head.
+    const deleted: typeof fetch = async (url, input) => {
+      const response = await closed(url, input);
+      if (!new URL(String(url)).pathname.endsWith("/pulls")) return response;
+      return Response.json(((await response.json()) as { head: object }[]).map((pull) => ({ ...pull, head: { ...pull.head, sha: "9".repeat(40) } })));
+    };
+    assert.deepEqual(await publish(deleted), { ok: false, code: "pr-closed" });
+  }
+});
+
 test("the digest binds the destination, the workspace and every path and content", () => {
   const digest = researchDigest(config, "/ws", files);
   assert.equal(digest, researchDigest({ ...config }, "/ws", files.map((f) => ({ ...f }))));
