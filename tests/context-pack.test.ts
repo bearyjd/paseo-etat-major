@@ -22,10 +22,10 @@ const reply = (r: { stdout?: string; stderr?: string; code?: number; hang?: bool
 const run = (r: Parameters<typeof reply>[0]) => createRunner(harness(reply(r)).deps).taskContext(SETTINGS, TASK);
 
 test("the runner asks for one task's pack with fixed arguments and returns the text unchanged", async () => {
-  const h = harness(reply({ stdout: PACK }), { ...goodEntries(), "/srv/prs.json": { kind: "file" }, "/srv/rel.json": { kind: "file" } });
+  const h = harness(reply({ stdout: PACK }), { ...goodEntries(), "/srv/prs.json": { kind: "file" }, "/srv/rel.json": { kind: "file" }, "/srv/clone": { kind: "dir" } });
   const runner = createRunner(h.deps);
-  assert.deepEqual(await runner.taskContext({ ...SETTINGS, prs: "/srv/prs.json", releases: "/srv/rel.json" }, TASK), { ok: true, text: PACK, escaped: 0, preparedAt: "2026-11-25T10:00:00.000Z" });
-  assert.deepEqual(h.calls[1]!.args, ["task", "context", `task:${TASK}`, `--workspace=${WS}`, "--prs=/srv/prs.json", "--releases=/srv/rel.json"]);
+  assert.deepEqual(await runner.taskContext({ ...SETTINGS, prs: "/srv/prs.json", releases: "/srv/rel.json", repository: "/srv/clone" }, TASK), { ok: true, text: PACK, escaped: 0, preparedAt: "2026-11-25T10:00:00.000Z" });
+  assert.deepEqual(h.calls[1]!.args, ["task", "context", `task:${TASK}`, `--workspace=${WS}`, "--prs=/srv/prs.json", "--releases=/srv/rel.json", "--repo=/srv/clone"]);
   assert.equal(h.calls[1]!.options.shell, false);
   assert.deepEqual(h.fs.written, {}, "nothing is written");
   assert.equal(h.fs.removed.length, 1, "the private directory is removed");
@@ -49,6 +49,7 @@ test("a crash, empty, oversized or unsafe output, a bad input file and bad setti
   for (const bad of ["a\u202eb", "a\u0000b", "a\u200bb", "a\rb"]) assert.deepEqual(await run({ stdout: bad }), { ok: false, code: "unavailable" });
   const h = harness(reply({ stdout: PACK }));
   assert.deepEqual(await createRunner(h.deps).taskContext({ ...SETTINGS, prs: "/srv/none.json" }, TASK), { ok: false, code: "input-invalid" });
+  assert.deepEqual(await createRunner(h.deps).taskContext({ ...SETTINGS, repository: "/srv/none" }, TASK), { ok: false, code: "input-invalid" });
   assert.equal(h.calls.length, 0);
   assert.deepEqual(await createRunner(h.deps).taskContext({ ...SETTINGS, workspace: undefined }, TASK), { ok: false, code: "unavailable" });
   assert.deepEqual(await createRunner(h.deps).taskContext(SETTINGS, "other/0001"), { ok: false, code: "unavailable" }, "only the configured project");

@@ -228,7 +228,7 @@ const ERROR_VIEWS: Record<ErrorCode, View> = {
   VERSION_UNSUPPORTED: host("This etat-major version is not supported.", "Run etat-major --version there and install a version in the range this plugin supports in a venv (user-site packages are not loaded), then tap Try again."),
   DISCOVER_UNSUPPORTED: host("This etat-major version has no Discover export.", "Update etat-major to a version that has export discover (check it with etat-major --version), then tap Try again."),
   WORKSPACE_INVALID: settings("The workspace folder cannot be read.", "Set an absolute path to an existing workspace directory in Settings. If the path is right, the workspace is fixed on the host: run git pull in it there."),
-  INPUT_INVALID: settings("A recorded input file cannot be used.", "In Settings, set absolute paths to readable JSON files of at most 4 MiB in Pull requests file, Releases file or Understand recording, or clear the field."),
+  INPUT_INVALID: settings("A recorded input cannot be used.", "In Settings, set absolute paths to readable JSON files of at most 4 MiB in Pull requests file, Releases file or Understand recording, and to a readable folder in Repository folder, or clear the field."),
   TIMEOUT: host("The export took too long and was stopped.", "Check the workspace size there, then tap Try again."),
   OUTPUT_TOO_LARGE: host("The export was larger than this plugin accepts.", "Reduce the project size or run the export by hand to inspect it."),
   EXPORT_FAILED: host("The export did not finish.", "Run etat-major export planning --json by hand there to see the error, then tap Try again."),

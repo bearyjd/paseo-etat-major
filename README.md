@@ -45,7 +45,7 @@ while the page shows an error; disabled while an export runs; no polling). Disco
 (blocking first), a "possibly stale" banner when the export is older than 15 minutes by the local clock, then one task
 lane at a time under tabs with a count each (Draft, Ready, In progress, Review, Done, Blocked, plus Unrecognised only
 when the payload has a state this plugin does not know). The board opens on the Review lane when a task is in Review, otherwise on the first lane that has tasks; a lane you pick is kept. `In progress` and `Review` stay empty unless the `prs` setting
-names a recorded pull request file (see Recorded inputs below); the plugin never passes `--repo`.
+names a recorded pull request file, or the `repository` setting names a clone with matching task branches or commits (see Recorded inputs below).
 **Needs you** card (`client/NeedsYouCard.tsx`, rows from `client/decision-queue.ts`): at the top of the board, below the banners, it lists the records that need a person, in a fixed order with no scoring. Each row is one tap target (at least 48 high) with the reason first, such as which of the seven evidence items are unverified, then the record title, then the record's id (a task or feature as `netlens/0093`, research and decisions as `0093`, a proposal as `#17`, with the decision date or research finding count when the view already holds it) so rows with the same title can be told apart, then a chip naming the kind of record (Task, Feature, Decision, Research, Proposal or Records error) rather than repeating the reason. It shows the count, how old the export is, the first five rows, and **Show all**. A task row opens that task like a lane row; a records-error row shows its whole message and opens nothing. It lists tasks in Review, merged tasks with no recorded human acceptance, and blocking records errors, and counts blocked tasks in a muted line that opens the Blocked lane. When an evidence source is not connected the card is a warning that says how many, with an Open Settings button, whether or not other rows are listed; an empty list says nothing needs a decision only when every evidence source is connected. The board opens on Review when a task is in review, unless you picked a lane. The card deliberately has no approve, reject, accept, mark-reviewed, dismiss, snooze or seen control, no swipe or drag action, no stored state and no extra request: a row leaves only when the next export no longer matches its rule, and merged work is never shown as accepted. Once the Planning export has settled, the card also loads the Discover export (the same cached `discover.get` the Discover tab uses; a Planning refresh that ran drops that cache, so research and decisions are read again too) and adds decisions still open or postponed, proposed features with no decision, features a decision approved that the record still calls proposed, research not source-reviewed, and reviewed research with an unsourced finding. Exporters run one at a time, so Discover waits for Planning and the changes check, and a BUSY answer is retried once. While it loads the card says "Checking decisions and research."; if it fails it keeps every planning row and says "Decisions and research could not be checked. Try again."; "Nothing needs a decision right now." appears only when Discover loaded, nothing is listed and no evidence source is missing. A decision row opens Discover on that decision; research and feature rows open Discover without a selection. Refresh on Planning re-runs Planning and then loads Discover again. After the Discover load has settled (never before) the card also checks your proposal pull requests with one read-only call, `etat-major.proposals.pending`. A review or milestone proposal PR that is still a draft or open is a row, "Your proposal PR #n is open. Merge it on GitHub, then pull the workspace on the host", and a tap opens that task, or that milestone, where the existing **View review PR** link lives. A decision, source review, Brainstorm, acceptance or dependency proposal is a row too, such as "Your decision proposal PR #n is a draft.", and a tap opens its pull request on GitHub (if that fails, the row shows the address to copy). Each of these rows says that a merged PR is not human acceptance. If the status of one cannot be read, its row says so and never calls it merged or closed. The row goes when the PR is closed. When the PR is merged, the row stays until the workspace on the host has the change: "Your decision proposal PR #n is merged on GitHub. This merged change is not in the workspace yet. Pull the workspace on the host, then tap Refresh.", or a line that says it could not be told. A tap then opens the record in the plugin instead of GitHub (see [Keep the workspace current after a merge](#keep-the-workspace-current-after-a-merge)). When GitHub is not configured there are no such rows and no message. If the check fails the card says, in muted text, "Proposal PR status could not be checked." and does not show the calm text; there is no automatic retry and nothing polls, because the server keeps a PR it could not read for 30 seconds, so a retry made a moment later would read the same answer (Refresh asks once more, and reads that answer too if it comes within 30 seconds). The check is made once per Planning export (and once more after Refresh), not each time you return to the list, so a proposal PR made on another screen shows on the list after the next Refresh. After Refresh on the Discover tab, the card loads the Discover result and the proposals again when you return to Planning. At most 10 proposals are checked per call, newest first; if there are more the card says "List may be incomplete.".
 When a refresh reorders tasks or changes the selected task’s lane, Planning keeps the uniquely identified task open. A task or decision trace can briefly pause the main refresh while its other export loads. The refresh button names the export it is waiting for.
 Tapping a task shows three headed blocks in the order of the three questions. **Why this task** comes first (the feature, its decisions and the cited findings). **What the evidence shows** comes second: a line that says what the count counts (for example "0 of 7 evidence steps verified. Verified: none. Not verified: generated, committed, tested, reviewed, merged, shipped, accepted."), the seven evidence fields each marked verified or not verified (`unverified` is a muted pill, never a percentage), and the human acceptance state with the "Merged is not accepted" line when work is merged. **What still needs a human** comes last: it says that human acceptance is a separate human record and that a merged pull request or a delivered state is not acceptance, then shows the acceptance criteria, and only then the review PR status, the linked session and the **Review task** actions. Features and sources follow on the board. Each error code has one fixed sentence and hint.
@@ -189,13 +189,13 @@ and the [pilot recording](fixtures/README.md#exportspilot-understandjson-recorde
 
 ## Copy a task's context pack
 
-Open a task and choose **Prepare context pack** at the end of the screen. The plugin runs `etat-major task context task:<project>/<id> --workspace=<abs>`, with the same `--prs` and `--releases` files as Planning, and shows the whole Markdown text: goal, acceptance items, linked decisions with the options not chosen, cited research, constraints, evidence so far and open questions. Labels such as `unverified` and `unreviewed` stay in it.
+Open a task and choose **Prepare context pack** at the end of the screen. The plugin runs `etat-major task context task:<project>/<id> --workspace=<abs>`, with the same `--prs`, `--releases` and `--repo` as Planning, and shows the whole Markdown text: goal, acceptance items, linked decisions with the options not chosen, cited research, constraints, evidence so far and open questions. Labels such as `unverified` and `unreviewed` stay in it.
 
 Read it, then choose **Copy context pack** and paste it into a session yourself. The plugin has no action that sends it, writes no file and keeps the text only while it is on screen. État-major hides secrets on a best-effort basis.
 
 - A pack from before the last **Refresh**, or older than 15 minutes, says that it may be out of date and offers **Prepare again**. A change of settings drops it.
 - Characters that cannot be seen, such as the variation selector after some emoji, are written as codes like `\ufe0f` on screen and in the copy, and a warning counts them. They can hide text in a record.
-- `--repo` is not passed, so evidence that needs local Git reads `unverified`, as in Planning.
+- `--repo` is passed only when **Repository folder** is set, as in Planning. Without it, evidence that needs local Git reads `unverified`.
 - It needs an exporter with the `task context` command: État-major 0.9.0 or newer (not released yet). An older one gets a message and the rest of the task screen works as before. The plugin tells by the exporter's own usage error, because a development build can have the command before its version number changes.
 
 ## Open a linked session
@@ -293,7 +293,7 @@ With an exporter that sends milestone `revision` (État-major `v0.6.0` or newer)
 Inside a milestone, a task offers **Edit task acceptance and dependencies** and a feature offers **Edit feature acceptance**. You can add or remove acceptance items, and for a task add or remove dependency task numbers (the blockers Planning derives). **Preview changes** asks État-major's `record propose` for a Git patch, which you can copy. When [draft PR publishing](#create-a-github-draft-pr) is configured, **Create draft PR** also sends that one task or feature file to the configured repository as a draft pull request, on its own `etat-major/task/` or `etat-major/feature/` branch. It needs its own tap after the patch and the repository are shown, and it never merges. The plugin prepares the patch again first and publishes nothing if the record, the edit, the settings or the destination changed, or if the file on GitHub differs from the workspace. A retry resolves to the existing branch and PR; if that PR was closed, it says so. The offer is missing when the plugin cannot confirm that the patch changes only the edited lists of that file; you can still copy the patch. After the next **Refresh** on the Board, **Needs you** lists the PR until its change is in the workspace or it is closed. The form cannot mark work done or record acceptance: État-major refuses a done task and an accepted feature, and only a person records acceptance. It needs an exporter that sends task and feature `revision` (État-major `v0.6.0` or newer), and a changed record is refused as stale.
 
 ## Recorded inputs
-The pull request and release inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
+The pull request, release and repository inputs are optional. Record the files by hand on the host, in a checkout of the project's repository, with the commands from
 the etat-major ProgressEvidence documentation (write `[]` for an empty recording):
 
     gh pr list --state all --limit 1000 --json number,title,body,state,isDraft,mergedAt,headRefName,reviewDecision,statusCheckRollup,mergeCommit > <dir>/prs.json
@@ -307,9 +307,21 @@ issues banner and that source shows `invalid`.
 
 - `prs`: unless a task is blocked or done, a draft open pull request linked to it puts it In progress, and a ready or
   merged one puts it in Review.
-- `releases`: limited. A release proves `shipped` only through local Git tags, which need `--repo`, and the plugin never
-  passes it. So this setting only sets the Releases source status (and reports a bad file);
-  `shipped` stays `unverified`.
+- `releases`: a release proves `shipped` only together with the repository's local Git tags. On its own this setting
+  only sets the Releases source status (and reports a bad file); `shipped` stays `unverified` until `repository` is set.
+- `repository`: off by default. The absolute path of a clone of the project's repository on the host, passed as
+  `--repo=<abs>`. État-major reads its commits, branches and tags, and never changes it. This gives:
+  - `shipped`, when the tag of a recorded, published release contains the merge commit of a recorded pull request for
+    the task. It needs `prs`, `releases` and the tag in the clone.
+  - `committed` for commits linked to the task: by a `Task: <project>/<id>` trailer, a local branch named like
+    `task/<project>-<id>-<words>`, or a recorded pull request.
+  - `merged` for such a commit only when it is on the clone's default branch. A task branch alone never proves a merge,
+    but it can move the task to In progress, and a merged commit can move it to Review.
+
+  The plugin never fetches, so run `git fetch --tags` in the clone yourself, record the files again, then tap Refresh. The
+  folder must be the top of a normal clone or a linked worktree, not a bare repository or a folder inside one. A path that
+  is not a readable folder gives `INPUT_INVALID`. A folder that État-major cannot use as a repository still exports: the
+  Local Git source shows `invalid` and the issues banner says so. Discover never reads it.
 
 ## Keep the workspace current after a merge
 
@@ -330,8 +342,8 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 1. Install from a tag via `git:`; `paseo plugin ls` shows it running; no smoke plugin left.
 2. Sidebar row visible (phone: open the sidebar first); tapping it opens Planning.
 3. Unconfigured: a clear `NOT_CONFIGURED` hint. Bad exe path, `/bin/sh`, a writable copy: `EXE_INVALID`.
-4. Configured: features, tasks, sources and evidence match `etat-major export planning --json` run by hand (never with
-   `--repo`; with the same `--prs` and `--releases` as the settings). With `prs` empty, In progress and Review show
+4. Configured: features, tasks, sources and evidence match `etat-major export planning --json` run by hand (with
+   the same `--prs`, `--releases` and `--repo` as the settings). With `prs` and `repository` empty, In progress and Review show
    none; with a recorded pull request file the linked tasks appear there; with a releases file the Releases source shows
    `recorded`. A wrong file path: `INPUT_INVALID`.
 5. Refresh after editing a task file and `git pull`: the change shows after Refresh; nothing refreshes without a tap.
@@ -429,6 +441,7 @@ Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), 
 - `workspace`: clean absolute path to the workspace directory.
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
 - `prs`, `releases` (optional): clean absolute paths to recorded JSON files; empty means the flag is not passed.
+- `repository` (optional): clean absolute path to a local clone of the project's repository; empty means `--repo` is not passed.
 - `understand` (optional): clean absolute path to a regular Understand JSON file, up to 4 MiB. Leave it empty to show declarations from Planning alone.
 - `editorRepository`, `editorWorkspacePath` (optional): a public GitHub repository and its repository-relative workspace folder.
 Settings reject relative filesystem paths, parent directory segments and invalid IDs. Rejection messages omit the supplied value.

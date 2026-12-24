@@ -41,6 +41,7 @@ The features first planned for after the pilot were built early, at the maintain
 | Follow every proposal | [#155](https://github.com/bearyjd/paseo-etat-major/pull/155) | Live GitHub status in **Needs you** |
 | Say when a merged change is not in the workspace yet | [#156](https://github.com/bearyjd/paseo-etat-major/pull/156) | One real merge, pull and refresh |
 | Start a proposal from a reviewed finding | [#157](https://github.com/bearyjd/paseo-etat-major/pull/157) | One real finding taken to a patch in a running Paseo app |
+| Optional **Repository folder**, so a task can show that it was shipped. A maintainer-approved exception to the freeze, after the pilot runs missed a release. | [#165](https://github.com/bearyjd/paseo-etat-major/pull/165) | A real project with its own clone and recordings |
 | Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | A check against a tagged État-major 0.9.0 |
 
 ## Next: act on what the pilot shows

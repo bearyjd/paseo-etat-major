@@ -37,11 +37,11 @@ export const MIN_REFRESH_MS = 5000;
 export const PROPOSAL_TTL_MS = 5 * 60_000;
 export const PROPOSAL_FAILED_TTL_MS = 30_000;
 
-type Values = { executable?: string | undefined; workspace?: string | undefined; project?: string | undefined; prs?: string | undefined; releases?: string | undefined; understand?: string | undefined };
+type Values = { executable?: string | undefined; workspace?: string | undefined; project?: string | undefined; prs?: string | undefined; releases?: string | undefined; repository?: string | undefined; understand?: string | undefined };
 type Configured = Values & { executable: string; workspace: string; project: string };
 
 // Identifies the configured values as a whole; null when settings are incomplete.
-const keyOf = (v: Values | undefined): string | null => (!v?.executable || !v.workspace || !v.project ? null : [v.executable, v.workspace, v.project, v.prs ?? "", v.releases ?? "", v.understand ?? ""].join("\0"));
+const keyOf = (v: Values | undefined): string | null => (!v?.executable || !v.workspace || !v.project ? null : [v.executable, v.workspace, v.project, v.prs ?? "", v.releases ?? "", v.repository ?? "", v.understand ?? ""].join("\0"));
 
 interface GitHubReview {
   readConfig: typeof readGitHubConfig;
@@ -153,7 +153,7 @@ export function createPlugin(
   const planning = cachedView(
     (v) => keyOf(v)!,
     async (v) => {
-      const result = await runner.exportPlanning({ executable: v.executable, workspace: v.workspace, project: v.project, prs: v.prs, releases: v.releases });
+      const result = await runner.exportPlanning({ executable: v.executable, workspace: v.workspace, project: v.project, prs: v.prs, releases: v.releases, repository: v.repository });
       if (!result.ok || !v.understand) return result;
       return { ...result, architectureEvidence: await readUnderstandRecording(v.understand, v.project) };
     },

@@ -74,11 +74,13 @@ test("SECURITY.md states the final trust points", () => {
   assert.doesNotMatch(security, /\bplanned\b/i);
 });
 
-test("README says what fills In progress and Review, and what is still never passed", () => {
+test("README says what fills In progress and Review, and that the repository is only passed when it is set", () => {
   assert.match(readme, /`In progress` and `Review` stay empty unless the `prs` setting/);
-  assert.match(readme, /never passes `--repo`/);
+  assert.match(readme, /`repository`: off by default/);
+  assert.match(readme, /--repo=<abs>/);
+  assert.match(security, /\*\*Repository folder\*\* is optional and off by default/);
   assert.match(readme, /--releases=<abs>/);
-  assert.match(readme, /`shipped` stays `unverified`/);
+  assert.match(readme, /`shipped` stays `unverified` until `repository` is set/);
   assert.doesNotMatch(readme, /no releases setting/i);
   assert.match(readme, /--prs=<abs>/);
   assert.match(readme, /never fetches/i);

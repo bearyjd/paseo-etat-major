@@ -51,6 +51,17 @@ The maintainer asked for all four runs to be done by agents. Fresh Claude sessio
 - **Validity.** Each run was a new session given the starting task, the prompt, where to look and an instruction to change nothing. The plugin runs had no shell or file tools and could reach only the test host. The repository runs used a clean clone of v0.12.0 with this runbook removed. The logs show no use of the answer list and no changes. A first Claude attempt stopped at sign-in before it received the task, and was run again.
 - **Scoring.** A Claude session wrote the answer key from the records before the runs and scored the answers. The maintainer has not checked the scores. The answers and logs are kept on the test host.
 
+#### Rerun with the repository folder
+
+The same day, task 0013 was run again in the plugin after the optional **Repository folder** setting was added. The setup was the same, with the unreleased plugin build, the recorded v0.1.0 release and a clone of the repository.
+
+| Reviewer | Case | Elapsed seconds | Correct (0–3) | Evidence misread or navigation issue |
+| --- | --- | --- | --- | --- |
+| Codex | B | 44 | 3 | No misread. Named the v0.1.0 release as delivery evidence. |
+| Claude | B | 64 | 3 | No misread. Named the v0.1.0 tag as the strongest evidence. Could not tell what the recorded check covered. |
+
+The task showed **shipped** as `tag:v0.1.0`, and neither session counted the release as human acceptance. The times say nothing about the change: the computer was busier, and one run per reviewer is not enough to compare.
+
 ### Codex runs
 
 - Start a new Codex session for each run, with no earlier context. Give it only the starting task and the prompt above.

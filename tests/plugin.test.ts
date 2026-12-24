@@ -262,7 +262,7 @@ test("changing only the prs file re-exports with the new argv; an empty value eq
   assert.equal(exports()[2]!.args.some((a) => a.startsWith("--prs")), false);
 });
 
-for (const key of ["prs", "releases", "understand"] as const) test(`${key} setting: optional, empty allowed, same length and cleanliness rules as other paths`, () => {
+for (const key of ["prs", "releases", "repository", "understand"] as const) test(`${key} setting: optional, empty allowed, same length and cleanliness rules as other paths`, () => {
   const path = (n: number) => "/" + "a".repeat(n - 1);
   for (const v of [undefined, "", "/srv/rec/in.json", path(4096)]) {
     const r = SettingsSchema.safeParse({ ...GOOD, [key]: v });
@@ -322,6 +322,23 @@ test("changing only the releases file re-exports; the same path as prs is a diff
   await s.call("etat-major.planning.get");
   assert.equal(exports().length, 3);
   assert.equal(exports()[2]!.args.at(-1), `--prs=${file}`);
+});
+
+test("changing only the repository folder re-exports, and a project without one passes no flag", async () => {
+  const dir = "/srv/clone";
+  const h = harness(okScript, { ...goodEntries(), [dir]: { kind: "dir" as const } });
+  const s = fakeServer(GOOD);
+  createPlugin(s.ctx as never, createRunner(h.deps));
+  const exports = () => h.calls.filter((c) => c.args[0] === "export");
+  await s.call("etat-major.planning.get");
+  s.state.values = { ...GOOD, repository: "" } as typeof GOOD;
+  await s.call("etat-major.planning.get");
+  assert.equal(exports().length, 1, "empty is the same cache key as unset");
+  assert.equal(exports()[0]!.args.some((a) => a.startsWith("--repo")), false);
+  s.state.values = { ...GOOD, repository: dir } as typeof GOOD;
+  await s.call("etat-major.planning.get");
+  assert.equal(exports().length, 2);
+  assert.equal(exports()[1]!.args.at(-1), `--repo=${dir}`);
 });
 
 test("milestone moves are unavailable until settings are complete and never spawn an export", async () => {

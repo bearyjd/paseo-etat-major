@@ -10,6 +10,6 @@ disposable `git archive` of that commit, then État-major v0.3.0 exported Unders
 as both the source and Floorplan revision. The Floorplan inputs name the nodes in the
 [capture description](../fixtures/README.md#exportspilot-understandjson-recorded). Trail was omitted.
 
-Use this directory as the workspace and `prs.json` here as the recorded pull request file. Start reviewers from either task. Both PRs are merged and both tasks are awaiting the pilot's human acceptance. The [pilot runbook](../docs/TRACE-PILOT.md) describes the comparison.
+Use this directory as the workspace and `prs.json` here as the recorded pull request file. To show that both tasks shipped in v0.1.0, also set [`releases.json`](releases.json) as **Releases file** and a clone of this repository, with its tags, as **Repository folder**. Start reviewers from either task. Both PRs are merged and both tasks are awaiting the pilot's human acceptance. The [pilot runbook](../docs/TRACE-PILOT.md) describes the comparison.
 
 Use the [current deployment guide](../README.md#deployment-host) to install the plugin and exporter for a new run. The versions above describe the recordings in this directory. The [research-to-roadmap pilot](../docs/TRACE-PILOT.md#run-the-research-to-roadmap-pilot) is a separate exercise and uses the v0.9.0 brief workflow.

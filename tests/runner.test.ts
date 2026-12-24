@@ -365,6 +365,37 @@ test("exact argv with a recorded releases file alone, and with both files in fix
   }
 });
 
+test("the repository folder is passed as --repo with its realpath, after the recorded files", async () => {
+  const dirs = { "/srv/clone": { kind: "dir" as const }, "/srv/current": { kind: "link" as const, target: "/srv/clone" } };
+  for (const [settings, flags] of [
+    [{ repository: "/srv/clone" }, ["--repo=/srv/clone"]],
+    [{ repository: "/srv/current", releases: RELEASES, prs: PRS }, [`--prs=${PRS}`, `--releases=${RELEASES}`, "--repo=/srv/clone"]],
+    [{ repository: "" }, []],
+  ] as const) {
+    const h = harness(okScript, withBoth(dirs));
+    assert.equal((await createRunner(h.deps).exportPlanning({ ...SETTINGS, ...settings })).ok, true);
+    assert.deepEqual(h.calls.at(-1)!.args, [...BASE_ARGS, ...flags]);
+  }
+});
+
+test("a repository that is not a readable folder is INPUT_INVALID before any spawn", async () => {
+  const h = harness(okScript, withBoth({ "/srv/locked": { kind: "dir", readable: false } }));
+  for (const repository of ["/srv/none", "/srv/locked", PRS, "clone", "/srv/../clone"]) {
+    assert.deepEqual(await createRunner(h.deps).exportPlanning({ ...SETTINGS, prs: PRS, repository }), { ok: false, code: "INPUT_INVALID" }, repository);
+  }
+  assert.equal(h.calls.length, 0);
+});
+
+test("single-flight keeps an export with a repository apart from one without", async () => {
+  const h = harness((c) => (c.args[0] === "--version" ? { stdout: "etat-major 0.1.0\n" } : { hang: true }), withBoth({ "/srv/clone": { kind: "dir" } }));
+  const runner = createRunner(h.deps);
+  const a = runner.exportPlanning({ ...SETTINGS, repository: "/srv/clone" });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await runner.exportPlanning(SETTINGS), { ok: false, code: "BUSY" });
+  h.calls.at(-1)!.cb(null, FIXTURE, "");
+  assert.equal((await a).ok, true);
+});
+
 test("a symlinked releases file is passed as its realpath", async () => {
   const h = harness(okScript, withBoth({ "/srv/rel.json": { kind: "link", target: RELEASES } }));
   await createRunner(h.deps).exportPlanning({ ...SETTINGS, releases: "/srv/rel.json" });

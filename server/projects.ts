@@ -47,8 +47,8 @@ async function discover(folder: PaseoProjectFolder): Promise<ProjectChoice[]> {
     if (dir === null || !isInside(dir, root)) continue;
     const ids = await projectsIn(dir, sub === "");
     if (ids.length === 0) continue;
-    // Recorded pull request, release and architecture files are evidence: a person names them in
-    // Settings. They are never picked up from a repository just because they are there.
+    // Recorded pull request, release and architecture files and the repository folder are evidence: a person names
+    // them in Settings. They are never picked up just because they are there.
     const name = sanitizeText(folder.name, CAPS.title);
     return ids.map((project) => ({ project, name, workspace: dir, root: folder.rootPath }));
   }
@@ -68,8 +68,8 @@ export async function listProjects(folders: readonly PaseoProjectFolder[], setti
     const key = `${real}\0${saved.project}`;
     if (choices.has(key)) continue;
     const match = found.find((c) => c.workspace === real && c.project === saved.project);
-    const { workspace, project, prs, releases, understand, editorRepository, editorWorkspacePath } = saved;
-    const extras = Object.fromEntries(Object.entries({ prs, releases, understand, editorRepository, editorWorkspacePath }).filter(([, v]) => v));
+    const { workspace, project, prs, releases, repository, understand, editorRepository, editorWorkspacePath } = saved;
+    const extras = Object.fromEntries(Object.entries({ prs, releases, repository, understand, editorRepository, editorWorkspacePath }).filter(([, v]) => v));
     choices.set(key, { project, workspace, name: match?.name ?? project, root: match?.root ?? null, ...extras });
   }
   for (const c of [...found.filter((f) => f.records !== false), ...found.filter((f) => f.records === false)]) {

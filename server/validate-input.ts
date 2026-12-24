@@ -31,6 +31,13 @@ export async function validateWorkspace(path: unknown, deps: { fs: FsLike }): Pr
   }
 }
 
+// The repository a person named for Git evidence: a readable directory, passed on as its realpath. Whether it holds a
+// usable repository is the exporter's check, and it reports that as an issue instead of failing. Never throws.
+export async function validateRepository(path: unknown, deps: { fs: FsLike }): Promise<InputFileCheck> {
+  const dir = await validateWorkspace(path, deps);
+  return dir.ok ? dir : { ok: false, code: "INPUT_INVALID" };
+}
+
 // A recorded input: a clean absolute path whose realpath is a readable regular file within the size cap.
 // The realpath is what gets passed on, because the exporter refuses symlinks. Never throws.
 export async function validateInputFile(path: unknown, deps: { fs: FsLike }): Promise<InputFileCheck> {

@@ -9,7 +9,7 @@ import { PERMISSION_FIX_TEMPLATE } from "./view-model.ts";
 import type { Styles } from "./styles.ts";
 
 type Draft = {
-  executable?: string; workspace?: string; project?: string; prs?: string; releases?: string; understand?: string;
+  executable?: string; workspace?: string; project?: string; prs?: string; releases?: string; repository?: string; understand?: string;
   editorRepository?: string; editorWorkspacePath?: string;
 };
 type Field = keyof Draft;
@@ -19,7 +19,7 @@ type Field = keyof Draft;
 function clean(draft: Draft, base: Draft & { remembered?: unknown }): Draft {
   const merged = { ...base, ...draft };
   const out: Draft & { remembered?: unknown } = base.remembered ? { remembered: base.remembered } : {};
-  for (const k of ["executable", "workspace", "project", "prs", "releases", "understand", "editorRepository", "editorWorkspacePath"] as const) {
+  for (const k of ["executable", "workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath"] as const) {
     const v = merged[k]?.trim();
     if (v) out[k] = v;
   }
@@ -57,6 +57,7 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
           <SettingsInput label="Project" hint="Project id: lowercase letters, digits and dashes." initialValue={base.project ?? ""} onChangeText={set("project")} />
           <SettingsInput label="Pull requests file" hint="Optional. Absolute path to a recorded pull request JSON file." initialValue={base.prs ?? ""} onChangeText={set("prs")} />
           <SettingsInput label="Releases file" hint="Optional. Absolute path to a recorded releases JSON file." initialValue={base.releases ?? ""} onChangeText={set("releases")} />
+          <SettingsInput label="Repository folder" hint="Optional. Absolute path to a local clone of the project's repository. État-major reads its Git history and tags to show what was committed and shipped." initialValue={base.repository ?? ""} onChangeText={set("repository")} />
           <SettingsInput label="Understand recording" hint="Optional. Absolute path to a saved État-major Understand JSON export." initialValue={base.understand ?? ""} onChangeText={set("understand")} />
         </SettingsCard>
       </SettingsSection>
