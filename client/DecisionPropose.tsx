@@ -7,7 +7,7 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { codesNote } from "../shared/unseen.ts";
 import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
-import { sendDecisionPrompt, type PendingDecision } from "./research-send.ts";
+import { findDecisionTarget, sendDecisionPrompt, type DecisionTarget, type PendingDecision } from "./research-send.ts";
 import { ANSWER_LIMIT, candidates, decisionDraft, evidenceWarning, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { usePlanningFeatures } from "./planning-features.ts";
@@ -39,6 +39,8 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   const [pending, setPending] = useState<PendingDecision | null>(null);
   const [sessionNote, setSessionNote] = useState("");
   const [sending, setSending] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [target, setTarget] = useState<DecisionTarget | null>(null);
   useEffect(() => () => { generation.current = null; }, []);
   const planningFeatures = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
   const features = planningFeatures.length ? candidates(planningFeatures, discover) : [];
@@ -88,6 +90,8 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     generation.current = null;
     setPending(null);
     setSending(false);
+    setLooking(false);
+    setTarget(null);
     setSessionNote("");
   }
 
@@ -100,16 +104,35 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     setOpen(true);
   }
 
-  // Sends the prompt on screen, once per tap. It is not offered again while an answer to it can still be checked.
-  async function sendPrompt(draft: DecisionDraft) {
+  // Looks for the labelled session once per tap and names it. Send prompt is offered only after that.
+  async function lookup() {
+    if (!agents || generation.current || busy.current) return;
+    const id = Symbol();
+    generation.current = id;
+    setLooking(true);
+    setSessionNote("");
+    try {
+      const found = await findDecisionTarget(agents, project);
+      if (generation.current !== id) return;
+      if (found.ok) setTarget(found.target);
+      else setSessionNote(found.error);
+    } catch {
+      if (generation.current === id) setSessionNote("Could not look for the research session. Try again.");
+    } finally {
+      if (generation.current === id) { generation.current = null; setLooking(false); }
+    }
+  }
+
+  // Sends the prompt on screen to the session on screen, once per tap. It is not offered again while an answer to it can still be checked.
+  async function sendPrompt(draft: DecisionDraft, to: DecisionTarget) {
     if (!agents || !draft.prompt || generation.current || busy.current) return;
     const id = Symbol();
     generation.current = id;
     const active = () => generation.current === id;
     setSending(true);
-    setSessionNote("Looking for the labelled research session…");
+    setSessionNote("Sending the prompt…");
     try {
-      const sent = await sendDecisionPrompt(agents, project, draft, active);
+      const sent = await sendDecisionPrompt(agents, project, draft, to, active);
       if (!active()) return;
       if (sent.ok) {
         setPending(sent);
@@ -123,7 +146,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
       generation.current = null;
       setSessionNote("Could not confirm delivery. Check the session before sending again.");
     } finally {
-      if (active() || generation.current === null) setSending(false);
+      if (active() || generation.current === null) { setSending(false); setTarget(null); }
     }
   }
 
@@ -227,7 +250,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
             <Text style={styles.text.warning}>Discover cannot show all decision links. Check the feature’s decisions before writing a new one.</Text>
           ) : null}
           {agents && features.length ? (
-            <Text style={styles.text.muted}>{`Draft decision opens a form with a prompt that holds the feature and its reviewed findings. Send prompt then sends it to the session labelled etat-major-research=${project}. Nothing is sent before that tap.`}</Text>
+            <Text style={styles.text.muted}>{`Draft decision opens a form with a prompt that holds the feature and its reviewed findings. Send to session then names the session labelled etat-major-research=${project}. Nothing is sent until you tap Send prompt.`}</Text>
           ) : null}
           {features.map(feature => (
             <View key={feature.linkId} style={styles.tight}>
@@ -255,10 +278,19 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
               <Text style={styles.text.strong}>Draft the recommendation</Text>
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
               {codes ? <Text accessibilityRole="alert" style={styles.text.warningStrong}>{codes}</Text> : null}
-              {agents && !pending ? (
+              {agents && !pending && !target ? (
                 <>
-                  <Text style={styles.text.muted}>{`Send prompt sends exactly the text above to the session labelled etat-major-research=${project}, where your own login runs it.`}</Text>
-                  <Button styles={styles} label={sending ? "Sending prompt" : "Send prompt"} disabled={sending || working} onPress={() => void sendPrompt(source)} />
+                  <Text style={styles.text.muted}>{`Send to session finds the session labelled etat-major-research=${project} and shows it here. It sends nothing.`}</Text>
+                  <Button styles={styles} label={looking ? "Looking for session" : "Send to session"} disabled={looking || working} onPress={() => void lookup()} />
+                </>
+              ) : null}
+              {agents && !pending && target ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.text.body}>{`Target: ${target.title ? `${target.title} (${target.agentId})` : target.agentId}. Send prompt sends exactly the text above. Your own login in that session runs it. The message waits for any running turn to end.`}</Text>
+                  <View style={styles.row}>
+                    <Button styles={styles} label={sending ? "Sending prompt" : "Send prompt"} disabled={sending || working} onPress={() => void sendPrompt(source, target)} />
+                    <Button styles={styles} label="Cancel" disabled={sending} onPress={clearSession} />
+                  </View>
                 </>
               ) : null}
               {sessionNote ? <Text accessibilityLiveRegion="polite" style={styles.text.body}>{sessionNote}</Text> : null}
