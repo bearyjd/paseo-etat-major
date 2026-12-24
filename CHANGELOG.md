@@ -4,7 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
-## 0.12.0 (2026-12-23)
+## 0.12.0 (2026-12-24)
 
 - **A project brief can no longer carry text you cannot see.** Variation selectors, Hangul fillers and other characters that draw nothing are now written as codes such as `\ufe0f` in the preview, the copy and the text that is sent, with a note that counts them. Before, a brief could hold a hidden instruction that was copied or sent without showing on screen. The decision prompt gets the same treatment, and a pasted or read decision answer with such a character is refused. The shared check, which the task context pack also uses, now covers U+2065 and U+FFF0 to U+FFF8 too. A brief that grows past 128 KiB in UTF-8 with its codes is refused as too large. The 64 KiB limit on a context pack now counts UTF-8 bytes too.
 - **Draft decision no longer sends by itself.** It opens the form with the full prompt, and **Send prompt** sends exactly that text on its own tap. Before, the one tap on **Draft decision** sent the prompt before it was on screen.
