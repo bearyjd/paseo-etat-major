@@ -311,10 +311,12 @@ issues banner and that source shows `invalid`.
   only sets the Releases source status (and reports a bad file); `shipped` stays `unverified` until `repository` is set.
 - `repository`: off by default. The absolute path of a clone of the project's repository on the host, passed as
   `--repo=<abs>`. État-major reads its commits, branches and tags, and never changes it. This gives:
-  - `shipped`, when a recorded release's tag contains the merge commit of a recorded pull request for the task. It needs
-    `prs`, `releases` and the tag in the clone.
-  - `committed` and `merged` for commits that name the task: a `Task: <project>/<id>` line at the end of the message, a
-    `task/<project>/<id>` branch, or a recorded pull request. Such a branch or commit can also move the task to In progress or Review.
+  - `shipped`, when the tag of a recorded, published release contains the merge commit of a recorded pull request for
+    the task. It needs `prs`, `releases` and the tag in the clone.
+  - `committed` for commits linked to the task: by a `Task: <project>/<id>` trailer, a local branch named like
+    `task/<project>-<id>-<words>`, or a recorded pull request.
+  - `merged` for such a commit only when it is on the clone's default branch. A task branch alone never proves a merge,
+    but it can move the task to In progress, and a merged commit can move it to Review.
 
   The plugin never fetches, so run `git fetch --tags` in the clone yourself, record the files again, then tap Refresh. The
   folder must be the top of a normal clone or a linked worktree, not a bare repository or a folder inside one. A path that
@@ -341,7 +343,7 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 2. Sidebar row visible (phone: open the sidebar first); tapping it opens Planning.
 3. Unconfigured: a clear `NOT_CONFIGURED` hint. Bad exe path, `/bin/sh`, a writable copy: `EXE_INVALID`.
 4. Configured: features, tasks, sources and evidence match `etat-major export planning --json` run by hand (with
-   the same `--prs`, `--releases` and `--repo` as the settings). With `prs` empty, In progress and Review show
+   the same `--prs`, `--releases` and `--repo` as the settings). With `prs` and `repository` empty, In progress and Review show
    none; with a recorded pull request file the linked tasks appear there; with a releases file the Releases source shows
    `recorded`. A wrong file path: `INPUT_INVALID`.
 5. Refresh after editing a task file and `git pull`: the change shows after Refresh; nothing refreshes without a tap.
