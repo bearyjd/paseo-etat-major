@@ -10,10 +10,11 @@ import type { WalkStyles } from "./styles.ts";
 export function CiteCard({ styles, cite, full }: { styles: WalkStyles; cite: Citation; full: boolean }) {
   if (!full) return <Text style={styles.text.muted}>{`Cites ${cite.ref}. Close brainstorm returns to this finding.`}</Text>;
   return (
-    <View style={cite.unsourced ? styles.cardWarning : styles.card}>
+    <View style={cite.unsourced || cite.reviewWarning !== null ? styles.cardWarning : styles.card}>
       <Text style={styles.text.heading}>{`Cites ${cite.ref}`}</Text>
       <Text style={styles.text.muted}>{`From reviewed research: ${cite.title}`}</Text>
       <Text style={styles.text.body}>{cite.text}</Text>
+      {cite.reviewWarning === null ? null : <Text style={styles.text.warning}>{`${cite.reviewWarning} Close brainstorm and check the record before you rely on it.`}</Text>}
       {cite.unsourced ? <Text style={styles.text.warning}>This finding is unsourced: it has no source URL and date.</Text> : null}
       {cite.sourceUrl === null ? null : <Text selectable style={styles.text.muted}>{cite.sourceUrl}</Text>}
       {cite.sourceDate === null ? null : <Text style={styles.text.muted}>{`Source date ${cite.sourceDate}`}</Text>}

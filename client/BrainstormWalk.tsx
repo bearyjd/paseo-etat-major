@@ -11,7 +11,7 @@ import { ApproachesStep, BriefStep, ContextStep, ProposalStep, QuestionsStep, Ra
 import { STEPS, STEP_LINES, emptyDraft, hasDraft, notesText, recordHint, type Draft } from "./brainstorm-model.ts";
 import { Button } from "./controls.tsx";
 import { CiteCard, FindingDraftForm } from "./FindingDraft.tsx";
-import { emptyForm, hasForm, patchCites, proposalCites, staleCitation, suggestedIds, type Citation, type DraftForm } from "./finding-draft.ts";
+import { emptyForm, freshWarning, hasForm, patchCites, proposalCites, staleCitation, suggestedIds, type Citation, type DraftForm } from "./finding-draft.ts";
 import { FollowNote, NextSteps } from "./NextSteps.tsx";
 import { buildDiscoverVm, discoverErrorView } from "./discover-view-model.ts";
 import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links } from "./research-links.ts";
@@ -165,10 +165,18 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
   }
 
   // Runs the Discover export again (a refresh may answer from the cache), because the record can change while the draft is written. Null when the finding still stands.
-  async function citationProblem(current: Citation): Promise<string | null> {
+  // A new review warning goes on the citation, which is shown beside the patch. Before a publish it also stops that tap, so that it is read first.
+  async function citationProblem(current: Citation, publishing = false): Promise<string | null> {
     try {
       const fresh = await checkDiscover({});
-      return fresh.ok ? staleCitation(buildDiscoverVm(fresh), current) : CITE_UNCHECKED;
+      if (!fresh.ok) return CITE_UNCHECKED;
+      const vm = buildDiscoverVm(fresh);
+      const stale = staleCitation(vm, current);
+      if (stale !== null) return stale;
+      const warning = freshWarning(vm, current);
+      if (warning === current.reviewWarning) return null;
+      setCite((now) => (now === current ? { ...current, reviewWarning: warning } : now));
+      return publishing && warning !== null ? `${warning} Check it, then tap Create draft PR again to go on.` : null;
     } catch {
       return CITE_UNCHECKED;
     }
@@ -299,7 +307,7 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
     setDraftNotice("");
     const asked = edition.current;
     try {
-      const problem = cite ? await citationProblem(cite) : null;
+      const problem = cite ? await citationProblem(cite, true) : null;
       if (edition.current !== asked) return;
       if (problem !== null) return setDraftNotice(`${problem} Nothing was published.`);
       const reply = await createDraft({ answer: current.answer, proposal: current.proposal, researchId: current.research, revision: accepted.revision, digest: current.offer.digest });

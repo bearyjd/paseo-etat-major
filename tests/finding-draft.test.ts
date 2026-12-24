@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildDiscoverVm } from "../client/discover-view-model.ts";
-import { citationFor, emptyForm, formProposal, patchCites, proposalCites, recordBlock, staleCitation, suggestedIds, type Citation } from "../client/finding-draft.ts";
+import { citationFor, emptyForm, formProposal, freshWarning, patchCites, proposalCites, recordBlock, staleCitation, suggestedIds, type Citation } from "../client/finding-draft.ts";
 import { buildPlanningVm } from "../client/view-model.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
@@ -71,4 +71,21 @@ test("the form names what is missing, and joins lines because État-major takes 
   assert.ok(built.ok);
   assert.deepEqual(JSON.parse(built.text), { milestones: [], features: [{ id: "0042", title: 'A "b" c', problem: "p", outcome: "o", research: ["research:0001#f1"] }] });
   assert.ok(proposalCites(built.text, cite()));
+});
+
+const COMMIT = "a".repeat(40);
+const same = { state: "unchanged" as const, reason: null, commit: COMMIT, uncommitted: false, diff: [], omitted_lines: 0 };
+const altered = { ...same, state: "changed" as const, diff: ["-a", "+b"] };
+const unknown = { ...same, state: "unverified" as const, reason: "not-committed" as const, commit: null };
+
+test("a finding of a record that changed after its review, or that Git cannot vouch for, still gives a citation but warns", () => {
+  for (const [changes, expected] of [[altered, /changed after its review/], [unknown, /could not be verified/], [same, null], [undefined, null]] as const) {
+    const vm = edited({ review_changes: changes });
+    const c = citationFor(vm, vm.research[0]!, vm.research[0]!.findings[0]!)!;
+    if (expected === null) assert.equal(c.reviewWarning, null);
+    else assert.match(c.reviewWarning!, expected);
+    assert.equal(freshWarning(vm, cite()), c.reviewWarning);
+    assert.equal(staleCitation(vm, cite()), null, "a warning is not a refusal");
+  }
+  assert.equal(freshWarning(vmOf([]), cite()), null);
 });

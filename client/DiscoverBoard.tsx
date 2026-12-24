@@ -131,7 +131,12 @@ function ResearchDetail({ styles, vm, row, citedBy, review, onDraft, returned, o
           {f.sourceUrl === null ? null : <Text selectable style={styles.text.muted}>{f.sourceUrl}</Text>}
           {f.sourceDate === null ? null : <Text style={styles.text.muted}>{`Source date ${f.sourceDate}`}</Text>}
           {onDraft && blocked === null ? (cite
-            ? <Button styles={styles} tall label="Draft from this finding" accessibilityLabel={`Draft a feature or milestone from finding ${f.id}`} onPress={() => onDraft(cite)} />
+            ? (
+              <>
+                {cite.reviewWarning === null ? null : <Text style={styles.text.warning}>{cite.reviewWarning}</Text>}
+                <Button styles={styles} tall label="Draft from this finding" accessibilityLabel={`Draft a feature or milestone from finding ${f.id}`} onPress={() => onDraft(cite)} />
+              </>
+            )
             : <Text style={styles.text.warning}>This finding's id is not usable or not unique in the record, so it cannot start a draft.</Text>) : null}
         </View>
         );

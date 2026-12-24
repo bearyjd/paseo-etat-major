@@ -1,5 +1,6 @@
 import type { DiscoverVm, FindingRow, ResearchRow } from "./discover-view-model.ts";
 import { findOne, localId, researchTarget } from "./links.ts";
+import { reviewWarning } from "./review-changes-model.ts";
 import type { PlanningVm } from "./view-model.ts";
 
 // Starting a brainstorm from one reviewed finding. Pure: who may start one, whether the finding is still what the person
@@ -15,6 +16,8 @@ export interface Citation {
   readonly unsourced: boolean;
   readonly sourceUrl: string | null;
   readonly sourceDate: string | null;
+  // Set when the review of its record may not cover this text. It warns and does not block.
+  readonly reviewWarning: string | null;
 }
 
 /** Why no finding of this record can start a draft, or null when they can. */
@@ -32,6 +35,7 @@ export function citationFor(vm: DiscoverVm, row: ResearchRow, finding: FindingRo
   return {
     ref: `research:${row.linkId}#${finding.linkId}`, researchId: row.linkId, findingId: finding.linkId, title: row.title,
     text: finding.text, unsourced: finding.unsourced, sourceUrl: finding.sourceUrl, sourceDate: finding.sourceDate,
+    reviewWarning: reviewWarning(row.changes),
   };
 }
 
@@ -45,6 +49,12 @@ export function staleCitation(vm: DiscoverVm, cite: Citation): string | null {
   const { text, sourceUrl, sourceDate } = finding.row;
   return text === cite.text && sourceUrl === cite.sourceUrl && sourceDate === cite.sourceDate ? null
     : `Finding ${cite.findingId} in research ${cite.researchId} changed since you read it.`;
+}
+
+/** The review warning a fresh export gives the cited record. Meant for a citation that is not stale. */
+export function freshWarning(vm: DiscoverVm, cite: Citation): string | null {
+  const record = findOne(vm.research, (r) => r.linkId, cite.researchId);
+  return record.kind === "one" ? reviewWarning(record.row.changes) : null;
 }
 
 const sameRef = (value: unknown, cite: Citation): boolean => {
