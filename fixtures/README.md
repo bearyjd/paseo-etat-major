@@ -57,7 +57,7 @@ Real output of the État-major 0.7.0 exporter (recorded from release candidate c
 Real output of État-major's default branch at commit 211bdea (a development build that precedes any 0.8.0 tag). This was a development build, and the tagged release is the same source: between `211bdea` and the tag `v0.8.0` the only change under `src/` is the `__version__` line (checked 2026-12-18 with `git diff 211bdea v0.8.0 -- src`). The development build reported `0.7.0` itself, so the plugin's tests fake only the version string. The plugin's runner made these calls with the arguments it passes (`research import FILE --workspace --preview`, `research review revision` and `research review propose`, `decision propose`, `research roadmap-preview`), on a copy of `workspace/` (for the review, the same copy with the import patch applied; for the combined patch, the roadmap check ran on a copy that held the previewed research). `tests/exporter-0.8-compat.test.ts` checks each with the plugin's own parsers. The planning, discover and understand exports of this build were byte for byte the same as the `harbor-0.7*.json` recordings, so none were added. The proposal for the roadmap patch was one feature (`0099`, title `Alert timeline`) linking `research:0004#f1`; the review typed reviewer `Test Reviewer`, date `2026-12-18` and evidence `firsthand` and `author` for `f1` and `f2`; the decision chose `Yes, a timeline` with evidence `research:0001#f1`.
 
 ## exports/0.9-dev-* and inputs/research-answer-comparison.md (recorded, development build)
-Real output of État-major's default branch at commit 2e7e40e: a development build that precedes any 0.9.0 tag, not a tagged release. It reported `0.8.0` itself, so the plugin's tests fake only the version string. `inputs/research-answer-comparison.md` is a copy of that commit's `tests/fixtures/research/comparison.md`. The planning, discover and understand exports of this build were byte for byte the same as the `harbor-0.7*.json` and `harbor-discover-0.7.json` recordings, so none were added. `tests/exporter-0.9-compat.test.ts` checks these files with the plugin's own runner and parsers. Record them again from the tagged 0.9.0 when it exists.
+Real output of État-major's default branch at commit 2e7e40e: a development build that precedes any 0.9.0 tag, not a tagged release. It reported `0.8.0` itself, so the plugin's tests fake only the version string. `inputs/research-answer-comparison.md` is a copy of that commit's `tests/fixtures/research/comparison.md`. The planning, discover and understand exports of this build were byte for byte the same as the `harbor-0.7*.json` and `harbor-discover-0.7.json` recordings, so none were added. `tests/exporter-0.9-compat.test.ts` checks these files with the plugin's own runner and parsers. The tagged 0.9.0 (`7f39957`) gave the same files byte for byte on 2026-12-24, so they were not replaced.
 
     etat-major research brief project:harbor --workspace=fixtures/workspace --out=fixtures/exports/0.9-dev-brief-competitor.md
     etat-major research brief project:harbor --workspace=fixtures/workspace --out=fixtures/exports/0.9-dev-brief-comparison.md --type=comparison
@@ -70,6 +70,8 @@ Real output of État-major's default branch at commit a87d0f5: a development bui
 
     sh fixtures/record-0.9-dev.sh <etat-major executable>
 
+No folder above the temporary directory may hold a `.git` entry, or the no-history recording gives another reason. Set `TMPDIR` if one does.
+
 It copies `proven-workspace/` into a new Git repository, commits it (with an acceptance on feature 0001 that only this recording has, and without decision 0004), then edits reviewed records. The names and dates in it are synthetic.
 
 - `0.9-dev-changes-discover.json`: research 0001 changed, decision 0001 unchanged, 0002 changed and not committed, 0004 `unverified` because it is in no commit.
@@ -77,7 +79,7 @@ It copies `proven-workspace/` into a new Git repository, commits it (with an acc
 - `0.9-dev-changes-no-history.json`: a Discover export of the same workspace before it is a repository, so every reviewed record is `unverified`.
 - `0.9-dev-context-pack.md`: `task context task:harbor/0001`.
 
-`tests/review-changes.test.ts` and `tests/context-pack.test.ts` read them. Record them again from the tagged 0.9.0 when it exists.
+`tests/review-changes.test.ts` and `tests/context-pack.test.ts` read them. The tagged 0.9.0 (`7f39957`) gave the same files byte for byte on 2026-12-24, so they were not replaced.
 
 ## exports/harbor-discover.json (recorded)
 Real `export discover` output, not edited by hand. Recorded with etat-major 0.1.0 (commit 570b31d).
