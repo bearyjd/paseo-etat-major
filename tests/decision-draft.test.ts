@@ -34,9 +34,10 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
   const rt = hookRuntime();
   const calls: unknown[] = [], copied: string[] = [], sent: unknown[] = [];
   const reads: unknown[] = [];
-  const session = { id: "session", labels: { "etat-major-research": "harbor" } };
+  const session = { id: "session", title: "Research\u202e desk", labels: { "etat-major-research": "harbor" } };
   const sdk = {
     matches: [session], messageId: "", agentId: session.id, failSend: false,
+    hold: undefined as Promise<void> | undefined,
     snapshot: { ...session, status: "idle" } as null | (typeof session & { status: string; nextTurnPending?: boolean }),
     activeSegmentStartSeq: undefined as number | undefined,
     rows: (messageId: string): unknown[] => [promptRow(messageId), replyRow(JSON.stringify(good))],
@@ -46,6 +47,7 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
     ref: (id: string) => ({
       id,
       send: async (text: string, options: { messageId: string }) => {
+        await sdk.hold;
         if (sdk.failSend) throw new Error("hidden failure");
         sdk.messageId = options.messageId;
         sent.push([id, text, options]);
@@ -81,10 +83,12 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
 const input = (t: Node[], name: string) => t.find(n => n.type === "TextInput" && n.props.accessibilityLabel === name)!.props;
 const change = (t: Node[], name: string, value: string) => (input(t, name).onChangeText as (v: string) => void)(value);
 type Mounted = ReturnType<typeof mount>;
-// Two taps: the first shows the prompt, the second sends it.
+const findTarget = async (p: Mounted) => { press(await p.settle(), "Send to session"); return p.settle(); };
+// Three taps: the first shows the prompt, the second names the session, the third sends. Without a target nothing is offered.
 const draftAndSend = async (p: Mounted) => {
   press(await p.settle(), "Draft decision");
-  press(await p.settle(), "Send prompt");
+  const t = await findTarget(p);
+  if (texts(t).includes("Send prompt")) press(t, "Send prompt");
 };
 const preview = (t: Node[]) => t.find(n => n.type === "Pressable" && JSON.stringify(n.props.children).includes("Preview patch"))!;
 const intro = "This makes a patch that adds a proposed decision to the repo. It does not decide anything. You review and merge it, then set approved or rejected yourself.";
@@ -115,11 +119,90 @@ test("only the undecided proposal opens a prefilled question and reviewed eviden
   press(t, "Copy prompt");
   await p.settle();
   assert.deepEqual([p.copied, p.sent], [[prompt], []]);
-  press(await p.settle(), "Send prompt");
+  assert.ok(!texts(await p.settle()).includes("Send prompt"), "no send is offered before the session is named");
+  press(await findTarget(p), "Send prompt");
   assert.ok(!texts(await p.settle()).includes("Send prompt"), "not offered again while its answer can be checked");
   assert.match(p.sdk.messageId, /^[a-f0-9-]{36}$/);
   assert.deepEqual(p.sent, [["session", prompt, { activeTurnBehavior: "queue", messageId: p.sdk.messageId }]]);
   assert.deepEqual(p.reads, []);
+});
+
+test("the form names the session before a send is offered, and Cancel sends nothing", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  const t = await findTarget(p);
+  wording(t);
+  const at = (match: (n: Node) => boolean) => t.findIndex(match);
+  const target = at(n => n.type === "Text" && texts([n])[0]!.startsWith("Target: Research desk (session)."));
+  const send = at(n => n.type === "Text" && texts([n])[0] === "Send prompt");
+  assert.ok(target !== -1, texts(t).join(" / "));
+  assert.ok(at(n => n.props.accessibilityLabel === "Decision prompt") < target && target < send, "prompt, then target, then send");
+  assert.ok(texts(t).includes("Send prompt") && !texts(t).includes("Send to session"));
+  press(t, "Cancel");
+  const cancelled = await p.settle();
+  assert.ok(!texts(cancelled).some(s => s.startsWith("Target:") || s === "Send prompt"));
+  assert.ok(texts(cancelled).includes("Send to session"));
+  assert.deepEqual([p.sent, p.reads], [[], []]);
+});
+
+test("a session that changed after it was named gets nothing", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  const other = { ...p.session, id: "other" };
+  for (const matches of [[other], [], [p.session, other]]) {
+    p.sdk.matches = [p.session];
+    const named = await findTarget(p);
+    p.sdk.matches = matches;
+    press(named, "Send prompt");
+    const t = await p.settle();
+    assert.ok(!texts(t).some(s => s === "Send prompt" || s === check), "the session has to be named again");
+    assert.ok(texts(t).some(s => /Nothing was sent/.test(s)));
+  }
+  assert.deepEqual([p.sent, p.reads], [[], []]);
+});
+
+test("a lookup that finishes after the form was closed names no session", async () => {
+  const p = mount();
+  press(await p.settle(), "Draft decision");
+  const t = await p.settle();
+  press(t, "Send to session");
+  press(t, "Close form");
+  press(await p.settle(), "Draft decision");
+  assert.ok(!texts(await p.settle()).some(s => s.startsWith("Target:") || s === "Send prompt"));
+});
+
+test("an earlier send that settles late leaves a newly named session alone, and the form says it may have arrived", async () => {
+  for (const leave of ["Close form", "Fill from answer"]) for (const fails of [false, true]) {
+    const p = mount();
+    press(await p.settle(), "Draft decision");
+    let settleSend = () => {};
+    p.sdk.hold = new Promise(resolve => { settleSend = resolve; });
+    press(await findTarget(p), "Send prompt");
+    if (leave === "Fill from answer") change(await p.settle(), "Paste the answer", JSON.stringify(good));
+    press(await p.settle(), leave);
+    if (leave === "Close form") press(await p.settle(), "Draft decision");
+    assert.ok(texts(await p.settle()).some(s => /may still arrive. Check the session before sending again/.test(s)), leave);
+    await findTarget(p);
+    p.sdk.failSend = fails;
+    settleSend();
+    const t = await p.settle();
+    assert.ok(texts(t).some(s => /may still arrive/.test(s)), "still shown beside the new target");
+    assert.ok(texts(t).some(s => s.startsWith("Target:")) && texts(t).includes("Send prompt"), `${leave}, fails: ${fails}`);
+    assert.ok(!texts(t).includes(check));
+    p.sdk.failSend = false;
+    p.sdk.matches = [];
+    press(t, "Send prompt");
+    assert.ok(texts(await p.settle()).some(s => /may still arrive/.test(s)), "kept when the next send is refused");
+    p.sdk.matches = [p.session];
+    press(await findTarget(p), "Send prompt");
+    const done = await p.settle();
+    assert.ok(texts(done).includes(check) && !texts(done).some(s => /may still arrive/.test(s)), "gone once another prompt was sent");
+  }
+});
+
+test("an invalid project id has its own message and no lookup", async () => {
+  const agents = { list: async () => { throw new Error("must not be called"); } } as never;
+  assert.deepEqual(await send.findDecisionTarget(agents, "Not valid"), { ok: false, error: "The project id in settings is not a valid id. Nothing was sent." });
 });
 
 test("text hidden in a claim is dropped or shown as codes, and the copied and sent prompt is the one on screen", async () => {
@@ -132,7 +215,7 @@ test("text hidden in a claim is dropped or shown as codes, and the copied and se
   assert.doesNotMatch(shown, /[\uffa0\u2800\u2065\u{e0000}-\u{e0fff}]/u);
   assert.ok(texts(t).some(s => /This prompt holds 2 codes/.test(s)));
   press(t, "Copy prompt");
-  press(t, "Send prompt");
+  press(await findTarget(p), "Send prompt");
   await p.settle();
   assert.deepEqual(p.copied, [shown]);
   assert.equal((p.sent[0] as unknown[])[1], shown);
@@ -147,7 +230,8 @@ test("a send that could not be confirmed is only repeated by another tap", async
   p.sdk.failSend = false;
   await p.settle();
   assert.equal(p.sent.length, 0);
-  press(failed, "Send prompt");
+  assert.ok(!texts(failed).includes("Send prompt"), "the session is named again before another send");
+  press(await findTarget(p), "Send prompt");
   assert.ok(texts(await p.settle()).includes("Check for the answer"));
   assert.equal(p.sent.length, 1);
 });
@@ -247,7 +331,7 @@ test("one check tap reads only the successful decision send and fills fields wit
   assert.ok(!texts(initial).includes(check));
   assert.deepEqual([p.sent.length, p.reads.length], [0, 0]);
   press(initial, "Draft decision");
-  const form = await p.settle();
+  const form = await findTarget(p);
   assert.equal(p.sent.length, 0);
   press(form, "Send prompt");
   press(form, "Send prompt");
@@ -284,7 +368,8 @@ test("no send or read with zero, multiple or wrong labels, including changes bet
     const t = await p.settle();
     assert.ok(!texts(t).includes(check));
     assert.ok(texts(t).some(s => /No research session|More than one/.test(s)));
-    assert.ok(texts(t).includes("Send prompt"), "nothing was sent, so it can be tapped again");
+    assert.ok(!texts(t).includes("Send prompt"), "there is no session to send to");
+    assert.ok(texts(t).includes("Send to session"), "nothing was sent, so it can be tapped again");
     press(t, "Close form");
   }
   assert.deepEqual(p.sent, []);
@@ -440,7 +525,7 @@ test("findings of a record edited after its review are marked before the prompt,
     assert.match(JSON.parse(prompt.split("\n").at(-1)!).findings[0].review_note, words);
     // It warns and does not block: the finding is still evidence, and the prompt on screen is what is sent.
     assert.ok(lines.includes(`Remove evidence ${ref}`));
-    press(t, "Send prompt");
+    press(await findTarget(p), "Send prompt");
     await p.settle();
     assert.equal((p.sent[0] as unknown[])[1], prompt);
   }
