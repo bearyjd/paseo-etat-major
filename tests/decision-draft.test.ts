@@ -190,7 +190,11 @@ test("an earlier send that settles late leaves a newly named session alone, and 
     assert.ok(texts(t).some(s => s.startsWith("Target:")) && texts(t).includes("Send prompt"), `${leave}, fails: ${fails}`);
     assert.ok(!texts(t).includes(check));
     p.sdk.failSend = false;
+    p.sdk.matches = [];
     press(t, "Send prompt");
+    assert.ok(texts(await p.settle()).some(s => /may still arrive/.test(s)), "kept when the next send is refused");
+    p.sdk.matches = [p.session];
+    press(await findTarget(p), "Send prompt");
     const done = await p.settle();
     assert.ok(texts(done).includes(check) && !texts(done).some(s => /may still arrive/.test(s)), "gone once another prompt was sent");
   }

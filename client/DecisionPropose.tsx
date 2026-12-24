@@ -40,7 +40,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   const [sessionNote, setSessionNote] = useState("");
   const [sending, setSending] = useState(false);
   const [looking, setLooking] = useState(false);
-  // The form was closed or filled during a send, so that prompt may still arrive. Shown until the next send.
+  // The form was closed or filled during a send, so that prompt may still arrive. Shown until another send succeeds.
   const [leftSend, setLeftSend] = useState(false);
   const [target, setTarget] = useState<DecisionTarget | null>(null);
   useEffect(() => () => { generation.current = null; }, []);
@@ -133,12 +133,11 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     generation.current = id;
     const active = () => generation.current === id;
     setSending(true);
-    setLeftSend(false);
     setSessionNote("Sending the prompt…");
     try {
       const sent = await sendDecisionPrompt(agents, project, draft, to, active);
       if (!active()) return;
-      if (sent.ok) setPending(sent);
+      if (sent.ok) { setPending(sent); setLeftSend(false); }
       else generation.current = null;
       setSessionNote(sent.ok ? "Prompt sent. Check for the answer when the session has finished." : sent.error);
     } catch {
