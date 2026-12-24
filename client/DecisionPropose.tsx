@@ -92,7 +92,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     setSending(false);
     setLooking(false);
     setTarget(null);
-    setSessionNote("");
+    setSessionNote(sending ? "The earlier prompt may still arrive. Check the session before sending again." : "");
   }
 
   function start(feature?: FeatureRow) {
@@ -134,20 +134,17 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     try {
       const sent = await sendDecisionPrompt(agents, project, draft, to, active);
       if (!active()) return;
-      if (sent.ok) {
-        setPending(sent);
-        setSessionNote("Prompt sent. Check for the answer when the session has finished.");
-      } else {
-        generation.current = null;
-        setSessionNote(sent.error);
-      }
+      if (sent.ok) setPending(sent);
+      else generation.current = null;
+      setSessionNote(sent.ok ? "Prompt sent. Check for the answer when the session has finished." : sent.error);
     } catch {
       if (!active()) return;
       generation.current = null;
       setSessionNote("Could not confirm delivery. Check the session before sending again.");
-    } finally {
-      if (active() || generation.current === null) { setSending(false); setTarget(null); }
     }
+    // Only a send that still owned the form gets here. One that settles late must not clear a newer target.
+    setSending(false);
+    setTarget(null);
   }
 
   async function checkAnswer(request: PendingDecision) {

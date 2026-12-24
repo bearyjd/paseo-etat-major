@@ -37,6 +37,7 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
   const session = { id: "session", title: "Research\u202e desk", labels: { "etat-major-research": "harbor" } };
   const sdk = {
     matches: [session], messageId: "", agentId: session.id, failSend: false,
+    hold: undefined as Promise<void> | undefined,
     snapshot: { ...session, status: "idle" } as null | (typeof session & { status: string; nextTurnPending?: boolean }),
     activeSegmentStartSeq: undefined as number | undefined,
     rows: (messageId: string): unknown[] => [promptRow(messageId), replyRow(JSON.stringify(good))],
@@ -46,6 +47,7 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
     ref: (id: string) => ({
       id,
       send: async (text: string, options: { messageId: string }) => {
+        await sdk.hold;
         if (sdk.failSend) throw new Error("hidden failure");
         sdk.messageId = options.messageId;
         sent.push([id, text, options]);
@@ -167,6 +169,31 @@ test("a lookup that finishes after the form was closed names no session", async 
   press(t, "Close form");
   press(await p.settle(), "Draft decision");
   assert.ok(!texts(await p.settle()).some(s => s.startsWith("Target:") || s === "Send prompt"));
+});
+
+test("an earlier send that settles late leaves a newly named session alone, and the form says it may have arrived", async () => {
+  for (const leave of ["Close form", "Fill from answer"]) for (const fails of [false, true]) {
+    const p = mount();
+    press(await p.settle(), "Draft decision");
+    let settleSend = () => {};
+    p.sdk.hold = new Promise(resolve => { settleSend = resolve; });
+    press(await findTarget(p), "Send prompt");
+    if (leave === "Fill from answer") change(await p.settle(), "Paste the answer", JSON.stringify(good));
+    press(await p.settle(), leave);
+    if (leave === "Close form") press(await p.settle(), "Draft decision");
+    assert.ok(texts(await p.settle()).some(s => /may still arrive. Check the session before sending again/.test(s)), leave);
+    await findTarget(p);
+    p.sdk.failSend = fails;
+    settleSend();
+    const t = await p.settle();
+    assert.ok(texts(t).some(s => s.startsWith("Target:")) && texts(t).includes("Send prompt"), `${leave}, fails: ${fails}`);
+    assert.ok(!texts(t).includes(check));
+  }
+});
+
+test("an invalid project id has its own message and no lookup", async () => {
+  const agents = { list: async () => { throw new Error("must not be called"); } } as never;
+  assert.deepEqual(await send.findDecisionTarget(agents, "Not valid"), { ok: false, error: "The project id in settings is not a valid id. Nothing was sent." });
 });
 
 test("text hidden in a claim is dropped or shown as codes, and the copied and sent prompt is the one on screen", async () => {
