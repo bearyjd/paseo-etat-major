@@ -17,7 +17,7 @@ const ref = "research:0007#f1";
 const good = { question: "How to build it?", chosen: "Local", rationale: "Works offline",
   alternatives: [{ option: "Cloud", why_not: "Needs connectivity" }], evidence: [ref] };
 
-function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?: "records" | "links") {
+function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?: "records" | "links", changes?: DiscoverPayload["research"][number]["review_changes"]) {
   const data = DiscoverPayload.parse(JSON.parse(readFileSync(new URL("../fixtures/exports/harbor-discover.json", import.meta.url), "utf8")));
   data.decisions = [{ ...data.decisions[0]!, features: [feature(2).id] }];
   if (incomplete === "records") data.omitted_decisions = 1;
@@ -26,7 +26,7 @@ function mount(reviewed = true, extraClaims: readonly string[] = [], incomplete?
     findings: [{ ...data.research[0]!.findings[0]!, id: "f1", text: "Needs\u202e offline access" }] };
   record.findings.push(...extraClaims.map((text, index) => ({ ...record.findings[0]!, id: `f${index + 2}`, text })));
   data.research = [
-    { ...record, status: reviewed ? "reviewed" : "superseded" },
+    { ...record, status: reviewed ? "reviewed" : "superseded", ...(changes ? { review_changes: changes } : {}) },
     { ...record, id: "0008", status: "unreviewed", findings: [{ ...record.findings[0]!, text: "Private" }] },
     { ...record, id: "0009", status: "reviewed", features: ["harbor/00\u202e01", feature(2).id] },
   ];
@@ -417,4 +417,52 @@ test("the automatic read measures the reply in UTF-8 bytes", async () => {
   p.sdk.rows = id => [promptRow(id), replyRow(raw)];
   press(await p.settle(), check);
   assert.equal(input(await p.settle(), "Chosen option").value, "");
+});
+
+const same = { state: "unchanged" as const, reason: null, commit: "a".repeat(40), uncommitted: false, diff: [], omitted_lines: 0 };
+const altered = { ...same, state: "changed" as const, diff: ["-a", "+b"] };
+const unknown = { ...same, state: "unverified" as const, reason: "not-committed" as const, commit: null };
+const summary = "Some of these findings may not be covered by their review.";
+
+test("findings of a record edited after its review are marked before the prompt, under Evidence and in the prompt", async () => {
+  for (const [changes, words] of [[altered, /changed after its review/], [unknown, /could not be verified whether/]] as const) {
+    const p = mount(true, [], undefined, changes);
+    press(await p.settle(), "Draft decision");
+    const t = await p.settle();
+    wording(t);
+    const at = (test: (n: Node) => boolean) => t.findIndex(test);
+    const alert = at(n => n.type === "Text" && texts([n])[0] === summary);
+    assert.ok(alert !== -1 && alert < at(n => n.props.accessibilityLabel === "Decision prompt"), "read before the prompt can be sent");
+    const lines = texts(t);
+    assert.match(lines[lines.findIndex(s => s.startsWith(`${ref} · `)) + 1]!, words);
+    const prompt = String(input(t, "Decision prompt").value);
+    assert.match(prompt, /A finding with a review_note may not be covered by its review/);
+    assert.match(JSON.parse(prompt.split("\n").at(-1)!).findings[0].review_note, words);
+    // It warns and does not block: the finding is still evidence, and the prompt on screen is what is sent.
+    assert.ok(lines.includes(`Remove evidence ${ref}`));
+    press(t, "Send prompt");
+    await p.settle();
+    assert.equal((p.sent[0] as unknown[])[1], prompt);
+  }
+});
+
+test("an unchanged record and an exporter that reports nothing leave the form and the prompt as they were", async () => {
+  const prompts = [];
+  for (const changes of [same, undefined]) {
+    const p = mount(true, [], undefined, changes);
+    press(await p.settle(), "Draft decision");
+    const t = await p.settle();
+    assert.doesNotMatch(texts(t).join(" "), /after its review|covered by/);
+    prompts.push(String(input(t, "Decision prompt").value));
+  }
+  assert.equal(prompts[0], prompts[1]);
+  assert.doesNotMatch(prompts[0]!, /review_note/);
+});
+
+test("a reference typed by hand gets the same warning", async () => {
+  const p = mount(true, [], undefined, altered);
+  press(await p.settle(), "Write manually");
+  change(await p.settle(), "Research reference, for example research:0007#f1", ref);
+  press(await p.settle(), "Add evidence");
+  assert.ok(texts(await p.settle()).some(s => /changed after its review/.test(s)));
 });

@@ -64,3 +64,14 @@ export function reviewChangesVm(changes: ReviewChanges | undefined, recorded: bo
     diff: changes.diff.map((line) => sanitizeText(line, LINE_CAP)),
   };
 }
+
+/**
+ * What to say beside a finding of a reviewed record when its review may not cover the text on screen, or null.
+ * État-major compares whole records, so this never claims that the finding itself changed. An exporter that does not
+ * report changes gives null: the opened record says that it cannot tell.
+ */
+export function reviewWarning(changes: ReviewChangesVm | null): string | null {
+  if (changes?.state === "changed") return "The research record changed after its review, so this finding may not read as it did when it was reviewed.";
+  if (changes?.state === "unverified") return "It could not be verified whether the research record changed after its review.";
+  return null;
+}

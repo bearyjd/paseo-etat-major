@@ -207,7 +207,7 @@ test("a superseded or ambiguous record offers no review", async () => {
 });
 
 const decision = (answers: Record<string, unknown> = { "etat-major.decision.prepare": OK, "etat-major.decision.create-draft": { ok: true, number: 52, remembered: true } }) =>
-  mount("DecisionPropose.tsx", "DecisionPropose", { styles, revision: "1" }, answers);
+  mount("DecisionPropose.tsx", "DecisionPropose", { styles, revision: "1", discover: { research: [], decisions: [], decisionLinksComplete: true } }, answers);
 
 async function fillDecision(p: ReturnType<typeof decision>, opened = false) {
   if (!opened) press(await p.settle(), "Write manually");

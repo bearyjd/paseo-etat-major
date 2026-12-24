@@ -8,7 +8,7 @@ import { codesNote } from "../shared/unseen.ts";
 import { Button } from "./controls.tsx";
 import { ProposalPreview, draftFailure, proposalFailure, type Notice } from "./ProposalPreview.tsx";
 import { sendDecisionPrompt, type PendingDecision } from "./research-send.ts";
-import { ANSWER_LIMIT, candidates, decisionDraft, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
+import { ANSWER_LIMIT, candidates, decisionDraft, evidenceWarning, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
 import { usePlanningFeatures } from "./planning-features.ts";
 import type { FeatureRow } from "./view-model.ts";
@@ -207,6 +207,10 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   }
 
   const codes = source?.prompt ? codesNote("This prompt", source.prompt) : null;
+  const warningFor = (evidenceRef: string) => {
+    const warning = evidenceWarning(discover, evidenceRef);
+    return warning === null ? null : <Text style={styles.text.warning}>{warning}</Text>;
+  };
   const field = (label: string, value: string, set: (v: string) => void, multiline = false) => (
     <TextInput accessibilityLabel={label} placeholder={label} placeholderTextColor={styles.text.muted.color} maxLength={TEXT_LIMIT} multiline={multiline}
       value={value} editable={!working} onChangeText={(v) => { edit(); set(v); }} style={[styles.reviewInput, styles.text.body]} />
@@ -237,6 +241,12 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
         <View style={styles.stack}>
           <Button styles={styles} label="Close form" disabled={working} onPress={() => { clearSession(); setOpen(false); setSource(null); setAnswer(""); }} />
           {source?.more ? <Text style={styles.text.muted}>{`Only the first ${DECISION_LIST_LIMIT} reviewed findings are included.`}</Text> : null}
+          {source?.findings.some(f => f.review_note) ? (
+            <View accessibilityRole="alert" style={styles.cardWarning}>
+              <Text style={styles.text.warningStrong}>Some of these findings may not be covered by their review.</Text>
+              <Text style={styles.text.body}>Their research record changed after its review, or that could not be verified. They are marked under Evidence. Open the record under Research below to check it before you use them.</Text>
+            </View>
+          ) : null}
           {source && source.findings.length > 0 && !source.prompt ? (
             <Text style={styles.text.warning}>The prompt exceeds the sending limit. Fill in the decision below.</Text>
           ) : null}
@@ -285,6 +295,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
             return (
               <View key={ref} style={styles.tight}>
                 <Text style={styles.text.body}>{`${ref} · ${claim}`}</Text>
+                {warningFor(ref)}
                 <Button styles={styles} label={`${included ? "Remove" : "Add"} evidence ${ref}`} disabled={working}
                   onPress={() => { edit(); setEvidence(included ? evidence.filter(e => e !== ref) : [...evidence, ref]); }} />
               </View>
@@ -292,9 +303,12 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
           }) : (
             <>
               {evidence.map((e) => (
-                <View key={e} style={styles.row}>
-                  <Text style={styles.text.body}>{e}</Text>
-                  <Button styles={styles} label={`Remove evidence ${e}`} disabled={working} onPress={() => { edit(); setEvidence(evidence.filter((x) => x !== e)); }} />
+                <View key={e} style={styles.tight}>
+                  <View style={styles.row}>
+                    <Text style={styles.text.body}>{e}</Text>
+                    <Button styles={styles} label={`Remove evidence ${e}`} disabled={working} onPress={() => { edit(); setEvidence(evidence.filter((x) => x !== e)); }} />
+                  </View>
+                  {warningFor(e)}
                 </View>
               ))}
               <TextInput accessibilityLabel="Research reference, for example research:0007#f1" placeholder="research:0007#f1" placeholderTextColor={styles.text.muted.color} maxLength={32}

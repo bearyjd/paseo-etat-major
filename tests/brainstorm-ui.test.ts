@@ -1011,6 +1011,40 @@ test("publishing checks the finding once more, after its own tap", async () => {
   assert.equal(published(), 1);
 });
 
+const editedAfterReview = (): DiscoverPayload => ({ ...discoverData(), research: discoverData().research.map((r) => ({ ...r,
+  review_changes: { state: "changed" as const, reason: null, commit: "a".repeat(40), uncommitted: false, diff: ["-a", "+b"], omitted_lines: 0 } })) });
+
+test("a record edited after its review while the draft is written puts a warning beside the patch, and the patch is still shown", async () => {
+  const w = fromFinding();
+  const before = await w.place();
+  assert.ok(!has(before, "changed after its review"));
+  w.state.data = editedAfterReview();
+  await w.goTo(9);
+  const tree = await w.tap("Prepare patch");
+  assert.ok(texts(tree).includes(CITED));
+  assert.ok(has(tree, "changed after its review"));
+});
+
+test("an edit after the review that is first seen when publishing stops that tap, and the next one publishes", async () => {
+  const w = fromFinding(() => ({ ok: true, patch: CITED, importPatch: IMPORT_PATCH, draft: COMBINED.draft }),
+    (name) => name === importContract.researchImportPreview.name ? IMPORTED : { ok: true, number: 7, remembered: true });
+  await w.load3();
+  await w.goTo(3);
+  await w.type("Research answer", "### F1");
+  await w.tap("Preview import");
+  await w.goTo(7);
+  await w.place();
+  await w.goTo(9);
+  await w.tap("Prepare patch");
+  const published = () => w.calls.filter(([name]) => name === importContract.researchCreateDraft.name).length;
+  w.state.data = editedAfterReview();
+  const tree = await w.tap("Create draft PR");
+  assert.ok(has(tree, "tap Create draft PR again to go on. Nothing was published."));
+  assert.equal(published(), 0);
+  await w.tap("Create draft PR");
+  assert.equal(published(), 1);
+});
+
 test("links ticked for a placed draft are dropped only after a yes", async () => {
   const w = fromFinding(undefined, () => IMPORTED);
   await w.load3();

@@ -70,7 +70,7 @@ async function board(c: Case, task?: string): Promise<Node[]> {
   return (await drawn(c, PlanningScreen, props, rt)).tree;
 }
 
-async function record(c: Case, section: "decisions" | "research"): Promise<Node[]> {
+async function record(c: Case, section: "decisions" | "research", extra: Props = {}): Promise<Node[]> {
   const { rt, modules } = common(c);
   const { DiscoverView } = load("DiscoverView.tsx", {
     ...modules,
@@ -80,7 +80,7 @@ async function record(c: Case, section: "decisions" | "research"): Promise<Node[
     "./ResearchReview.tsx": { ResearchReview: nothing }, "./TraceSections.tsx": { DeliverySection: nothing },
   });
   const props: Props = { styles: styles.makeStyles(sentinelTheme, { compact: true }), nowMs: Date.now(), onOpenSettings: nothing, onOpenTask: nothing,
-    ...(section === "decisions" ? { focusDecision: "0001" } : { focusResearch: "0001" }) };
+    ...(section === "decisions" ? { focusDecision: "0001" } : { focusResearch: "0001" }), ...extra };
   return (await drawn(c, DiscoverView, props, rt)).tree;
 }
 
@@ -113,4 +113,11 @@ test("the Board also says so when records changed after the export", async () =>
 test("the feature card shows the comparison inside the card of the feature it belongs to", async () => {
   const card = (await board({})).find((n) => n.type === "View" && count(hosts(n.props.children), places[0]![1]) === 1 && texts(hosts(n.props.children))[0] === (planning.ok && planning.data.features[0]!.title));
   assert.ok(card);
+});
+
+test("Draft from this finding warns beside the button when the recorded research changed after its review", async () => {
+  const lines = texts(await record({}, "research", { onDraft: nothing }));
+  const at = lines.indexOf("Draft from this finding");
+  assert.ok(at > 0);
+  assert.match(lines[at - 1]!, /changed after its review/);
 });
