@@ -97,3 +97,10 @@ test("decision rows: rejected uses the danger border, pending the warning border
   assert.equal(wide.rowWarning.borderColor, colors.statusWarning);
   for (const s of [narrow.rowDanger, narrow.rowWarning]) assert.ok(s.minHeight >= 44);
 });
+
+test("a prompt or brief box grows with its text, so nothing is cut off before a send", () => {
+  // On Android a read-only multiline input with a fixed height shows the end of its text and does not scroll.
+  const brief: Record<string, unknown> = narrow.text.brief;
+  assert.equal(brief.minHeight, 200);
+  for (const limit of ["height", "maxHeight"]) assert.equal(brief[limit], undefined, limit);
+});
