@@ -515,7 +515,7 @@ exercised invalid settings and the older-exporter hint.
 - The full native acceptance checklist beyond the tested Android pilot flow.
 - The Brainstorm walk on a device or in a running Paseo client. Automated tests cover its steps, and the runner was checked against a real exporter.
 - The Import findings, Link findings and combined draft PR steps against the tagged exporter 0.8.0 and a real GitHub repository. The runner was checked against État-major's default branch (reporting 0.7.0) behind a version shim, and its patches are recorded in `fixtures/exports/0.8-dev-*.patch` (a development build, not a tagged one); the combined draft publisher is covered by a mocked GitHub only.
-- The choice of brief kind in a running Paseo client. The tagged exporter 0.9.0 writes the same three briefs as the recordings the tests use.
+- The feature comparison and market briefs, changes since a review and the context pack on a real phone. With the tagged exporter 0.9.0 they were checked on 2026-12-24 in headless Chromium at 390 and 360 pixels, on an isolated Paseo 0.22.1 host.
 - Forced timeout and process-group cleanup during an export run by the plugin's runner on the deployment host. The automated runner tests exercise cleanup.
 - The remove-then-install update path with a newer tag.
 

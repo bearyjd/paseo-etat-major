@@ -42,13 +42,12 @@ The features first planned for after the pilot were built early, at the maintain
 | Say when a merged change is not in the workspace yet | [#156](https://github.com/bearyjd/paseo-etat-major/pull/156) | One real merge, pull and refresh |
 | Start a proposal from a reviewed finding | [#157](https://github.com/bearyjd/paseo-etat-major/pull/157) | One real finding taken to a patch in a running Paseo app |
 | Optional **Repository folder**, so a task can show that it was shipped. A maintainer-approved exception to the freeze, after the pilot runs missed a release. | [#165](https://github.com/bearyjd/paseo-etat-major/pull/165) | A real project with its own clone and recordings |
-| Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | A check against a tagged État-major 0.9.0 |
+| Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | Checked in a phone-sized browser with the tagged État-major 0.9.0 on 2026-12-24. Still to do on a real phone |
 
 ## Next: act on what the pilot shows
 
 1. Fix the first recurring confusion, and rerun that exercise.
-2. Check against État-major 0.9.0 once it is tagged: the comparison and market briefs, changes since a review, and the context pack.
-3. Fix the labels that are cut off at 360 px: tab names, and **Needs you** record lines with doubled text ([#158](https://github.com/bearyjd/paseo-etat-major/pull/158)). Move this up if the phone walk finds it blocking.
+2. Fix the labels that are cut off at 360 px: tab names, and **Needs you** record lines with doubled text ([#158](https://github.com/bearyjd/paseo-etat-major/pull/158)). Move this up if the phone walk finds it blocking.
 
 ## Later: explore further
 
