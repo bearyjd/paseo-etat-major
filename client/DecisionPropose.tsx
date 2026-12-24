@@ -40,6 +40,8 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
   const [sessionNote, setSessionNote] = useState("");
   const [sending, setSending] = useState(false);
   const [looking, setLooking] = useState(false);
+  // The form was closed or filled during a send, so that prompt may still arrive. Shown until the next send.
+  const [leftSend, setLeftSend] = useState(false);
   const [target, setTarget] = useState<DecisionTarget | null>(null);
   useEffect(() => () => { generation.current = null; }, []);
   const planningFeatures = usePlanningFeatures(project).filter(f => f.linkId?.startsWith(`${project}/`));
@@ -88,11 +90,12 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
 
   function clearSession() {
     generation.current = null;
+    if (sending) setLeftSend(true);
     setPending(null);
     setSending(false);
     setLooking(false);
     setTarget(null);
-    setSessionNote(sending ? "The earlier prompt may still arrive. Check the session before sending again." : "");
+    setSessionNote("");
   }
 
   function start(feature?: FeatureRow) {
@@ -130,6 +133,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
     generation.current = id;
     const active = () => generation.current === id;
     setSending(true);
+    setLeftSend(false);
     setSessionNote("Sending the prompt…");
     try {
       const sent = await sendDecisionPrompt(agents, project, draft, to, active);
@@ -275,6 +279,7 @@ function DecisionForm({ styles, revision, project, discover, agents }: Props & {
               <Text style={styles.text.strong}>Draft the recommendation</Text>
               <TextInput placeholderTextColor={styles.text.muted.color} accessibilityLabel="Decision prompt" editable={false} multiline value={source.prompt} style={styles.text.brief} />
               {codes ? <Text accessibilityRole="alert" style={styles.text.warningStrong}>{codes}</Text> : null}
+              {leftSend ? <Text accessibilityRole="alert" style={styles.text.warning}>An earlier prompt may still arrive. Check the session before sending again.</Text> : null}
               {agents && !pending && !target ? (
                 <>
                   <Text style={styles.text.muted}>{`Send to session finds the session labelled etat-major-research=${project} and shows it here. It sends nothing.`}</Text>
