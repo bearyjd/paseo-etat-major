@@ -117,7 +117,7 @@ function screen(answer: () => unknown, extra: Record<string, unknown> = {}, wiri
 const LABELS = Object.values(KIND_LABELS);
 // A card row is a pressable that carries a type chip; lane rows never do.
 const cardRows = (tree: Node[]) => tree.filter((n) => n.type === "Pressable" && texts(hosts(n.props.children)).some((t) => LABELS.includes(t)));
-// The title is the one two-line Text in a row; the identity line under it is a one-line Text.
+// The title is the one two-line Text in a row; the identity line under it may take three, so large text does not cut it.
 const rowText = (row: Node, lines: number) => texts(hosts(row.props.children).filter((n) => n.props.numberOfLines === lines))[0]!;
 const rowTitle = (row: Node) => rowText(row, 2);
 const titles = (tree: Node[]) => cardRows(tree).map(rowTitle);
@@ -933,10 +933,10 @@ test("three research rows with the same title show three different ids, each wit
   assert.equal(rows.length, 3);
   assert.deepEqual(rows.map((r) => rowText(r, 2)), [SAME, SAME, SAME], "the titles really are identical");
   // Order and set are the module's: type 8 by id, then type 9.
-  assert.deepEqual(rows.map((r) => rowText(r, 1).split(" · ")[0]), ["0091", "0093", "0092"]);
-  assert.equal(new Set(rows.map((r) => rowText(r, 1))).size, 3);
+  assert.deepEqual(rows.map((r) => rowText(r, 3).split(" · ")[0]), ["0091", "0093", "0092"]);
+  assert.equal(new Set(rows.map((r) => rowText(r, 3))).size, 3);
   // Research rows add the finding count the Discover view model already holds.
-  assert.equal(rowText(rows[2]!, 1), "0092 · 2 findings, 1 unsourced");
+  assert.equal(rowText(rows[2]!, 3), "0092 · 2 findings, 1 unsourced");
   for (const row of rows) {
     const lines = rowLines(row);
     assert.equal(lines.at(-1), "Research");
@@ -950,7 +950,7 @@ test("a decision row shows its id and date, a feature and a task row show the sc
     discover: () => discoverExport({ decisions: [decision("0050", "proposed")] }), proposals: () => pending(reviewPr(17, "0003")),
   });
   const rows = cardRows(await s.settle());
-  const byKind = Object.fromEntries(rows.map((r) => [rowLines(r).at(-1)!, rowText(r, 1)]));
+  const byKind = Object.fromEntries(rows.map((r) => [rowLines(r).at(-1)!, rowText(r, 3)]));
   assert.equal(byKind["Task"], "netlens/0001");
   assert.equal(byKind["Proposal"], "#17");
   assert.equal(byKind["Decision"], "0050 · No decision date");
@@ -976,8 +976,8 @@ test("a hostile or very long id and title is sanitized and truncated before it i
   const shown = rowLines(row).join("\n") + String(row.props.accessibilityLabel);
   assert.doesNotMatch(shown, /[\u202e\u200b\u0000\u0007]/u);
   assert.ok(rowText(row, 2).length <= 200, "title is capped");
-  assert.ok(rowText(row, 1).split(" · ")[0]!.length <= 256, "id is capped");
-  assert.equal(rowText(row, 1).startsWith("0091"), true);
+  assert.ok(rowText(row, 3).split(" · ")[0]!.length <= 256, "id is capped");
+  assert.equal(rowText(row, 3).startsWith("0091"), true);
 });
 
 test("the card itself sanitizes a hand-built row, so raw id, title and detail never reach the screen", () => {
@@ -992,7 +992,7 @@ test("the card itself sanitizes a hand-built row, so raw id, title and detail ne
   const out = rowLines(r).join("\n") + String(r.props.accessibilityLabel);
   assert.doesNotMatch(out, /[\u202e\u0007]/u);
   assert.ok(rowText(r, 2).length <= 200);
-  assert.ok(rowText(r, 1).length <= 256 * 2 + 3);
+  assert.ok(rowText(r, 3).length <= 256 * 2 + 3);
 });
 
 // Proposals that no detail screen follows (decision, source review, Brainstorm, acceptance and dependency edits).
@@ -1022,7 +1022,7 @@ test("each followed proposal is a row that opens its pull request, one check per
     await s.flush();
     assert.equal(opened.at(-1), pullUrl(31 + i));
   }
-  assert.equal(rowText(rows[3]!, 1), `#34 · ${P}/0003`);
+  assert.equal(rowText(rows[3]!, 3), `#34 · ${P}/0003`);
   assert.equal(opened.length, 6);
   assert.equal(count(log, "proposals.pending"), 1);
   assert.deepEqual(delays, []);

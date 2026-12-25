@@ -2,6 +2,10 @@
 
 The entries below describe the changes shipped in each public plugin tag. [GitHub releases](https://github.com/bearyjd/paseo-etat-major/releases) · [Roadmap](ROADMAP.md)
 
+## Unreleased
+
+- **Tab names and record lines are no longer cut off.** On narrow screens or with large text, **Milestones** and **Brainstorm** lost their last letters. Each tab is now as wide as its name, and the bar takes a second row when the names do not fit. In **Needs you**, the line with a record's id and detail can take up to three lines instead of one.
+
 ## 0.13.0 (2026-12-24)
 
 - **Settings has an optional Repository folder**, so a task can show that it was shipped. Name a local clone of the project's repository, beside the recorded pull request and release files, and État-major reads its Git history and tags. `committed` and `shipped` can then be verified; before, `shipped` never could be. Task branches and merged commits in the clone can also move a task to In progress or Review. It is off by default, the plugin never fetches or changes the clone, and the project switcher remembers it for each project. The timed pilot runs showed the gap: the plugin left out the published release for task 0013.

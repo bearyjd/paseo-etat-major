@@ -47,7 +47,6 @@ The features first planned for after the pilot were built early, at the maintain
 ## Next: act on what the pilot shows
 
 1. Fix the first recurring confusion, and rerun that exercise.
-2. Fix the labels that are cut off at 360 px: tab names, and **Needs you** record lines with doubled text ([#158](https://github.com/bearyjd/paseo-etat-major/pull/158)). Move this up if the phone walk finds it blocking.
 
 ## Later: explore further
 

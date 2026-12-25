@@ -38,10 +38,11 @@ function viewStyles(c: Colors, compact: boolean) {
     cardLink: { ...tab, minHeight: 48 },
     buttonDisabled: { ...button, borderColor: c.border, backgroundColor: c.surface2 },
     // The page navigation bar: every target at least 48 high, one row (no wrapping, no scrolling) at 360 wide.
-    navBar: { flexDirection: "row", borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface0 },
-    navTab: { flex: 1, minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.surface0, backgroundColor: c.surface0 },
-    navTabSelected: { flex: 1, minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.accent, backgroundColor: c.surface0 },
-    navGear: { flex: 0, width: 48, borderColor: c.border, backgroundColor: c.surface0 },
+    // Tabs are as wide as their names and share the rest. With large text they wrap to more rows, so no name is cut.
+    navBar: { flexDirection: "row", flexWrap: "wrap", borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.surface0 },
+    navTab: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.surface0, backgroundColor: c.surface0 },
+    navTabSelected: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", minHeight: 48, minWidth: 48, justifyContent: "center", alignItems: "center", paddingHorizontal: 2, borderBottomWidth: 3, borderColor: c.border, borderBottomColor: c.accent, backgroundColor: c.surface0 },
+    navGear: { flexGrow: 0, width: 48, marginLeft: "auto", borderColor: c.border, backgroundColor: c.surface0 },
     tab,
     tabSelected: { ...tab, borderColor: c.accent, backgroundColor: c.accent },
     reviewApprove: { ...review, borderColor: c.statusSuccess },
