@@ -186,7 +186,8 @@ test("tab targets are 48 high at phone width, with a weight and underline on the
   for (const compact of [true, false]) {
     const s = styles.makeStyles(sentinelTheme, { compact });
     for (const t of [s.navTab, s.navTabSelected]) { assert.ok(t.minHeight >= 48); assert.ok(t.minWidth >= 48); }
-    assert.equal(s.navGear.width, 48);
+    // On a second row the gear keeps its size and stays at the right edge.
+    assert.deepEqual([s.navGear.width, s.navGear.flexGrow, s.navGear.marginLeft], [48, 0, "auto"]);
     assert.equal(s.navBar.flexWrap, "wrap", "names that do not fit take another row");
     // Sized from the name, never squeezed below it.
     for (const t of [s.navTab, s.navTabSelected]) assert.deepEqual([t.flexGrow, t.flexShrink, t.flexBasis], [1, 0, "auto"]);

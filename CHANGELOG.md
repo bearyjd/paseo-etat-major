@@ -4,7 +4,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
-- **Tab names and record lines are no longer cut off.** On narrow screens or with large text, **Milestones** and **Brainstorm** lost their last letters. Each tab is now as wide as its name, and the bar takes a second row when the names do not fit. In **Needs you**, the line with a record's id and detail can take up to three lines instead of one.
+- **Tab names and record lines are no longer cut off.** On narrow screens or with large text, names such as **Milestones** and **Brainstorm** were shrunk or cut off. Checked in a browser, not yet on a phone. Each tab is now as wide as its name, and the bar takes a second row when the names do not fit. In **Needs you**, the line with a record's id and detail can take up to three lines instead of one.
 
 ## 0.13.0 (2026-12-24)
 
