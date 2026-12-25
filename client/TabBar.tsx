@@ -40,8 +40,7 @@ export function TabBar({ styles, page, disabled, onGo }: {
             <Pressable key={t.page} accessibilityRole="tab" accessibilityLabel={t.label}
               accessibilityState={{ selected, disabled: off }} disabled={off} onPress={() => onGo(t.page)}
               style={[selected ? styles.navTabSelected : styles.navTab, t.glyph ? styles.navGear : null]}>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}
-                style={off ? styles.text.navTabDisabled : selected ? styles.text.navTabSelected : styles.text.navTab}>{t.glyph ?? t.label}</Text>
+              <Text style={off ? styles.text.navTabDisabled : selected ? styles.text.navTabSelected : styles.text.navTab}>{t.glyph ?? t.label}</Text>
             </Pressable>
           );
         })}

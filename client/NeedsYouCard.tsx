@@ -105,7 +105,7 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
                   <Text key={i} style={styles.text.strong} numberOfLines={row.kind === "issue" && !open ? 2 : undefined}>{reason}</Text>
                 ))}
                 <Text style={styles.text.body} numberOfLines={2}>{ident.title}</Text>
-                {ident.line === "" ? null : <Text style={styles.text.muted} numberOfLines={1}>{ident.line}</Text>}
+                {ident.line === "" ? null : <Text style={styles.text.muted} numberOfLines={3}>{ident.line}</Text>}
                 <Pill styles={styles} text={clean(row.kindLabel, CAPS.ref)} />
               </Pressable>
             );

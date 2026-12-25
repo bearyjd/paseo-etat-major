@@ -182,20 +182,29 @@ test("Discover stays disabled from every page while the queue's Discover load ru
   assert.equal(d.props.disabled, true, "the Discover tab is not pressable");
 });
 
-test("tab targets are 48 high at phone width, in one row, with a weight and underline on the selected tab", () => {
+test("tab targets are 48 high at phone width, with a weight and underline on the selected tab", () => {
   for (const compact of [true, false]) {
     const s = styles.makeStyles(sentinelTheme, { compact });
     for (const t of [s.navTab, s.navTabSelected]) { assert.ok(t.minHeight >= 48); assert.ok(t.minWidth >= 48); }
-    assert.equal(s.navGear.width, 48);
-    assert.equal((s.navBar as { flexWrap?: string }).flexWrap, undefined, "no wrapping row");
+    // On a second row the gear keeps its size and stays at the right edge.
+    assert.deepEqual([s.navGear.width, s.navGear.flexGrow, s.navGear.marginLeft], [48, 0, "auto"]);
+    assert.equal(s.navBar.flexWrap, "wrap", "names that do not fit take another row");
+    // Sized from the name, never squeezed below it.
+    for (const t of [s.navTab, s.navTabSelected]) assert.deepEqual([t.flexGrow, t.flexShrink, t.flexBasis], [1, 0, "auto"]);
     assert.equal(s.navBar.flexDirection, "row");
     assert.notEqual(s.navTabSelected.borderBottomColor, s.navTab.borderBottomColor);
     assert.equal(s.text.navTabSelected.fontWeight, "700");
     assert.equal(s.text.navTabSelected.textDecorationLine, "underline");
     assert.equal((s.text.navTab as { fontWeight?: string }).fontWeight, undefined);
   }
-  // Five targets at 360 wide, less the 12 + 12 of screen padding: the four tabs share what the 48 gear leaves.
-  assert.ok((360 - 24 - 48) / 4 >= 48);
+});
+
+test("a tab name is never cut to one line or shrunk to fit", async () => {
+  const a = app();
+  for (const n of nav(await a.settle())) {
+    const label = hosts(n.props.children).find((c) => c.type === "Text")!;
+    for (const p of ["numberOfLines", "adjustsFontSizeToFit", "ellipsizeMode"]) assert.equal(label.props[p], undefined, `${n.props.accessibilityLabel}: ${p}`);
+  }
 });
 
 test("the board's one reload reads Try again while the page shows an error", async () => {
