@@ -10,7 +10,7 @@ import type { Styles } from "./styles.ts";
 
 type Draft = {
   executable?: string; workspace?: string; project?: string; prs?: string; releases?: string; repository?: string; understand?: string;
-  editorRepository?: string; editorWorkspacePath?: string;
+  editorRepository?: string; editorWorkspacePath?: string; decider?: string;
 };
 type Field = keyof Draft;
 
@@ -19,7 +19,7 @@ type Field = keyof Draft;
 function clean(draft: Draft, base: Draft & { remembered?: unknown }): Draft {
   const merged = { ...base, ...draft };
   const out: Draft & { remembered?: unknown } = base.remembered ? { remembered: base.remembered } : {};
-  for (const k of ["executable", "workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath"] as const) {
+  for (const k of ["executable", "workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath", "decider"] as const) {
     const v = merged[k]?.trim();
     if (v) out[k] = v;
   }
@@ -59,6 +59,11 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
           <SettingsInput label="Releases file" hint="Optional. Absolute path to a recorded releases JSON file." initialValue={base.releases ?? ""} onChangeText={set("releases")} />
           <SettingsInput label="Repository folder" hint="Optional. Absolute path to a local clone of the project's repository. État-major reads its Git history and tags to show what was committed and shipped." initialValue={base.repository ?? ""} onChangeText={set("repository")} />
           <SettingsInput label="Understand recording" hint="Optional. Absolute path to a saved État-major Understand JSON export." initialValue={base.understand ?? ""} onChangeText={set("understand")} />
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title="Decisions">
+        <SettingsCard>
+          <SettingsInput label="Your name" hint="Optional. Recorded on the decisions you make here. In a public repository, everyone can read it." initialValue={base.decider ?? ""} onChangeText={set("decider")} />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="GitHub editor">

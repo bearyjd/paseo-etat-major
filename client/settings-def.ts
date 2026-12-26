@@ -18,6 +18,7 @@ export const clientSettings = defineSettings({
     understand: z.string().optional(),
     editorRepository: z.string().optional(),
     editorWorkspacePath: z.string().optional(),
+    decider: z.string().optional(),
     remembered: z.array(z.object({
       workspace: z.string(),
       project: z.string(),

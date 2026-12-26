@@ -59,6 +59,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./TaskContextPack.tsx": { TaskContextPack: () => null },
     } : {}),
     ...(file === "DiscoverView.tsx" ? {
+      "./AdviceCard.tsx": { AdviceCard: () => null },
       "./planning-features.ts": { useExportLane: () => (job: () => Promise<unknown>) => job() },
     } : {}),
     ...(file === "DecisionPropose.tsx" ? {

@@ -4,6 +4,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { discoverGet, discoverRefresh } from "../shared/contracts.ts";
 import { DiscoverBoard, type DiscoverSection } from "./DiscoverBoard.tsx";
 import { DeliverySection } from "./TraceSections.tsx";
+import { AdviceCard } from "./AdviceCard.tsx";
 import { DecisionPropose } from "./DecisionPropose.tsx";
 import { ResearchReview } from "./ResearchReview.tsx";
 import { ProjectResearchBrief, type SendTarget } from "./ProjectResearchBrief.tsx";
@@ -151,6 +152,7 @@ function DiscoverBoardView({ styles, nowMs, onOpenSettings, focusDecision = null
           ) : null}
           {focusNote === null ? null : <Text style={styles.text.warning}>{focusNote}</Text>}
           {revision && <ProjectResearchBrief styles={styles} revision={revision} version={loaded.vm.version} onOpenSettings={onOpenSettings} send={send ? { ...send, project } : null} />}
+          {revision && send && project ? <AdviceCard styles={styles} revision={revision} project={project} discover={loaded.vm} hostId={send.hostId} /> : null}
           {revision && <DecisionPropose key={loaded.vm.exportedAt} styles={styles} revision={revision}
             project={project} discover={loaded.vm}
             hostId={send?.hostId} />}

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-schema.ts";
 import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
+import { ADVICE_PATCH_LIMIT, AdvicePrompt, type AdviceDecision, type AdviceRound } from "../shared/advice-contract.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import { DEFAULT_BRIEF_KIND, PROJECT_BRIEF_LIMIT, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
@@ -297,7 +298,14 @@ export type HumanStepResult =
   | { readonly ok: false; readonly code: "exporter-too-old" | "stale" | "unavailable" }
   | { readonly ok: false; readonly code: "refused"; readonly message?: string };
 
+// `advice prompt`: the text of one round, or the same refusals.
+export type AdvicePromptStep = { readonly ok: true; readonly value: AdvicePrompt } | Extract<HumanStepResult, { readonly ok: false }>;
+
 export interface Runner {
+  // `advice prompt` for one feature of the configured project (exporter newer than 0.9.0). It runs no model.
+  advicePrompt(settings: RunnerSettings, feature: string, round?: AdviceRound): Promise<AdvicePromptStep>;
+  // `advice decide`: the patch for a person's own answer to that advice.
+  adviceDecide(settings: RunnerSettings, decision: AdviceDecision): Promise<HumanStepResult>;
   // Reads the record's current revision and runs `research review propose` with it as `base` (exporter 0.8.0 or newer).
   proposeResearchReview(settings: RunnerSettings, input: ResearchReviewInput): Promise<HumanStepResult>;
   // `decision propose` (exporter 0.8.0 or newer). The patch is always a `proposed` Decision.
@@ -548,8 +556,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
   }
 
   // The outcome of a human-step command: the patch, a stale record, a refusal (field and reason only) or unavailable.
-  function humanStep(o: Outcome): HumanStepResult {
-    if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= PATCH_LIMIT ? { ok: true, patch: o.stdout } : { ok: false, code: "unavailable" };
+  function humanStep(o: Outcome, limit = PATCH_LIMIT): HumanStepResult {
+    if (o.kind === "ok") return o.stdout && Buffer.byteLength(o.stdout) <= limit ? { ok: true, patch: o.stdout } : { ok: false, code: "unavailable" };
     if (o.kind !== "exit") return { ok: false, code: "unavailable" };
     if (o.status === 1 && /^error: (?:[^\n]*: field 'base': )?stale\b/m.test(o.stderr)) return { ok: false, code: "stale" };
     if (o.status !== 2) return { ok: false, code: "unavailable" };
@@ -592,6 +600,44 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
       return failed;
     }
   }
+
+  // The parser's own words, not a version number: a development build has the command before its version changes.
+  const NO_ADVICE = /^etat-major(?: advice)?: error: argument \w+: invalid choice: '(?:advice|prompt|decide)'/m;
+
+  async function advice(s: RunnerSettings, feature: string, body: object | undefined, argsFor: (file: string) => readonly string[]): Promise<HumanStepResult> {
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      if (!s.project || !feature.startsWith(`${s.project}/`)) return failed;
+      const o = await withScope(s, async ({ exe, ws, home }) => {
+        const file = join(home, "advice.json");
+        if (body) await d.fs.writeFile(file, JSON.stringify(body), { mode: 0o600 });
+        return runChild(d, exe, [...argsFor(file), `--workspace=${ws}`], ws, home);
+      });
+      if (!o) return failed;
+      if (o.kind === "exit" && o.status === 2 && NO_ADVICE.test(o.stderr)) return tooOld;
+      return humanStep(o, body && "answer" in body && "decided_name" in body ? ADVICE_PATCH_LIMIT : 2 * PROJECT_BRIEF_LIMIT);
+    } catch {
+      return failed;
+    }
+  }
+
+  async function advicePrompt(s: RunnerSettings, feature: string, round?: AdviceRound): Promise<AdvicePromptStep> {
+    const body = round && { schema: "etat-major/advice-round@1", ...round };
+    const result = await advice(s, feature, body, (file) => ["advice", "prompt", `feature:${feature}`, "--format=json", ...(round ? [`--round=${file}`] : [])]);
+    if (!result.ok) return result;
+    const failed = { ok: false, code: "unavailable" } as const;
+    try {
+      const raw = JSON.parse(result.patch) as Record<string, unknown>;
+      if (raw.schema !== "etat-major/advice-prompt@1" || raw.feature !== `feature:${feature}` || typeof raw.prompt !== "string") return failed;
+      const parsed = AdvicePrompt.safeParse({ base: raw.base, round: raw.round, findings: raw.findings, prompt: showUnseen(raw.prompt).text });
+      return parsed.success && parsed.data.round === (round ? 2 : 1) ? { ok: true, value: parsed.data } : failed;
+    } catch {
+      return failed;
+    }
+  }
+
+  const adviceDecide = (s: RunnerSettings, decision: AdviceDecision) =>
+    advice(s, decision.feature, { schema: "etat-major/advice-decision@1", ...decision, feature: `feature:${decision.feature}` }, (file) => ["advice", "decide", file]);
 
   let packRunning = false;
 
@@ -664,6 +710,8 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     propose(s, "record", { schema: "etat-major/record-proposal@1", kind: p.kind, record: p.record, base: p.base, set: p.set });
 
   return {
+    advicePrompt,
+    adviceDecide,
     proposeResearchReview,
     proposeDecision,
     proposeMilestone,

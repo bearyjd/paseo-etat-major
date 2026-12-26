@@ -102,7 +102,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, name
   const links = createProposalLinkStore(root_);
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: planning, exportedAt: "2026-12-06T12:00:00Z", version: "0.8.0" }),
-    proposeRecord: prepared, proposeDecision: prepared, proposeResearchReview: prepared,
+    proposeRecord: prepared, proposeDecision: prepared, advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: prepared,
     previewRoadmapWithImport: async () => ({ ok: true, patch: state.patch, importPatch: IMPORT_PATCH }),
   } as never, () => state.clock, {
     readConfig: async () => (state.configured ? config : undefined),

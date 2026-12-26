@@ -1,6 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROPOSAL_CHECK_LIMIT, discoverCheck, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
+import { adviceCreateDraft, advicePrepare, advicePrompt, type AdviceDecision, type AdviceDecisionResult, type AdvicePromptResult } from "../shared/advice-contract.ts";
+import { parseAdvicePatch } from "./advice.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
 import { taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
@@ -16,7 +18,7 @@ import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
 import { readGitHubConfig, type GitHubConfig } from "./github-config.ts";
-import { createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubProposalStatus, getGitHubReviewStatus, prepareGitHubEditor, type RecordDraftSubject } from "./github-review.ts";
+import { createGitHubAdviceDraft, createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubProposalStatus, getGitHubReviewStatus, prepareGitHubEditor, type RecordDraftSubject } from "./github-review.ts";
 import { createMilestoneLinkStore, createProposalLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
 import { countChangedRecords } from "./planning-changes.ts";
@@ -51,6 +53,7 @@ interface GitHubReview {
   createResearchDraft?: typeof createGitHubResearchDraft;
   createResearchReviewDraft?: typeof createGitHubResearchReviewDraft;
   createDecisionDraft?: typeof createGitHubDecisionDraft;
+  createAdviceDraft?: typeof createGitHubAdviceDraft;
   getMilestoneStatus?: typeof getGitHubMilestoneStatus;
   milestoneLinks?: ReturnType<typeof createMilestoneLinkStore>;
   getStatus?: typeof getGitHubReviewStatus;
@@ -380,6 +383,41 @@ export function createPlugin(
     const result = await decisionProposal(revision, decision);
     if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createDecisionDraft ?? createGitHubDecisionDraft)(config, result.files, result.id);
+    return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
+      : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
+  });
+
+  server.handle(advicePrompt, async ({ feature, revision, round }): Promise<AdvicePromptResult> => {
+    const asked = await withSettings(revision, (v) => runner.advicePrompt(v, feature, round));
+    if (!asked.ok) return asked;
+    if (!asked.value.ok) return asked.value;
+    const config = await github.readConfig();
+    return { ok: true, ...asked.value.value, ...(config ? { repository: config.repository } : {}) };
+  });
+
+  async function adviceProposal(revision: string, decision: AdviceDecision) {
+    const asked = await withSettings(revision, async (v) => {
+      const result = await runner.adviceDecide(v, decision);
+      if (!result.ok) return result;
+      const parsed = parseAdvicePatch(result.patch, decision);
+      return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
+    });
+    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
+  }
+
+  server.handle(advicePrepare, async ({ decision, revision }): Promise<AdviceDecisionResult> => {
+    const result = await adviceProposal(revision, decision);
+    if (!result.ok) return failure(result) as AdviceDecisionResult;
+    const config = await github.readConfig();
+    return { ok: true, patch: result.patch, ...(config ? { draft: { repository: config.repository, digest: newFilesDigest("decision", config, result.workspace, result.files) } } : {}) };
+  });
+
+  server.handle(adviceCreateDraft, async ({ decision, revision, digest }): Promise<ProposalDraftResult> => {
+    const config = await github.readConfig();
+    if (!config) return { ok: false, code: "unavailable" };
+    const result = await adviceProposal(revision, decision);
+    if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
+    const draft = await (github.createAdviceDraft ?? createGitHubAdviceDraft)(config, result.files, result.id);
     return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
       : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
   });
