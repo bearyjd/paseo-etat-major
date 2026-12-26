@@ -90,6 +90,9 @@ test("the recorded Decision is accepted, and one that differs from the person's 
     if (PATCH.includes(before)) assert.equal(parseAdvicePatch(longer(line, before), DECISION), undefined, before);
   }
   assert.equal(parseAdvicePatch(PATCH.replace("+decided_by: human", "+decided_by: human # and reviewed"), DECISION), undefined);
+  const commented = longer("+# Reviewed by Ada", "+advice:");
+  for (const end of ["+--- \n", "+---\t\n", "+---\n\\ No newline at end of file\n"]) assert.equal(parseAdvicePatch(commented.replace(/\+---\n$/, end), DECISION), undefined, JSON.stringify(end));
+  for (const value of ["&Reviewed-by-Ada human", "!reviewed human"]) assert.equal(parseAdvicePatch(PATCH.replace("+decided_by: human", `+decided_by: ${value}`), DECISION), undefined, value);
   assert.equal(parseAdvicePatch(PATCH.replace("followed: true", "followed: false"), DECISION), undefined);
   for (const [from, to] of [["provenance: ai-generated", "provenance: human"], ["checked_by: ai", "checked_by: person"], ["decided_by: human", "decided_by: agent"], ["decisions/0014", "research/0014"]] as const) {
     assert.equal(parseAdvicePatch(PATCH.replaceAll(from, to), DECISION), undefined, to);

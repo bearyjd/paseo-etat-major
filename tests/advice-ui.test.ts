@@ -245,7 +245,7 @@ test("a session that wrote too much says to paste the answer", async () => {
 test("a notice after the answer does not hide it", async () => {
   const s = mount({ decider: "Ada" });
   await s.tap("Get a recommendation"); await s.tap("Send prompt");
-  s.sdk.tail = [{ turnId: "t", seqStart: 9, seqEnd: 9, item: { type: "notification" } }];
+  s.sdk.tail = [{ seqStart: 9, seqEnd: 9, item: { type: "notification" } }];
   assert.ok(has(await s.tap("Check for the answer"), /argue against it/));
 });
 
@@ -291,6 +291,7 @@ test("a remark turns Agree off and prepares a revision, or goes with an answer t
   s.sdk.reply = ["Sorry, cannot."];
   await s.tap("Check for the answer");
   tree = await s.tap("Back to the current advice");
+  assert.equal(store.getAdvice(KEY)!.pending, null);
   assert.ok(has(tree, /^Not now$/) && kept() === "Make it\nsmaller.", "a session that refuses does not cost the advice");
   await s.tap("Get a revised version");
   await s.tap("Send prompt");

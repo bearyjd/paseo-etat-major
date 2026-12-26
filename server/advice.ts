@@ -43,11 +43,13 @@ function expectedFields(id: string, question: unknown, decision: AdviceDecision)
   };
 }
 
-/** A comment is not a field, so the comparison below would not see it, but a reader of the pull request would. */
-function hasComment(content: string): boolean {
-  const doc = parseDocument(content.slice(4, content.lastIndexOf("---\n")), { schema: "failsafe" });
+/** Comments, anchors and tags are not fields, so the comparison would not see them, but a reader of the pull request would. */
+function hasExtras(content: string): boolean {
+  const front = /^---\n([\s\S]*\n)---\n$/.exec(content)?.[1];
+  if (front === undefined) return true;
+  const doc = parseDocument(front, { schema: "failsafe" });
   let found = Boolean(doc.comment || doc.commentBefore);
-  visit(doc, { Node: (_key, node) => { found ||= Boolean(node.comment || node.commentBefore); }, Pair: (_key, pair) => {
+  visit(doc.contents, { Node: (_key, node) => { found ||= Boolean(node.comment || node.commentBefore || ("anchor" in node && node.anchor) || node.tag); }, Pair: (_key, pair) => {
     const key = pair.key as { comment?: string; commentBefore?: string } | null;
     found ||= Boolean(key?.comment || key?.commentBefore);
   } });
@@ -60,7 +62,7 @@ export function parseAdvicePatch(patch: string, decision: AdviceDecision): { rea
     const file = files?.length === 1 ? files[0]! : undefined;
     const id = file && DECISION_FILE.exec(file.path)?.[1];
     const doc = file && parts(file.content);
-    if (!file || !id || !doc || doc.body !== "" || hasComment(file.content)) return;
+    if (!file || !id || !doc || doc.body !== "" || hasExtras(file.content)) return;
     const { question } = doc.front;
     if (typeof question !== "string" || !QUESTION.test(question)) return;
     return same(doc.front, expectedFields(id, question, decision)) ? { id, file } : undefined;

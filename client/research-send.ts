@@ -114,12 +114,12 @@ async function sendForAnswer<T>(agents: Pick<Agents, "list" | "ref">, project: s
     if (matches.length !== 1 || !prompt?.turnId || prompt.turnId !== sanitizeText(prompt.turnId, CAPS.ref)
         || !Number.isSafeInteger(prompt.seqEnd)
         || (page.activeSegmentStartSeq !== undefined && prompt.seqStart <= page.activeSegmentStartSeq)) return unavailable;
-    const later = page.entries.slice(page.entries.indexOf(prompt) + 1);
+    const later = page.entries.slice(page.entries.indexOf(prompt) + 1).filter(({ item }) => ask.answer === "only" || !PASSIVE.has(item.type));
     if (later.some(row => row.item.type === "user_message" || row.item.type === "error" || row.turnId !== prompt.turnId)) return unavailable;
     const answers = later.filter(row => row.item.type === "assistant_message");
     const answer = answers.at(-1);
     // Work after the last message means that the turn stopped before it answered.
-    if (ask.answer === "last" && later.filter(({ item }) => !PASSIVE.has(item.type)).at(-1) !== answer) return unavailable;
+    if (ask.answer === "last" && later.at(-1) !== answer) return unavailable;
     if ((ask.answer === "only" && answers.length !== 1) || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
         || answer.seqStart <= prompt.seqEnd) return unavailable;
     const text = answer.item.text;
