@@ -7,7 +7,7 @@ import { TEXT_LIMIT } from "../shared/discover-proposal-contract.ts";
 import { REVIEWER_LIMIT } from "../shared/review-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { codesNote } from "../shared/unseen.ts";
-import { adviceCandidates, decisionFor, parseAdvice } from "./advice-model.ts";
+import { adviceCandidates, decisionFor, localDate, parseAdvice } from "./advice-model.ts";
 import { AdvicePage } from "./AdvicePage.tsx";
 import { adviceKey, adviceRun, closeAdvice, getAdvice, startAdvice, subscribeAdvice, type AdviceRun } from "./advice-store.ts";
 import { Button } from "./controls.tsx";
@@ -124,9 +124,13 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
   }
 
   async function decide(run: AdviceRun, feature: string, answer: AdviceAnswer) {
-    const { final, base, opened, remark, busy, done, prompt, repository } = run.state();
+    const { final, base, opened, openedOn, remark, busy, done, prompt, repository } = run.state();
     const who = values.decider || name.trim();
     if (!final || busy || done || prompt || !who) return;
+    if (opened.length > 0 && openedOn !== localDate(new Date())) {
+      run.update({ opened: [], note: "You confirmed a source on an earlier day, and the decision records today. Confirm it again, then answer." });
+      return;
+    }
     run.update({ busy: "Recording your answer…", recording: true, unpublished: null, note: null });
     const stop = (note: string, patch: string | null = null) => run.update({ busy: null, recording: false, unpublished: patch, note });
     const decision = decisionFor({ feature, base, advice: final, answer, name: who, now: new Date(), opened, note: remark });
@@ -177,7 +181,7 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
 
   function confirm(run: AdviceRun, ref: string) {
     const { opened, busy, done } = run.state();
-    if (!busy && !done) run.update({ opened: opened.includes(ref) ? opened.filter((r) => r !== ref) : [...opened, ref] });
+    if (!busy && !done) run.update({ opened: opened.includes(ref) ? opened.filter((r) => r !== ref) : [...opened, ref], openedOn: localDate(new Date()) });
   }
 
   function begin(feature: FeatureRow) {
@@ -239,7 +243,12 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
               ) : <Button styles={styles} label="Look for the session again" disabled={busy !== null}
                   onPress={() => void findDecisionTarget(agents, project).then((f) => run.update(f.ok ? { target: f.target, note: null } : { note: f.error })).catch(() => run.update({ note: "Could not look for the research session." }))} />}
             </>
-          ) : <Button styles={styles} label="Check for the answer" disabled={busy !== null} onPress={() => void check(run, feature)} />}
+          ) : (
+            <>
+              <Button styles={styles} label="Check for the answer" disabled={busy !== null} onPress={() => void check(run, feature)} />
+              <Button styles={styles} label="Show the prompt to send it again" disabled={busy !== null} onPress={() => { if (!run.state().busy) run.update({ pending: null, note: null }); }} />
+            </>
+          )}
           {final ? <Button styles={styles} label="Back to the current advice" disabled={busy !== null} onPress={() => back(run)} /> : null}
           {pasted === null ? (
             <View style={styles.row}>
