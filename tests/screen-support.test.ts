@@ -8,7 +8,7 @@ test("client settings definition matches the server registration", () => {
   assert.equal(clientSettings.id, SETTINGS_ID);
   assert.equal(clientSettings.version, SETTINGS_VERSION);
   assert.equal(clientSettings.scope, "host");
-  assert.deepEqual(Object.keys(clientSettings.schema.shape).sort(), ["editorRepository", "editorWorkspacePath", "executable", "project", "prs", "releases", "remembered", "repository", "understand", "workspace"]);
+  assert.deepEqual(Object.keys(clientSettings.schema.shape).sort(), ["decider", "editorRepository", "editorWorkspacePath", "executable", "project", "prs", "releases", "remembered", "repository", "understand", "workspace"]);
   assert.deepEqual(Object.keys(SettingsSchema.shape).sort(), Object.keys(clientSettings.schema.shape).sort());
 });
 

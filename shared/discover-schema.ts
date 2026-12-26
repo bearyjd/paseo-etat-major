@@ -64,6 +64,9 @@ const Decision = z.object({
   omitted_cites: Count,
   features: Strings,
   review_changes: OptionalReviewChanges,
+  // Only on a decision made on advice. `followed`: an AI agent wrote the choice and reasons, and the person agreed.
+  decided_name: z.string().optional(),
+  advice: z.object({ followed: z.boolean() }).optional(),
 });
 
 export const DiscoverPayload = z.object({

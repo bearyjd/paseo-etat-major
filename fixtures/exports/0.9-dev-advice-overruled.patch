@@ -1,0 +1,35 @@
+diff --git a/decisions/0014-decision.md b/decisions/0014-decision.md
+new file mode 100644
+--- /dev/null
++++ b/decisions/0014-decision.md
+@@ -0,0 +1,30 @@
++---
++id: '0014'
++question: 'Should we build this: Faster scans on large subnets?'
++status: rejected
++decided_on: 2026-12-26
++decided_by: human
++decided_name: A. Person
++chosen: Do not build this.
++rationale: NOTE
++alternatives:
++- option: Show results as they arrive.
++  why_not: NOTE
++evidence:
++- research:0007#f1
++features:
++- feature:netlens/0040
++advice:
++  provenance: ai-generated
++  followed: false
++  recommendation: change
++  against:
++  - Only one person reported it.
++  changed: The parallel scan was cut.
++  would_change: A second report that disagrees.
++  checks:
++  - finding: research:0007#f1
++    result: supported
++    checked_by: ai
++    quote: scans take minutes
++---

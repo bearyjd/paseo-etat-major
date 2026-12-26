@@ -1,4 +1,7 @@
 import type { usePaseo } from "@getpaseo/plugin/client";
+import type { Advice, AdvicePrompt, Recommendation } from "../shared/advice-contract.ts";
+import type { DecisionInput } from "../shared/discover-proposal-contract.ts";
+import { parseAdvice } from "./advice-model.ts";
 import { ANSWER_LIMIT, parseAnswer, type DecisionDraft } from "./decision-draft.ts";
 import { utf8Length } from "../shared/roadmap-preview-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
@@ -61,18 +64,28 @@ export async function findDecisionTarget(agents: Pick<Agents, "list">, project: 
   return { ok: true, target: { agentId: found.agentId, title: sanitizeText(found.title, CAPS.title) } } as const;
 }
 
-// A check is issued only after this screen's own decision send succeeds. No public
+interface Ask<T> {
+  readonly prompt: string;
+  readonly pageLimit: number;
+  /** "only": the turn may hold one assistant message. "last": a turn that opened sources says more, and its last message is the answer. */
+  readonly answer: "only" | "last";
+  /** An error made only of fixed words and known field names may be shown; any other could hold session text. */
+  readonly explain?: boolean;
+  readonly parse: (text: string) => { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+}
+
+// A check is issued only after this screen's own send succeeds. No public
 // reader takes a session ID, cursor, arbitrary prompt or reply text from the UI.
-export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, project: string,
-  draft: DecisionDraft, target: DecisionTarget, active: () => boolean) {
-  if (!draft.prompt || !draft.findings.length || !active()) return unavailable;
+async function sendForAnswer<T>(agents: Pick<Agents, "list" | "ref">, project: string,
+  ask: Ask<T>, target: DecisionTarget, active: () => boolean) {
+  if (!active()) return unavailable;
   const found = await findResearchSession(agents, project);
   // Only the session the person saw may receive the prompt.
   if (found.kind !== "found" || found.agentId !== target.agentId) return failed("The labelled session changed. Nothing was sent. Check the target again.");
   if (!active()) return unavailable;
   const messageId = crypto.randomUUID();
   const foundId = found.agentId;
-  const handle = await enqueue(agents, foundId, draft.prompt, messageId);
+  const handle = await enqueue(agents, foundId, ask.prompt, messageId);
   if (!active()) return unavailable;
 
   async function check() {
@@ -83,9 +96,9 @@ export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, p
     if (!active()) return unavailable;
     // wholeTurns can expand past the limit. Inspect routing metadata only until
     // the unique prompt and the following assistant row have both been proved.
-    const page = await handle.timeline.refetch({ direction: "tail", limit: PAGE_LIMIT, projection: "projected", wholeTurns: false });
+    const page = await handle.timeline.refetch({ direction: "tail", limit: ask.pageLimit, projection: "projected", wholeTurns: false });
     if (!active() || page.agentId !== foundId || page.error || page.gap || page.staleCursor || page.hasNewer
-        || page.entries.length > PAGE_LIMIT) return unavailable;
+        || page.entries.length > ask.pageLimit) return unavailable;
     const snapshot = page.agent;
     if (!snapshot || snapshot.id !== foundId || snapshot.labels[RESEARCH_LABEL] !== project ||
         snapshot.archivedAt || snapshot.internal || snapshot.background) return labelError("changed");
@@ -95,23 +108,47 @@ export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, p
     const matches = page.entries.filter(({ item }) => item.type === "user_message"
       && (item.clientMessageId ?? item.messageId) === messageId);
     const prompt = matches[0];
+    if (ask.answer === "last" && matches.length === 0 && page.entries.length === ask.pageLimit) {
+      return failed("The session wrote too much after the prompt for this check. Copy its answer and paste it here.");
+    }
     if (matches.length !== 1 || !prompt?.turnId || prompt.turnId !== sanitizeText(prompt.turnId, CAPS.ref)
         || !Number.isSafeInteger(prompt.seqEnd)
         || (page.activeSegmentStartSeq !== undefined && prompt.seqStart <= page.activeSegmentStartSeq)) return unavailable;
-    const later = page.entries.slice(page.entries.indexOf(prompt) + 1);
+    const later = page.entries.slice(page.entries.indexOf(prompt) + 1).filter(({ item }) => ask.answer === "only" || !PASSIVE.has(item.type));
     if (later.some(row => row.item.type === "user_message" || row.item.type === "error" || row.turnId !== prompt.turnId)) return unavailable;
     const answers = later.filter(row => row.item.type === "assistant_message");
-    const answer = answers[0];
-    if (answers.length !== 1 || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
+    const answer = answers.at(-1);
+    // Work after the last message means that the turn stopped before it answered.
+    if (ask.answer === "last" && later.at(-1) !== answer) return unavailable;
+    if ((ask.answer === "only" && answers.length !== 1) || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
         || answer.seqStart <= prompt.seqEnd) return unavailable;
     const text = answer.item.text;
     if (typeof text !== "string" || text.length > ANSWER_LIMIT || utf8Length(text) > ANSWER_LIMIT) return invalid;
-    const parsed = parseAnswer(text, draft);
+    const parsed = ask.parse(text);
     // Even an unknown key or SDK error may contain arbitrary session text.
-    return parsed.ok ? parsed : invalid;
+    return parsed.ok ? parsed : ask.explain ? failed(parsed.error) : invalid;
   }
 
   return { ok: true, check } as const;
 }
 
+export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, project: string,
+  draft: DecisionDraft, target: DecisionTarget, active: () => boolean) {
+  if (!draft.prompt || !draft.findings.length) return unavailable;
+  return sendForAnswer<DecisionInput>(agents, project, { prompt: draft.prompt, pageLimit: PAGE_LIMIT, answer: "only", parse: (text) => parseAnswer(text, draft) }, target, active);
+}
+
+// Rows that can follow an answer without being work on it.
+const PASSIVE: ReadonlySet<string> = new Set(["notification", "compaction", "todo", "plugin"]);
+
+// A session that opens sources leaves a row for each, so one round of advice reads further back than a decision draft.
+const ADVICE_PAGE_LIMIT = 100;
+
+export async function sendAdvicePrompt(agents: Pick<Agents, "list" | "ref">, project: string,
+  prompt: AdvicePrompt, target: DecisionTarget, active: () => boolean) {
+  return sendForAnswer<Recommendation | Advice>(agents, project,
+    { prompt: prompt.prompt, pageLimit: ADVICE_PAGE_LIMIT, answer: "last", explain: true, parse: (text) => parseAdvice(text, prompt) }, target, active);
+}
+
+export type PendingAdvice = Extract<Awaited<ReturnType<typeof sendAdvicePrompt>>, { ok: true }>;
 export type PendingDecision = Extract<Awaited<ReturnType<typeof sendDecisionPrompt>>, { ok: true }>;

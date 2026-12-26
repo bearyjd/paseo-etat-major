@@ -28,9 +28,12 @@ export interface DecisionRow {
   readonly id: string;
   readonly linkId: string | null;
   readonly question: string;
+  readonly status: Decision["status"];
   readonly statusText: string;
   readonly tone: "rejected" | "pending" | "plain";
   readonly dateText: string;
+  // Said above the choice when an AI agent wrote it.
+  readonly adviceText: string | null;
   readonly chosen: string | null;
   readonly rationale: string | null;
   readonly alternatives: readonly { readonly option: string; readonly whyNot: string }[];
@@ -157,9 +160,11 @@ function decisionRow(d: Decision, i: number): DecisionRow {
     id: ref(d.id),
     linkId: globalId(d.id),
     question: title(d.question),
+    status: d.status,
     statusText: `Status: ${DECISION_STATUS[d.status]}`,
     tone: d.status === "rejected" ? "rejected" : d.status === "proposed" ? "pending" : "plain",
-    dateText: date === null ? "No decision date" : `Decided ${date}`,
+    dateText: date === null ? "No decision date" : `Decided ${date}${d.decided_name ? ` by ${title(d.decided_name)}` : ""}`,
+    adviceText: d.advice?.followed ? "An AI agent wrote the choice, rationale and alternatives. The person agreed to them." : null,
     chosen: optional(d.chosen, prose),
     rationale: optional(d.rationale, prose),
     alternatives: d.alternatives.map(([option, whyNot]) => ({ option: prose(option), whyNot: prose(whyNot) })),

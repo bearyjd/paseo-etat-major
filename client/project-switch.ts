@@ -1,12 +1,12 @@
 import type { ProjectChoice } from "../shared/projects-contract.ts";
 
-// Settings changes made by switching project. The executable stays; everything else belongs to a project.
+// Settings changes made by switching project. The executable and the person's name stay; everything else belongs to a project.
 const FIELDS = ["workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath"] as const;
 export const MAX_REMEMBERED = 32;
 
 export type Selection = Partial<Record<(typeof FIELDS)[number], string>>;
 export type Remembered = Selection & { workspace: string; project: string };
-export type SwitchSettings = Selection & { executable?: string; remembered?: Remembered[] };
+export type SwitchSettings = Selection & { executable?: string; decider?: string; remembered?: Remembered[] };
 
 export const selectionKey = (v: Selection | undefined): string | null =>
   v?.workspace && v.project ? `${v.workspace}\0${v.project}` : null;
@@ -18,7 +18,7 @@ export function nextSettings(current: SwitchSettings, choice: ProjectChoice): Sw
   const leaving = selectionKey(current);
   const others = (current.remembered ?? []).filter((s) => selectionKey(s) !== chosen && selectionKey(s) !== leaving);
   const remembered = [...(leaving && leaving !== chosen ? [pick(current) as Remembered] : []), ...others].slice(0, MAX_REMEMBERED);
-  return { ...(current.executable ? { executable: current.executable } : {}), ...pick(choice), ...(remembered.length ? { remembered } : {}) };
+  return { ...(current.executable ? { executable: current.executable } : {}), ...(current.decider ? { decider: current.decider } : {}), ...pick(choice), ...(remembered.length ? { remembered } : {}) };
 }
 
 // The records for a Paseo project's folder: the current ones if they are already there, else the first found.

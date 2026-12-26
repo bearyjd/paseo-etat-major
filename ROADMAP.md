@@ -42,6 +42,7 @@ The features first planned for after the pilot were built early, at the maintain
 | Say when a merged change is not in the workspace yet | [#156](https://github.com/bearyjd/paseo-etat-major/pull/156) | One real merge, pull and refresh |
 | Start a proposal from a reviewed finding | [#157](https://github.com/bearyjd/paseo-etat-major/pull/157) | One real finding taken to a patch in a running Paseo app |
 | Optional **Repository folder**, so a task can show that it was shipped. A maintainer-approved exception to the freeze, after the pilot runs missed a release. | [#165](https://github.com/bearyjd/paseo-etat-major/pull/165) | A real project with its own clone and recordings |
+| **Get a recommendation**: a recommendation, the case against it and a way ahead, answered with one tap. A maintainer-requested exception to the freeze. | Open pull request | A real session on a real feature, and a phone check. |
 | Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | Checked in a phone-sized browser with the tagged État-major 0.9.0 on 2026-12-24. Still to do on a real phone |
 | Tab names and **Needs you** record lines that are not cut off on narrow screens or with large text | [#167](https://github.com/bearyjd/paseo-etat-major/pull/167) | Checked in a phone-sized browser on 2026-12-25. Still to do on a real phone with large text |
 

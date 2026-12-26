@@ -327,6 +327,16 @@ export function createGitHubDecisionDraft(
   }, send);
 }
 
+/** A person's own answer to advice on a feature, as one new Decision file. Merging it is what records the decision. */
+export function createGitHubAdviceDraft(
+  config: GitHubConfig, files: readonly NewFileChange[], decisionId: string, send: Network = globalThis.fetch,
+): Promise<PublishedReview> {
+  return publishNewFiles(config, files, {
+    prefix: FOLLOWED_PREFIX.decision, id: decisionId, title: `Record decision ${decisionId}`,
+    body: "A person's decision on AI-generated advice, with their name and the date. Merging this records it. A source marked `checked_by: ai` was opened by an agent and is not a review. See the diff.",
+  }, send);
+}
+
 /** A person's source review of one research record, as an in-place change of that file. The status is not changed. */
 export function createGitHubResearchReviewDraft(
   config: GitHubConfig, researchId: string, change: ReviewPatch, send: Network = globalThis.fetch,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GitHubRepository, GitHubWorkspacePath } from "../shared/review-contract.ts";
+import { GitHubRepository, GitHubWorkspacePath, REVIEWER_LIMIT } from "../shared/review-contract.ts";
 import { isCleanAbsolute } from "./validate-exe.ts";
 import { isValidProject } from "./validate-input.ts";
 
@@ -31,6 +31,8 @@ export const SettingsSchema = z.object({
   understand: optionalPath,
   editorRepository: z.union([z.literal(""), GitHubRepository]).optional(),
   editorWorkspacePath: GitHubWorkspacePath.optional(),
+  // The name recorded on decisions made here. It belongs to the person, not to a project.
+  decider: z.string().max(REVIEWER_LIMIT).refine((s) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(s), { message: "must be a plain name" }).optional(),
   remembered: z.array(selection).max(32).optional(),
 });
 export type Settings = z.infer<typeof SettingsSchema>;

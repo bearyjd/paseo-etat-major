@@ -55,6 +55,7 @@ function DecisionDetail({ styles, row, delivery, outdated }: { styles: Styles; r
         <Text style={styles.text.muted}>{`${row.id} · ${row.dateText}`}</Text>
       </View>
       <ReviewChangesBlock key={row.key} styles={styles} changes={row.changes} outdated={outdated} />
+      {row.adviceText === null ? null : <Text style={styles.text.warningStrong}>{row.adviceText}</Text>}
       {row.chosen === null ? null : (
         <View style={styles.card}>
           <Text style={styles.text.strong}>Chosen</Text>

@@ -115,6 +115,22 @@ With a generated brief on screen in Discover, choose **Send to session**. The pl
 Save the session's answer yourself and bring it back through `etat-major research import`. It stays `ai-generated` and `unreviewed` until you check its sources. The Brainstorm brief step has no send button. ChatGPT in the browser stays a manual copy and paste.
 
 ## Brainstorm
+
+### Get a recommendation
+
+**Get a recommendation** in Discover is the short way to decide on a proposed feature. There is no form. It needs an État-major newer than `0.9.0`; an older one gets a plain message.
+
+1. Tap **Get a recommendation** on a feature. État-major writes a prompt that asks for a recommendation and a check of every source the feature cites. The screen shows the full prompt and names the session labelled `etat-major-research=<project>`. **Send prompt** sends it.
+2. When the session has finished, tap **Check for the answer**. A second prompt then asks the same session to argue against its own recommendation and to propose a way ahead that survives. It also waits for **Send prompt**, and **Check for the answer** brings the result.
+3. One page shows the recommendation, the case against it, the way ahead and each source. Tap **Agree**, **Not now** or **Reject**. Or type what you would change and tap **Get a revised version**.
+
+Your answer becomes a decision with your name and today's date. It opens a draft pull request in the configured repository, or gives you a patch to copy when publishing is not set up. It counts only when you merge or apply it. Every project on a host publishes to the same configured repository, so check the name above the buttons. Your name is asked for once and kept in Settings.
+
+- A source that the session opened is shown as "Checked by AI". That is the session's claim, not a review, and the research stays `unreviewed`.
+- **Agree** cannot approve a feature when nobody has opened a source that supports it. If the session could not open a page, open it yourself and tap **I opened it and it supports this**.
+- Nothing is sent by itself. Each prompt needs its own tap. You can leave the screen while the session works; closing or reloading the app forgets the advice, and then **Paste an answer** still works after you start again.
+- Agreeing with a changed version records that version in the decision. It does not rewrite the feature. Edit the feature separately.
+
 ### Record a source review and propose a decision
 
 Both need exporter `0.8.0` or newer; an older one gets a plain message and everything else works as before. Neither step sets a record to `reviewed`, writes who decided or when, or approves anything. You do that where you apply the patch.
