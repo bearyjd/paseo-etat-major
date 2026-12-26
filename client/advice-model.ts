@@ -40,7 +40,7 @@ export function parseAdvice(text: string, prompt: Pick<AdvicePrompt, "round" | "
     return bad("The answer must check every cited finding exactly once.");
   }
   if (result.data.checks.some((c) => (c.result === "supported" || c.result === "partly") && asked.get(c.finding) !== "open")) {
-    return bad("The answer claims to have opened a source whose address it was not given.");
+    return bad("The answer vouches for a source that only you can confirm.");
   }
   if (result.data.checks.some((c) => (c.result === "supported" || c.result === "partly") !== (c.quote !== ""))) {
     return bad("The answer must quote each source that supports a finding, and no other.");
@@ -100,6 +100,7 @@ export function sourceRows(advice: Recommendation, findings: readonly AdviceFind
     return {
       ref: check.finding, claim: asked?.claim ?? "", url: asked?.source ?? null,
       text: confirmed ? "You opened the page and confirmed that it supports this." : access === "withheld" ? "Not checked: the address may be private, so it was not sent. Open it from the research record."
+        : access === "undated" && check.result === "could-not-open" ? "No date is recorded for this page, so the AI cannot vouch for it. Open it and confirm it yourself."
         : access === "none" ? "This finding has no usable source, so it cannot back an approval." : CHECK_TEXT[check.result],
       quote: check.quote, canConfirm: check.result === "could-not-open" && access !== "none", confirmed,
     };

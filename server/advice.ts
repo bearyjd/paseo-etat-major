@@ -37,6 +37,7 @@ function expectedFields(id: string, question: unknown, decision: AdviceDecision)
         finding: c.finding,
         result: opened.includes(c.finding) ? "supported" : c.result,
         checked_by: opened.includes(c.finding) ? "person" : "ai",
+        ...(opened.includes(c.finding) ? { checked_on: decision.decided_on } : {}),
         ...(c.quote ? { quote: c.quote } : {}),
       })),
     },

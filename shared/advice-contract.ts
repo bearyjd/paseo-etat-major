@@ -25,9 +25,10 @@ export const AdviceFinding = z.object({
   finding: FindingRef,
   claim: z.string().max(PROJECT_BRIEF_LIMIT),
   source: z.string().max(4096).refine((s) => !/[\s\p{C}]/u.test(s)).nullable(),
-  // open: the prompt shows the address. withheld: it may be private, so only the person can confirm it. none: nobody can.
-  access: z.enum(["open", "withheld", "none"]),
-}).strict().refine((f) => (f.access === "open") === (f.source !== null));
+  // open: the prompt shows the address. withheld: it may be private, so only the person can confirm it.
+  // undated: the address is shown, but no date is recorded for it, so only the person can confirm it. none: nobody can.
+  access: z.enum(["open", "withheld", "undated", "none"]),
+}).strict().refine((f) => (f.access === "open" || f.access === "undated") === (f.source !== null));
 export type AdviceFinding = z.infer<typeof AdviceFinding>;
 
 /** The first answer: a recommendation and one check of every cited finding. */

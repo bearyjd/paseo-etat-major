@@ -127,7 +127,7 @@ Save the session's answer yourself and bring it back through `etat-major researc
 Your answer becomes a decision with your name and today's date. It opens a draft pull request in the configured repository, or gives you a patch to copy when publishing is not set up. It counts only when you merge or apply it. Every project on a host publishes to the same configured repository, so check the name above the buttons. Your name is asked for once and kept in Settings.
 
 - A source that the session opened is shown as "Checked by AI". That is the session's claim, not a review, and the research stays `unreviewed`.
-- **Agree** cannot approve a feature when nobody has opened a source that supports it. If the session could not open a page, open it yourself and tap **I opened it and it supports this**.
+- **Agree** cannot approve a feature when nobody has opened a source that supports it. If the session could not open a page, open it yourself and tap **I opened it and it supports this**. A page without a recorded date, such as most product documentation, always needs that tap. The decision stores the day; the research record is not changed.
 - Nothing is sent by itself. Each prompt needs its own tap. You can leave the screen while the session works; closing or reloading the app forgets the advice, and then **Paste an answer** still works after you start again.
 - Agreeing with a changed version records that version in the decision. It does not rewrite the feature. Edit the feature separately.
 
