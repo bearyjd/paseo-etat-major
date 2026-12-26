@@ -33,7 +33,7 @@ function unpublishedText(code: string, repository: string): string {
   switch (code) {
     case "pr-closed": return `A pull request with this same decision was already closed or merged in ${repository}. Nothing new was published.`;
     case "changed": return "The records or the settings changed, so nothing was published. Answer again.";
-    case "base-changed": return `The default branch of ${repository} changed, so nothing was published. Answer again.`;
+    case "base-changed": return `The default branch of ${repository} changed, or it already has a decision with this number. Nothing was published. Merge or close the other decision, sync the workspace, then start again.`;
     case "unavailable": return "Draft pull requests are no longer set up, so nothing was published. Copy the patch instead.";
     default: return `GitHub did not confirm the draft. Look for it in ${repository} before you answer again.`;
   }
@@ -54,7 +54,6 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
   const [, redraw] = useState(0);
   useEffect(() => subscribeAdvice(() => redraw((n: number) => n + 1)), []);
   const [name, setName] = useState("");
-  const [remark, setRemark] = useState("");
   const [pasted, setPasted] = useState<string | null>(null);
 
   const open = features.find((f) => getAdvice(keyOf(f.linkId!)) !== null);
@@ -63,23 +62,24 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
 
   // Prepares one prompt and names the session it would go to. It sends nothing. Until the new prompt is there, the screen
   // keeps what it had, so a refused answer can be corrected.
-  async function load(run: AdviceRun, feature: string, round?: AdviceRound): Promise<boolean> {
+  async function load(run: AdviceRun, feature: string, round?: AdviceRound, explain = failureText): Promise<boolean> {
     run.update({ busy: "Preparing the prompt…", note: null, pending: null });
     try {
       const [result, found] = await Promise.all([
         ask({ feature, revision, ...(round ? { round } : {}) }),
         findDecisionTarget(agents, project).catch(() => ({ ok: false, error: "Could not look for the research session." }) as const),
       ]);
-      if (!result.ok) { run.update({ busy: null, note: failureText(result) }); return false; }
+      if (!result.ok) { run.update({ busy: null, note: explain(result) }); return false; }
       const { ok: _ok, ...prompt } = result;
       run.update({ busy: null, prompt, target: found.ok ? found.target : null, note: found.ok ? null : found.error });
       return true;
     } catch {
-      run.update({ busy: null, note: failureText({ code: "unavailable" }) });
+      run.update({ busy: null, note: explain({ code: "unavailable" }) });
       return false;
     }
   }
 
+  const correct = (result: Failed) => result.code === "stale" ? failureText(result) : `${failureText(result)} ${CORRECT}`;
   const CORRECT = "Send the prompt again, or paste a corrected answer.";
 
   // An answer to round 1 leads to the prompt that argues against it. That prompt also waits for a tap. État-major checks
@@ -88,15 +88,14 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
     const { prompt } = run.state();
     if (!prompt) return;
     if (prompt.round === 1) {
-      if (await load(run, feature, { base: prompt.base, answer })) { run.update({ first: answer }); setPasted(null); }
-      else run.update({ note: `${run.state().note ?? ""} ${CORRECT}` });
+      if (await load(run, feature, { base: prompt.base, answer }, correct)) { run.update({ first: answer }); setPasted(null); }
       return;
     }
     run.update({ busy: "Checking the answer…", note: null, pending: null });
     const result = await checkAnswer({ feature, revision, base: prompt.base, answer: answer as Advice }).catch(() => ({ ok: false, code: "unavailable" }) as const);
-    if (!result.ok) { run.update({ busy: null, note: `${failureText(result)} ${CORRECT}` }); return; }
+    if (!result.ok) { run.update({ busy: null, note: correct(result) }); return; }
     setPasted(null);
-    run.update({ final: answer as Advice, base: prompt.base, repository: prompt.repository ?? null, findings: prompt.findings, opened: [], prompt: null, target: null, busy: null, unpublished: null, note: null });
+    run.update({ final: answer as Advice, base: prompt.base, repository: prompt.repository ?? null, findings: prompt.findings, opened: [], remark: "", prompt: null, target: null, busy: null, unpublished: null, note: null });
   }
 
   async function send(run: AdviceRun) {
@@ -125,7 +124,7 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
   }
 
   async function decide(run: AdviceRun, feature: string, answer: AdviceAnswer) {
-    const { final, base, opened, busy, done, prompt, repository } = run.state();
+    const { final, base, opened, remark, busy, done, prompt, repository } = run.state();
     const who = values.decider || name.trim();
     if (!final || busy || done || prompt || !who) return;
     run.update({ busy: "Recording your answer…", recording: true, unpublished: null, note: null });
@@ -158,10 +157,10 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
   }
 
   function revise(run: AdviceRun, feature: string) {
-    const { final, base, busy, done, prompt } = run.state();
+    const { final, base, remark, busy, done, prompt } = run.state();
     const said = remark.replace(/\s+/g, " ").trim();
     if (!final || busy || done || prompt || !said) return;
-    void load(run, feature, { base, answer: final, note: said }).then((ok) => { if (ok) setRemark(""); });
+    void load(run, feature, { base, answer: final, note: said });
   }
 
   async function copy(run: AdviceRun, text: string) {
@@ -169,8 +168,19 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
     catch { run.update({ note: "Copying is unavailable here. Select the text instead." }); }
   }
 
+  // The advice on the page and the remark stay as they were, also when the session did not answer the revision.
+  function back(run: AdviceRun) {
+    if (run.state().busy) return;
+    setPasted(null);
+    run.update({ prompt: null, target: null, pending: null, note: null });
+  }
+
+  function confirm(run: AdviceRun, ref: string) {
+    const { opened, busy, done } = run.state();
+    if (!busy && !done) run.update({ opened: opened.includes(ref) ? opened.filter((r) => r !== ref) : [...opened, ref] });
+  }
+
   function begin(feature: FeatureRow) {
-    setRemark("");
     setPasted(null);
     void load(startAdvice(keyOf(feature.linkId!)), feature.linkId!);
   }
@@ -212,7 +222,7 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
     <View style={styles.card}>
       {intro}
       <Text style={styles.text.strong}>{`${open.title} (${open.id})`}</Text>
-      <Button styles={styles} label={done?.published ? "Done" : "Stop and close"} disabled={state.recording} onPress={() => { closeAdvice(key); setRemark(""); setPasted(null); }} />
+      <Button styles={styles} label={done?.published ? "Done" : "Stop and close"} disabled={state.recording} onPress={() => { closeAdvice(key); setPasted(null); }} />
       {prompt ? (
         <View style={styles.stack}>
           <Text style={styles.text.strong}>{prompt.round === 1 ? "Step 1 of 2: ask for a recommendation" : final ? "Ask for a revised version" : "Step 2 of 2: argue against it"}</Text>
@@ -230,7 +240,7 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
                   onPress={() => void findDecisionTarget(agents, project).then((f) => run.update(f.ok ? { target: f.target, note: null } : { note: f.error })).catch(() => run.update({ note: "Could not look for the research session." }))} />}
             </>
           ) : <Button styles={styles} label="Check for the answer" disabled={busy !== null} onPress={() => void check(run, feature)} />}
-          {final && !pending ? <Button styles={styles} label="Back to the current advice" disabled={busy !== null} onPress={() => { setPasted(null); run.update({ prompt: null, target: null, note: null }); }} /> : null}
+          {final ? <Button styles={styles} label="Back to the current advice" disabled={busy !== null} onPress={() => back(run)} /> : null}
           {pasted === null ? (
             <View style={styles.row}>
               <Button styles={styles} label="Copy prompt" onPress={() => void copy(run, prompt.prompt)} />
@@ -247,8 +257,8 @@ export function AdviceCard({ styles, revision, project, discover, hostId }: Prop
       ) : null}
       {final && !prompt ? (
         <AdvicePage styles={styles} advice={final} state={state} project={project} savedName={values.decider ?? ""} name={name} onName={setName}
-          remark={remark} onRemark={setRemark} nameLimit={REVIEWER_LIMIT} remarkLimit={TEXT_LIMIT}
-          onConfirm={(ref) => run.update({ opened: state.opened.includes(ref) ? state.opened.filter((r) => r !== ref) : [...state.opened, ref] })}
+          remark={state.remark} onRemark={(remark) => run.update({ remark })} nameLimit={REVIEWER_LIMIT} remarkLimit={TEXT_LIMIT}
+          onConfirm={(ref) => confirm(run, ref)}
           onAnswer={(answer) => void decide(run, feature, answer)}
           onRevise={() => revise(run, feature)}
           onCopy={(text) => void copy(run, text)} />

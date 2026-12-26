@@ -86,6 +86,11 @@ test("the recorded Decision is accepted, and one that differs from the person's 
   assert.equal(parseAdvicePatch(longer("+supersedes: decision:0012", "+advice:"), DECISION), undefined);
   assert.equal(parseAdvicePatch(longer("+  reviewed_by: Ada", "+  recommendation:"), DECISION), undefined);
   assert.equal(parseAdvicePatch(`${longer("", "\u0000")}+More text.\n`, DECISION), undefined);
+  for (const [line, before] of [["+# Reviewed by Ada", "+advice:"], ["+# Reviewed by Ada", "+id:"], ["+  # Reviewed by Ada", "+  against:"], ["+# Reviewed by Ada", "+---\n+"]] as const) {
+    if (PATCH.includes(before)) assert.equal(parseAdvicePatch(longer(line, before), DECISION), undefined, before);
+  }
+  assert.equal(parseAdvicePatch(PATCH.replace("+decided_by: human", "+decided_by: human # and reviewed"), DECISION), undefined);
+  assert.equal(parseAdvicePatch(PATCH.replace("followed: true", "followed: false"), DECISION), undefined);
   for (const [from, to] of [["provenance: ai-generated", "provenance: human"], ["checked_by: ai", "checked_by: person"], ["decided_by: human", "decided_by: agent"], ["decisions/0014", "research/0014"]] as const) {
     assert.equal(parseAdvicePatch(PATCH.replaceAll(from, to), DECISION), undefined, to);
   }
@@ -110,7 +115,7 @@ test("the final answer is checked by État-major before it is shown", async () =
     { ok: false, code: "refused", message: "Field 'answer.rationale': redaction check found sensitive content" });
 });
 
-async function server(options: { config?: boolean } = {}) {
+async function server(options: { config?: boolean; patch?: string } = {}) {
   const root = await mkdtemp(join(tmpdir(), "paseo-advice-"));
   const host = fakeServer({ executable: "/test/etat-major", workspace: root, project: "netlens" });
   const published: unknown[][] = [];
@@ -118,7 +123,7 @@ async function server(options: { config?: boolean } = {}) {
   const { schema: _s, feature: _f, ...value } = JSON.parse(PROMPT);
   const stop = createPlugin(host.ctx as never, {
     advicePrompt: async () => ({ ok: true, value }),
-    adviceDecide: async () => ({ ok: true, patch: PATCH }),
+    adviceDecide: async () => ({ ok: true, patch: options.patch ?? PATCH }),
   } as unknown as Runner, Date.now, {
     readConfig: async () => (options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
@@ -142,6 +147,14 @@ test("the host names the repository before an answer, and publishes only the exa
   assert.equal(s.published.length, 0);
   assert.deepEqual(await s.host.call(adviceCreateDraft.name, { decision: DECISION, revision: "1", digest }), { ok: true, number: 41, remembered: true });
   assert.deepEqual(s.published.map((p) => p.slice(1)), [[[file], "0014"]]);
+});
+
+test("a patch that does not match the answer is neither shown nor published", async (t) => {
+  const s = await server({ patch: PATCH.replace("status: approved", "status: rejected") });
+  t.after(s.stop);
+  assert.deepEqual(await s.host.call(advicePrepare.name, { decision: DECISION, revision: "1" }), { ok: false, code: "unavailable" });
+  assert.deepEqual(await s.host.call(adviceCreateDraft.name, { decision: DECISION, revision: "1", digest: "0".repeat(64) }), { ok: false, code: "changed" });
+  assert.equal(s.published.length, 0);
 });
 
 test("without publishing, the patch is returned and nothing is offered", async (t) => {

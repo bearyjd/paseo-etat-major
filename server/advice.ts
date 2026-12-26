@@ -1,9 +1,11 @@
+import { parseDocument, visit } from "yaml";
 import { backing, decidedStatus, type AdviceDecision } from "../shared/advice-contract.ts";
 import { parts, same } from "./discover-proposals.ts";
 import { parseNewFiles, type NewFile } from "./import-patch.ts";
 
 // Checks on the Decision that État-major returns for a person's answer to advice, before it is shown or published. It must
-// be one new file with exactly the fields that the answer leads to and nothing else, so a wrong or changed exporter cannot
+// be one new file with exactly the fields that the answer leads to and nothing else. The question holds the feature title from
+// the records, which only État-major knows exactly, so only its form is checked. Thus a wrong or changed exporter cannot
 // add to what the person agreed to.
 
 const DECISION_FILE = /^decisions\/(\d{4})-decision\.md$/;
@@ -30,7 +32,7 @@ function expectedFields(id: string, question: unknown, decision: AdviceDecision)
     ...expectedChoice(decision),
     evidence: backing(advice, opened), features: [`feature:${decision.feature}`],
     advice: {
-      provenance: "ai-generated", recommendation: advice.recommendation, against: advice.against, changed: advice.changed, would_change: advice.would_change,
+      provenance: "ai-generated", followed: String(decidedStatus(advice, decision.answer) === decidedStatus(advice, "agree")), recommendation: advice.recommendation, against: advice.against, changed: advice.changed, would_change: advice.would_change,
       checks: advice.checks.map((c) => ({
         finding: c.finding,
         result: opened.includes(c.finding) ? "supported" : c.result,
@@ -41,13 +43,24 @@ function expectedFields(id: string, question: unknown, decision: AdviceDecision)
   };
 }
 
+/** A comment is not a field, so the comparison below would not see it, but a reader of the pull request would. */
+function hasComment(content: string): boolean {
+  const doc = parseDocument(content.slice(4, content.lastIndexOf("---\n")), { schema: "failsafe" });
+  let found = Boolean(doc.comment || doc.commentBefore);
+  visit(doc, { Node: (_key, node) => { found ||= Boolean(node.comment || node.commentBefore); }, Pair: (_key, pair) => {
+    const key = pair.key as { comment?: string; commentBefore?: string } | null;
+    found ||= Boolean(key?.comment || key?.commentBefore);
+  } });
+  return found;
+}
+
 export function parseAdvicePatch(patch: string, decision: AdviceDecision): { readonly id: string; readonly file: NewFile } | undefined {
   try {
     const files = parseNewFiles(patch);
     const file = files?.length === 1 ? files[0]! : undefined;
     const id = file && DECISION_FILE.exec(file.path)?.[1];
     const doc = file && parts(file.content);
-    if (!file || !id || !doc || doc.body.trim() !== "") return;
+    if (!file || !id || !doc || doc.body !== "" || hasComment(file.content)) return;
     const { question } = doc.front;
     if (typeof question !== "string" || !QUESTION.test(question)) return;
     return same(doc.front, expectedFields(id, question, decision)) ? { id, file } : undefined;

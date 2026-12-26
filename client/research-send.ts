@@ -119,7 +119,7 @@ async function sendForAnswer<T>(agents: Pick<Agents, "list" | "ref">, project: s
     const answers = later.filter(row => row.item.type === "assistant_message");
     const answer = answers.at(-1);
     // Work after the last message means that the turn stopped before it answered.
-    if (ask.answer === "last" && later.at(-1) !== answer) return unavailable;
+    if (ask.answer === "last" && later.filter(({ item }) => !PASSIVE.has(item.type)).at(-1) !== answer) return unavailable;
     if ((ask.answer === "only" && answers.length !== 1) || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
         || answer.seqStart <= prompt.seqEnd) return unavailable;
     const text = answer.item.text;
@@ -137,6 +137,9 @@ export async function sendDecisionPrompt(agents: Pick<Agents, "list" | "ref">, p
   if (!draft.prompt || !draft.findings.length) return unavailable;
   return sendForAnswer<DecisionInput>(agents, project, { prompt: draft.prompt, pageLimit: PAGE_LIMIT, answer: "only", parse: (text) => parseAnswer(text, draft) }, target, active);
 }
+
+// Rows that can follow an answer without being work on it.
+const PASSIVE: ReadonlySet<string> = new Set(["notification", "compaction", "todo", "plugin"]);
 
 // A session that opens sources leaves a row for each, so one round of advice reads further back than a decision draft.
 const ADVICE_PAGE_LIMIT = 100;

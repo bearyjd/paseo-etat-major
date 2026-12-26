@@ -2,7 +2,7 @@ diff --git a/decisions/0014-decision.md b/decisions/0014-decision.md
 new file mode 100644
 --- /dev/null
 +++ b/decisions/0014-decision.md
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,30 @@
 +---
 +id: '0014'
 +question: 'Should we build this: Faster scans on large subnets?'
@@ -21,6 +21,7 @@ new file mode 100644
 +- feature:netlens/0040
 +advice:
 +  provenance: ai-generated
++  followed: true
 +  recommendation: change
 +  against:
 +  - Only one person reported it.

@@ -16,6 +16,8 @@ export interface AdviceState {
   readonly repository: string | null;
   readonly findings: readonly AdviceFinding[];
   readonly opened: readonly string[];
+  /** What the person would change. It stays until a revision answers it. */
+  readonly remark: string;
   readonly busy: string | null;
   /** An answer is being recorded, which closing the page can no longer stop. */
   readonly recording: boolean;
@@ -26,7 +28,7 @@ export interface AdviceState {
 }
 
 export const EMPTY: AdviceState = {
-  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, findings: [], opened: [], busy: null, recording: false, unpublished: null, note: null, done: null,
+  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, findings: [], opened: [], remark: "", busy: null, recording: false, unpublished: null, note: null, done: null,
 };
 
 const states = new Map<string, { readonly id: symbol; state: AdviceState }>();

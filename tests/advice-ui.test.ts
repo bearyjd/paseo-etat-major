@@ -26,13 +26,13 @@ beforeEach(() => store.closeAdvice(KEY));
 
 function mount(options: { decider?: string; repository?: string; labelled?: number } = {}) {
   const sent: { text: string; messageId: string }[] = [], asked: contract.AdviceRound[] = [], prepared: contract.AdviceDecision[] = [], drafts: string[] = [], saved: unknown[] = [];
-  const sdk = { reply: [JSON.stringify(FIRST)] as string[], status: "idle", publish: { ok: true, number: 41, remembered: true } as object, check: { ok: true } as object, place: options.repository, hold: undefined as Promise<void> | undefined, holdSend: undefined as Promise<void> | undefined, limit: 0, tail: [] as object[] };
+  const sdk = { reply: [JSON.stringify(FIRST)] as string[], status: "idle", publish: { ok: true, number: 41, remembered: true } as object, check: { ok: true } as object, place: options.repository, hold: undefined as Promise<void> | undefined, holdSend: undefined as Promise<void> | undefined, limit: 0, tail: [] as object[], crowded: false, lost: false };
   const agent = () => ({ id: "s1", title: "Research desk", labels: { "etat-major-research": "netlens" }, status: sdk.status });
   const agents = {
     list: async () => ({ pageInfo: {}, entries: Array.from({ length: options.labelled ?? 1 }, () => ({ agent: agent() })) }),
     ref: (id: string) => ({
       id, send: async (text: string, o: { messageId: string }) => { sent.push({ text, messageId: o.messageId }); await sdk.holdSend; },
-      timeline: { refetch: async ({ limit }: { limit: number }) => (sdk.limit = limit, { agentId: "s1", agent: agent(), entries: [
+      timeline: { refetch: async ({ limit }: { limit: number }) => (sdk.limit = limit, { agentId: "s1", agent: agent(), entries: sdk.crowded ? Array.from({ length: limit }, (_, i) => ({ turnId: "t", seqStart: i + 2, seqEnd: i + 2, item: { type: "tool_call" } })) : [
         { turnId: "t", seqStart: 1, seqEnd: 1, item: { type: "user_message", clientMessageId: sent.at(-1)!.messageId } },
         ...sdk.reply.flatMap((text, i) => [
           { turnId: "t", seqStart: 2 * i + 2, seqEnd: 2 * i + 2, item: { type: "tool_call" } },
@@ -53,7 +53,7 @@ function mount(options: { decider?: string; repository?: string; labelled?: numb
       await sdk.hold;
       return { ok: true, patch: "THE PATCH", ...(sdk.place ? { draft: { repository: sdk.place, digest: "d".repeat(64) } } : {}) };
     },
-    [contract.adviceCreateDraft.name]: async ({ digest }: { digest: string }) => (drafts.push(digest), sdk.publish),
+    [contract.adviceCreateDraft.name]: async ({ digest }: { digest: string }) => { drafts.push(digest); if (sdk.lost) throw new Error("gone"); return sdk.publish; },
   };
   const values = { workspace: "/ws", project: "netlens", ...(options.decider ? { decider: options.decider } : {}) };
   const rt = hookRuntime();
@@ -150,9 +150,11 @@ test("a failed draft can be answered again, and the patch can still be copied", 
   s.sdk.publish = { ok: false, code: "github-failed" };
   let tree = await s.tap("Not now");
   assert.ok(has(tree, /did not confirm the draft\. Look for it in example\/project/) && has(tree, /^Copy Git patch$/));
+  assert.equal(disabled(tree, "Stop and close"), false);
   s.sdk.publish = { ok: true, number: 42, remembered: true };
   tree = await s.tap("Not now");
   assert.ok(has(tree, /Draft pull request #42 created/));
+  assert.equal(disabled(tree, "Done"), false);
 });
 
 test("an answer never publishes to a repository that the page did not name", async () => {
@@ -214,6 +216,39 @@ test("two taps before a redraw do one thing: one send, one answer, one revision"
   assert.equal(s.asked.length, 1, "no revision was prepared");
 });
 
+test("a lost connection while publishing keeps the patch, and a taken number says what to do", async () => {
+  const s = mount({ decider: "Ada", repository: "example/project" });
+  await s.toPage();
+  s.sdk.lost = true;
+  let tree = await s.tap("Not now");
+  assert.ok(has(tree, /did not confirm the draft/) && has(tree, /^Copy Git patch$/));
+  s.sdk.lost = false;
+  s.sdk.publish = { ok: false, code: "base-changed" };
+  tree = await s.tap("Not now");
+  assert.ok(has(tree, /already has a decision with this number.*sync the workspace/));
+});
+
+test("stale records ask for a new start, not for a corrected answer", async () => {
+  const s = mount({ decider: "Ada" });
+  s.sdk.check = { ok: false, code: "stale" };
+  const tree = await s.toPage();
+  assert.ok(has(tree, /Start again\.$/) && !has(tree, /corrected answer/));
+});
+
+test("a session that wrote too much says to paste the answer", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.tap("Get a recommendation"); await s.tap("Send prompt");
+  s.sdk.crowded = true;
+  assert.ok(has(await s.tap("Check for the answer"), /wrote too much after the prompt/));
+});
+
+test("a notice after the answer does not hide it", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.tap("Get a recommendation"); await s.tap("Send prompt");
+  s.sdk.tail = [{ turnId: "t", seqStart: 9, seqEnd: 9, item: { type: "notification" } }];
+  assert.ok(has(await s.tap("Check for the answer"), /argue against it/));
+});
+
 test("work after the last message means there is no answer yet", async () => {
   const s = mount({ decider: "Ada" });
   await s.tap("Get a recommendation"); await s.tap("Send prompt");
@@ -249,9 +284,17 @@ test("a remark turns Agree off and prepares a revision, or goes with an answer t
   assert.ok(has(tree, /^Ask for a revised version$/) && !has(tree, /^Agree$/));
   tree = await s.tap("Back to the current advice");
   assert.ok(has(tree, /^Not now$/));
-  await s.type("What would you change?", "Make it smaller.");
+  const kept = () => tree.find((n) => n.props.accessibilityLabel === "What would you change?")!.props.value;
+  assert.equal(kept(), "Make it\nsmaller.", "going back keeps the remark");
   await s.tap("Get a revised version");
   await s.tap("Send prompt");
+  s.sdk.reply = ["Sorry, cannot."];
+  await s.tap("Check for the answer");
+  tree = await s.tap("Back to the current advice");
+  assert.ok(has(tree, /^Not now$/) && kept() === "Make it\nsmaller.", "a session that refuses does not cost the advice");
+  await s.tap("Get a revised version");
+  await s.tap("Send prompt");
+  s.sdk.reply = [JSON.stringify(ADVICE)];
   tree = await s.tap("Check for the answer");
   assert.equal(tree.find((n) => n.props.accessibilityLabel === "What would you change?")!.props.value, "", "the remark was used");
   await s.type("What would you change?", "We will drop scanning.");
