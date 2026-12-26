@@ -314,3 +314,28 @@ test("advice survives leaving the screen, and closing it drops a late answer", a
   assert.equal(store.getAdvice(KEY), null);
   assert.ok(has(await s.draw(), /^Get a recommendation$/));
 });
+
+test("an answer in the wrong form leaves a way to send the prompt again, and that is a new tap", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.tap("Get a recommendation"); await s.tap("Send prompt");
+  s.sdk.reply = ["Not JSON."];
+  await s.tap("Check for the answer");
+  const tree = await s.tap("Show the prompt to send it again");
+  assert.ok(s.sent.length === 1 && has(tree, /^Send prompt$/));
+  s.sdk.reply = [JSON.stringify(FIRST)];
+  await s.tap("Send prompt");
+  assert.ok(has(await s.tap("Check for the answer"), /argue against it/));
+  assert.equal(s.sent.length, 2);
+});
+
+test("a source confirmed on an earlier day is confirmed again before it is recorded", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.toPage(closed);
+  await s.tap("I opened it and it supports this");
+  store.adviceRun(KEY)!.update({ openedOn: "2026-01-01" });
+  let tree = await s.tap("Agree");
+  assert.ok(has(tree, /earlier day/) && disabled(tree, "Agree") === true && s.prepared.length === 0);
+  await s.tap("I opened it and it supports this");
+  await s.tap("Agree");
+  assert.equal(s.prepared.length, 1);
+});

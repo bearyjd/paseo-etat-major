@@ -5,6 +5,7 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 ## Unreleased
 
 - **Get a recommendation** in Discover replaces filling in a form with one page and one tap. For a proposed feature, your research session recommends what to do and checks the cited sources, then argues against itself and proposes a way ahead that survives. You answer **Agree**, **Not now** or **Reject**, or type what to change and get a revised version. Your answer opens a draft pull request with your name and the date, or gives you a patch to copy. Each prompt is shown with its session and needs its own tap. Sources opened by the session are marked "Checked by AI", never as reviewed. Needs an État-major newer than 0.9.0. Checked in a browser with a simulated session, not yet with a real session or on a phone.
+- **You can confirm a source that has no date.** Such a page never counts on the AI's word. Open it, tap **I opened it and it supports this**, and your decision stores that day.
 - **Settings has an optional name**, recorded on decisions you make here.
 - **Tab names and record lines are no longer cut off.** On narrow screens or with large text, names such as **Milestones** and **Brainstorm** were shrunk or cut off. Checked in a browser, not yet on a phone. Each tab is now as wide as its name, and the bar takes a second row when the names do not fit. In **Needs you**, the line with a record's id and detail can take up to three lines instead of one.
 

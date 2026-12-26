@@ -16,6 +16,8 @@ export interface AdviceState {
   readonly repository: string | null;
   readonly findings: readonly AdviceFinding[];
   readonly opened: readonly string[];
+  /** The local day of those confirmations, because the decision records its own day for them. */
+  readonly openedOn: string;
   /** What the person would change. It stays until a revision answers it. */
   readonly remark: string;
   readonly busy: string | null;
@@ -28,7 +30,7 @@ export interface AdviceState {
 }
 
 export const EMPTY: AdviceState = {
-  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, findings: [], opened: [], remark: "", busy: null, recording: false, unpublished: null, note: null, done: null,
+  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, findings: [], opened: [], openedOn: "", remark: "", busy: null, recording: false, unpublished: null, note: null, done: null,
 };
 
 const states = new Map<string, { readonly id: symbol; state: AdviceState }>();

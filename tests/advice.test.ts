@@ -12,7 +12,7 @@ import { newFilesDigest } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
 import { createProposalLinkStore } from "../server/review-links.ts";
 import { createRunner, type Runner } from "../server/runner.ts";
-import { Advice, AdviceDecision, type AdviceFinding, adviceCreateDraft, advicePrepare, advicePrompt } from "../shared/advice-contract.ts";
+import { Advice, AdviceDecision, AdviceFinding, adviceCreateDraft, advicePrepare, advicePrompt } from "../shared/advice-contract.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { fakeServer } from "./fake-server.ts";
 import { SETTINGS, WS, harness } from "./runner-harness.ts";
@@ -108,6 +108,14 @@ test("overruling the advice is checked against the person's own words", () => {
   assert.equal(parseAdvicePatch(reject.replace("+rationale: We will", "+rationale: They will"), decision), undefined, "each place is checked");
 });
 
+test("a page the person confirmed carries the day, and no other day", () => {
+  const patch = fixture("0.9-dev-advice-confirmed.patch");
+  const decision: AdviceDecision = { ...DECISION, opened: [F1], advice: { ...ADVICE, checks: [{ finding: F1, result: "could-not-open", quote: "" }] } };
+  assert.equal(parseAdvicePatch(patch, decision)?.id, "0014");
+  assert.ok(/checked_on: 2026-12-26/.test(patch));
+  assert.equal(parseAdvicePatch(patch.replace("checked_on: 2026-12-26", "checked_on: 2026-12-25"), decision), undefined);
+});
+
 test("the final answer is checked by État-major before it is shown", async () => {
   const round = { base: DECISION.base, answer: ADVICE };
   const { h, runner } = run({ stdout: "ok\n" });
@@ -181,8 +189,11 @@ test("an answer is read strictly: one object, the asked round, every cited findi
   for (const [text, prompt] of bad) assert.equal(parseAdvice(text, prompt).ok, false, text.slice(0, 60));
   const quoted = (result: string, quote: string) => JSON.stringify({ ...FIRST, checks: [{ finding: F1, result, quote }] });
   for (const [result, quote] of [["supported", ""], ["partly", ""], ["not-supported", "x"], ["could-not-open", "x"]] as const) assert.equal(parseAdvice(quoted(result, quote), one).ok, false, result);
-  for (const access of ["withheld", "none"] as const) {
-    assert.equal(parseAdvice(JSON.stringify(FIRST), { round: 1, findings: [{ finding: F1, claim: CLAIM, source: null, access }] }).ok, false, access);
+  for (const access of ["withheld", "undated", "none"] as const) {
+    const source = access === "undated" ? FOUND.source : null;
+    assert.equal(AdviceFinding.safeParse({ ...FOUND, source, access }).success, true, access);
+    assert.equal(AdviceFinding.safeParse({ ...FOUND, source: source === null ? FOUND.source : null, access }).success, false, access);
+    assert.equal(parseAdvice(JSON.stringify(FIRST), { round: 1, findings: [{ finding: F1, claim: CLAIM, source, access }] }).ok, false, access);
   }
   const hostile = parseAdvice(JSON.stringify({ ...FIRST, "<b>secret</b>": 1 }), one);
   assert.ok(!hostile.ok && !hostile.error.includes("secret"), "an unknown key is session text and is not repeated");
@@ -209,6 +220,10 @@ test("a source row never calls an AI check a review, and shows the exact address
   assert.match(rows(closed, [F1]).text, /^You opened the page/);
   const withheld = rows(closed, [], { finding: F1, claim: CLAIM, source: null, access: "withheld" });
   assert.deepEqual([withheld.url, withheld.canConfirm, /may be private/.test(withheld.text)], [null, true, true]);
+  const undated = { ...FOUND, access: "undated" as const };
+  assert.deepEqual([rows(closed, [], undated).url, rows(closed, [], undated).canConfirm, /^No date is recorded/.test(rows(closed, [], undated).text)], [FOUND.source, true, true]);
+  const against: Advice = { ...ADVICE, checks: [{ finding: F1, result: "not-supported", quote: "" }] };
+  assert.deepEqual([rows(against, [], undated).canConfirm, /does not support/.test(rows(against, [], undated).text)], [false, true]);
   assert.equal(rows(closed, [], { finding: F1, claim: CLAIM, source: null, access: "none" }).canConfirm, false, "nobody can confirm it");
 });
 
