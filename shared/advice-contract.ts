@@ -20,6 +20,16 @@ const Digest = z.string().regex(/^[a-f0-9]{64}$/);
 const Base = z.string().regex(/^[a-f0-9]{16}$/);
 const Line = z.string().min(1).max(TEXT_LIMIT).refine((s) => s.trim() !== "" && !/[\p{C}\p{Zl}\p{Zp}]/u.test(s));
 
+/** One cited finding in a prompt: the exact address when it may be shown, and who can confirm it. */
+export const AdviceFinding = z.object({
+  finding: FindingRef,
+  claim: z.string().max(PROJECT_BRIEF_LIMIT),
+  source: z.string().max(4096).refine((s) => !/[\s\p{C}]/u.test(s)).nullable(),
+  // open: the prompt shows the address. withheld: it may be private, so only the person can confirm it. none: nobody can.
+  access: z.enum(["open", "withheld", "none"]),
+}).strict().refine((f) => (f.access === "open") === (f.source !== null));
+export type AdviceFinding = z.infer<typeof AdviceFinding>;
+
 /** The first answer: a recommendation and one check of every cited finding. */
 export const Recommendation = z.object({
   recommendation: z.enum(RECOMMENDATIONS),
@@ -67,7 +77,7 @@ const Failure = z.object({
 export const AdvicePrompt = z.object({
   base: Base,
   round: z.union([z.literal(1), z.literal(2)]),
-  findings: z.array(FindingRef).max(DECISION_LIST_LIMIT),
+  findings: z.array(AdviceFinding).max(DECISION_LIST_LIMIT),
   prompt: ProjectBriefText.max(PROJECT_BRIEF_LIMIT),
 }).strict();
 export type AdvicePrompt = z.infer<typeof AdvicePrompt>;
@@ -96,6 +106,16 @@ export const advicePrompt = defineRpc({
   name: "etat-major.advice.prompt",
   input: z.object({ feature: ScopedId, revision: Revision, round: AdviceRound.optional() }).strict(),
   output: AdvicePromptResult,
+});
+
+export const AdviceCheckResult = z.discriminatedUnion("ok", [z.object({ ok: z.literal(true) }).strict(), Failure]);
+export type AdviceCheckResult = z.infer<typeof AdviceCheckResult>;
+
+/** Asks État-major whether a person could decide on a final answer, before it is shown. It writes nothing. */
+export const adviceCheck = defineRpc({
+  name: "etat-major.advice.check",
+  input: z.object({ feature: ScopedId, revision: Revision, base: Base, answer: Advice }).strict(),
+  output: AdviceCheckResult,
 });
 
 /** Asks État-major for the patch that records the person's answer. It writes nothing. */

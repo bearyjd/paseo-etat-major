@@ -96,7 +96,7 @@ function plugin(t: { after: (callback: () => void) => void }, root: string, gh: 
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: withRevision, exportedAt: "2026-12-06T12:00:00Z", version: "0.6.0" }),
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
-    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: no, previewImport: no, advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: no, proposeDecision: no, previewRoadmapWithImport: no,
+    proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: no, previewImport: no, advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: no, proposeDecision: no, previewRoadmapWithImport: no,
     proposeRecord: async () => state.reply,
   }, () => Date.UTC(2026, 11, 6, 12), {
     readConfig: async () => state.configured ? config : undefined,

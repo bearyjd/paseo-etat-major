@@ -26,29 +26,32 @@ beforeEach(() => store.closeAdvice(KEY));
 
 function mount(options: { decider?: string; repository?: string; labelled?: number } = {}) {
   const sent: { text: string; messageId: string }[] = [], asked: contract.AdviceRound[] = [], prepared: contract.AdviceDecision[] = [], drafts: string[] = [], saved: unknown[] = [];
-  const sdk = { reply: [JSON.stringify(FIRST)] as string[], status: "idle", publish: { ok: true, number: 41, remembered: true } as object };
+  const sdk = { reply: [JSON.stringify(FIRST)] as string[], status: "idle", publish: { ok: true, number: 41, remembered: true } as object, check: { ok: true } as object, place: options.repository, hold: undefined as Promise<void> | undefined, holdSend: undefined as Promise<void> | undefined, limit: 0, tail: [] as object[] };
   const agent = () => ({ id: "s1", title: "Research desk", labels: { "etat-major-research": "netlens" }, status: sdk.status });
   const agents = {
     list: async () => ({ pageInfo: {}, entries: Array.from({ length: options.labelled ?? 1 }, () => ({ agent: agent() })) }),
     ref: (id: string) => ({
-      id, send: async (text: string, o: { messageId: string }) => void sent.push({ text, messageId: o.messageId }),
-      timeline: { refetch: async () => ({ agentId: "s1", agent: agent(), entries: [
+      id, send: async (text: string, o: { messageId: string }) => { sent.push({ text, messageId: o.messageId }); await sdk.holdSend; },
+      timeline: { refetch: async ({ limit }: { limit: number }) => (sdk.limit = limit, { agentId: "s1", agent: agent(), entries: [
         { turnId: "t", seqStart: 1, seqEnd: 1, item: { type: "user_message", clientMessageId: sent.at(-1)!.messageId } },
         ...sdk.reply.flatMap((text, i) => [
           { turnId: "t", seqStart: 2 * i + 2, seqEnd: 2 * i + 2, item: { type: "tool_call" } },
           { turnId: "t", seqStart: 2 * i + 3, seqEnd: 2 * i + 3, item: { type: "assistant_message", text } },
         ]),
+        ...sdk.tail,
       ] }) },
     }),
   };
   const rpcs: Record<string, (input: never) => Promise<unknown>> = {
     [contract.advicePrompt.name]: async ({ round }: { round?: contract.AdviceRound }) => {
       if (round) asked.push(plain(round));
-      return { ok: true, base: recorded.base, round: round ? 2 : 1, findings: [F1], prompt: round?.note ? "REVISE" : round ? "ARGUE" : "RECOMMEND", ...(options.repository ? { repository: options.repository } : {}) };
+      return { ok: true, base: recorded.base, round: round ? 2 : 1, findings: [{ finding: F1, claim: "Scans are slow", source: "https://example.org/a?id=1", access: "open" }], prompt: round?.note ? "REVISE" : round ? "ARGUE" : "RECOMMEND", ...(options.repository ? { repository: options.repository } : {}) };
     },
+    [contract.adviceCheck.name]: async () => sdk.check,
     [contract.advicePrepare.name]: async ({ decision }: { decision: contract.AdviceDecision }) => {
       prepared.push(contract.AdviceDecision.parse(decision));
-      return { ok: true, patch: "THE PATCH", ...(options.repository ? { draft: { repository: options.repository, digest: "d".repeat(64) } } : {}) };
+      await sdk.hold;
+      return { ok: true, patch: "THE PATCH", ...(sdk.place ? { draft: { repository: sdk.place, digest: "d".repeat(64) } } : {}) };
     },
     [contract.adviceCreateDraft.name]: async ({ digest }: { digest: string }) => (drafts.push(digest), sdk.publish),
   };
@@ -110,7 +113,7 @@ test("a busy session or a last message that is not the answer gives nothing", as
   assert.ok(has(await s.tap("Check for the answer"), /No matching answer yet/));
   s.sdk.status = "idle";
   s.sdk.reply = [JSON.stringify(FIRST), "Anything else?"];
-  assert.ok(has(await s.tap("Check for the answer"), /does not match the prompt format/));
+  assert.ok(has(await s.tap("Check for the answer"), /not the one JSON object/));
   assert.equal(s.asked.length, 0);
 });
 
@@ -141,12 +144,81 @@ test("Agree asks for a name once, says where it goes, and opens one draft pull r
   assert.deepEqual(s.saved, [{ workspace: "/ws", project: "netlens", decider: "Ada" }]);
 });
 
-test("a failed draft says the decision is not recorded and keeps the patch", async () => {
+test("a failed draft can be answered again, and the patch can still be copied", async () => {
   const s = mount({ decider: "Ada", repository: "example/project" });
   await s.toPage();
   s.sdk.publish = { ok: false, code: "github-failed" };
-  const tree = await s.tap("Not now");
-  assert.ok(has(tree, /not recorded yet/) && has(tree, /^Copy Git patch$/) && has(tree, /^THE PATCH$/));
+  let tree = await s.tap("Not now");
+  assert.ok(has(tree, /did not confirm the draft\. Look for it in example\/project/) && has(tree, /^Copy Git patch$/));
+  s.sdk.publish = { ok: true, number: 42, remembered: true };
+  tree = await s.tap("Not now");
+  assert.ok(has(tree, /Draft pull request #42 created/));
+});
+
+test("an answer never publishes to a repository that the page did not name", async () => {
+  for (const named of [undefined, "example/project"]) {
+    store.closeAdvice(KEY);
+    const s = mount({ decider: "Ada", ...(named ? { repository: named } : {}) });
+    await s.toPage();
+    s.sdk.place = "someone/public";
+    let tree = await s.tap("Agree");
+    assert.deepEqual(s.drafts, []);
+    assert.ok(has(tree, /destination is now someone\/public\. Nothing was published/) && has(tree, /draft pull request in someone\/public\.$/));
+    tree = await s.tap("Agree");
+    assert.equal(s.drafts.length, 1, "the second tap saw the name");
+  }
+});
+
+test("the page cannot be closed while an answer is recorded, and advice that was closed anyway publishes nothing", async () => {
+  const s = mount({ decider: "Ada", repository: "example/project" });
+  await s.toPage();
+  let release = () => {};
+  s.sdk.hold = new Promise<void>((r) => { release = r; });
+  const tree = await s.tap("Reject");
+  assert.equal(disabled(tree, "Stop and close"), true);
+  store.closeAdvice(KEY);
+  release();
+  await s.draw();
+  assert.deepEqual(s.drafts, []);
+});
+
+test("an answer that État-major would refuse never reaches the page, and can be corrected", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.tap("Get a recommendation"); await s.tap("Send prompt"); await s.tap("Check for the answer");
+  s.sdk.reply = [JSON.stringify(ADVICE)];
+  s.sdk.check = { ok: false, code: "refused", message: "Field 'answer.rationale': redaction check found sensitive content" };
+  await s.tap("Send prompt");
+  let tree = await s.tap("Check for the answer");
+  assert.ok(has(tree, /answer\.rationale.*paste a corrected answer/) && has(tree, /^Send prompt$/) && !has(tree, /^Agree$/));
+  s.sdk.check = { ok: true };
+  await s.tap("Paste an answer");
+  await s.type("Paste the answer", JSON.stringify(ADVICE));
+  tree = await s.tap("Use this answer");
+  assert.ok(has(tree, /^Agree$/));
+});
+
+test("two taps before a redraw do one thing: one send, one answer, one revision", async () => {
+  const s = mount({ decider: "Ada", repository: "example/project" });
+  let tree = await s.tap("Get a recommendation");
+  press(tree, "Send prompt"); press(tree, "Send prompt");
+  await s.draw();
+  assert.equal(s.sent.length, 1);
+  await s.tap("Check for the answer");
+  s.sdk.reply = [JSON.stringify(ADVICE)];
+  await s.tap("Send prompt"); await s.tap("Check for the answer");
+  assert.equal(s.sdk.limit, 100);
+  tree = await s.type("What would you change?", "Smaller.");
+  press(tree, "Reject"); press(tree, "Get a revised version");
+  tree = await s.draw();
+  assert.ok(has(tree, /Draft pull request #41 created/));
+  assert.equal(s.asked.length, 1, "no revision was prepared");
+});
+
+test("work after the last message means there is no answer yet", async () => {
+  const s = mount({ decider: "Ada" });
+  await s.tap("Get a recommendation"); await s.tap("Send prompt");
+  s.sdk.tail = [{ turnId: "t", seqStart: 9, seqEnd: 9, item: { type: "tool_call" } }];
+  assert.ok(has(await s.tap("Check for the answer"), /No matching answer yet/));
 });
 
 test("an unopened source turns Agree off until the person confirms it", async () => {
@@ -156,6 +228,11 @@ test("an unopened source turns Agree off until the person confirms it", async ()
   assert.equal(disabled(tree, "Reject"), false);
   tree = await s.tap("I opened it and it supports this");
   assert.equal(disabled(tree, "Agree"), false);
+  await s.type("What would you change?", "Smaller.");
+  await s.tap("Get a revised version"); await s.tap("Send prompt");
+  tree = await s.tap("Check for the answer");
+  assert.equal(disabled(tree, "Agree"), true, "a revision is new advice, so a confirmation does not carry over");
+  await s.tap("I opened it and it supports this");
   await s.tap("Agree");
   assert.deepEqual(s.prepared[0]!.opened, [F1]);
   assert.equal(s.drafts.length, 0, "publishing is not set up");
@@ -170,7 +247,13 @@ test("a remark turns Agree off and prepares a revision, or goes with an answer t
   assert.deepEqual(s.asked.at(-1), { base: recorded.base, answer: ADVICE, note: "Make it smaller." });
   assert.equal(s.sent.length, 2, "the revision also waits for a tap");
   assert.ok(has(tree, /^Ask for a revised version$/) && !has(tree, /^Agree$/));
-  await s.tap("Send prompt"); await s.tap("Check for the answer");
+  tree = await s.tap("Back to the current advice");
+  assert.ok(has(tree, /^Not now$/));
+  await s.type("What would you change?", "Make it smaller.");
+  await s.tap("Get a revised version");
+  await s.tap("Send prompt");
+  tree = await s.tap("Check for the answer");
+  assert.equal(tree.find((n) => n.props.accessibilityLabel === "What would you change?")!.props.value, "", "the remark was used");
   await s.type("What would you change?", "We will drop scanning.");
   await s.tap("Reject");
   assert.deepEqual([s.prepared[0]!.answer, s.prepared[0]!.note], ["reject", "We will drop scanning."]);

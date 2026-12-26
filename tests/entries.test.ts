@@ -62,6 +62,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
   assert.equal(typeof cleanup, "function");
   assert.deepEqual(registered, ["settings"]);
   assert.deepEqual(handled.sort(), [
+    "etat-major.advice.check",
     "etat-major.advice.create-draft",
     "etat-major.advice.prepare",
     "etat-major.advice.prompt",

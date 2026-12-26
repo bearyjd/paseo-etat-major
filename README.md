@@ -115,6 +115,7 @@ With a generated brief on screen in Discover, choose **Send to session**. The pl
 Save the session's answer yourself and bring it back through `etat-major research import`. It stays `ai-generated` and `unreviewed` until you check its sources. The Brainstorm brief step has no send button. ChatGPT in the browser stays a manual copy and paste.
 
 ## Brainstorm
+
 ### Get a recommendation
 
 **Get a recommendation** in Discover is the short way to decide on a proposed feature. There is no form. It needs an État-major newer than `0.9.0`; an older one gets a plain message.

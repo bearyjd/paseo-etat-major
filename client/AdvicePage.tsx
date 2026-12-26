@@ -3,19 +3,18 @@ import type { Advice, AdviceAnswer } from "../shared/advice-contract.ts";
 import { HEADLINE, choices, needsSource, sourceRows } from "./advice-model.ts";
 import type { AdviceState } from "./advice-store.ts";
 import { Button } from "./controls.tsx";
-import type { DiscoverVm } from "./discover-view-model.ts";
 import type { Styles } from "./styles.ts";
 
 // The one page: what is recommended, the case against it, the way ahead, the sources, and three buttons. It sends nothing itself.
-export function AdvicePage({ styles, advice, discover, state, project, savedName, name, onName, remark, onRemark, nameLimit, remarkLimit, onConfirm, onAnswer, onRevise, onCopy }: {
-  styles: Styles; advice: Advice; discover: DiscoverVm; state: AdviceState; project: string; savedName: string; name: string; onName: (v: string) => void;
+export function AdvicePage({ styles, advice, state, project, savedName, name, onName, remark, onRemark, nameLimit, remarkLimit, onConfirm, onAnswer, onRevise, onCopy }: {
+  styles: Styles; advice: Advice; state: AdviceState; project: string; savedName: string; name: string; onName: (v: string) => void;
   remark: string; onRemark: (v: string) => void; nameLimit: number; remarkLimit: number; onConfirm: (ref: string) => void;
   onAnswer: (answer: AdviceAnswer) => void; onRevise: () => void; onCopy: (text: string) => void;
 }) {
   const { opened, busy, done, repository } = state;
   const who = savedName || name.trim();
   const blocked = needsSource(advice, opened);
-  const rows = sourceRows(advice, discover, opened);
+  const rows = sourceRows(advice, state.findings, opened);
   const buttons = choices(advice);
   const remarked = remark.trim() !== "";
   return (
@@ -73,7 +72,7 @@ export function AdvicePage({ styles, advice, discover, state, project, savedName
               <Button styles={styles} label="Get a revised version" disabled={busy !== null} onPress={onRevise} />
             </>
           ) : null}
-          {blocked ? <Text style={styles.text.warning}>Agree is off: no source that backs this has been opened. Open one above and confirm it, or choose another answer.</Text> : null}
+          {blocked ? <Text style={styles.text.warning}>{rows.some((r) => r.canConfirm) ? "Agree is off: no source that backs this has been opened. Open one above and confirm it, or choose another answer." : "Agree is off: no source backs this. Choose another answer, or say what you would change."}</Text> : null}
           <Text style={styles.text.muted}>{`${buttons.map((b) => `${b.label} records “${b.records}”`).join(". ")}, with ${who ? `the name ${who}` : "your name"} and today's date.`}</Text>
           {repository ? (
             <>
@@ -84,6 +83,7 @@ export function AdvicePage({ styles, advice, discover, state, project, savedName
           <View style={styles.row}>
             {buttons.map((b) => <Button key={b.answer} styles={styles} label={b.label} disabled={busy !== null || !who || (b.answer === "agree" && (blocked || remarked))} onPress={() => onAnswer(b.answer)} />)}
           </View>
+          {state.unpublished ? <Button styles={styles} label="Copy Git patch" onPress={() => onCopy(state.unpublished!)} /> : null}
         </View>
       )}
     </View>

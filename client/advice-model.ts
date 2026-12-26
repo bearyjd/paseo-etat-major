@@ -1,18 +1,19 @@
-import { Advice, Recommendation, backing, decidedStatus, type AdviceAnswer, type AdviceDecision, type AdvicePrompt } from "../shared/advice-contract.ts";
+import { Advice, Recommendation, backing, decidedStatus, type AdviceAnswer, type AdviceDecision, type AdviceFinding, type AdvicePrompt } from "../shared/advice-contract.ts";
 import { utf8Length } from "../shared/roadmap-preview-contract.ts";
 import type { DiscoverVm } from "./discover-view-model.ts";
-import { findOne, researchTarget } from "./links.ts";
+import { findOne } from "./links.ts";
 import { hasDuplicateKeys } from "./research-links.ts";
 import type { FeatureRow } from "./view-model.ts";
 
 // Pure parts of the advice screen: which features can get advice, reading an answer, and what is said about it.
 
-const ANSWER_LIMIT = 64 * 1024;
+// Below the 64 KiB that État-major reads, because the answer goes back inside a larger file.
+const ANSWER_LIMIT = 48 * 1024;
 
 /** Proposed features that no decision has approved, rejected or replaced. A postponed one can be advised again. */
 export function adviceCandidates(features: readonly FeatureRow[], discover: DiscoverVm): FeatureRow[] {
   if (!discover.decisionLinksComplete) return [];
-  const settled = new Set(discover.decisions.filter((d) => d.statusText !== "postponed").flatMap((d) => d.features.map((f) => f.linkId)));
+  const settled = new Set(discover.decisions.filter((d) => d.status !== "postponed").flatMap((d) => d.features.map((f) => f.linkId)));
   return features.filter((f) => f.status === "proposed" && f.linkId && !settled.has(f.linkId)
     && findOne(features, (row) => row.linkId, f.linkId).kind === "one");
 }
@@ -34,8 +35,15 @@ export function parseAdvice(text: string, prompt: Pick<AdvicePrompt, "round" | "
     return bad(`The answer does not match the prompt${field ? `. Check ${field}` : ""}.`);
   }
   const checked = result.data.checks.map((c) => c.finding);
-  if (checked.length !== prompt.findings.length || new Set(checked).size !== checked.length || checked.some((f) => !prompt.findings.includes(f))) {
+  const asked = new Map(prompt.findings.map((f) => [f.finding, f.access]));
+  if (checked.length !== asked.size || new Set(checked).size !== checked.length || checked.some((f) => !asked.has(f))) {
     return bad("The answer must check every cited finding exactly once.");
+  }
+  if (result.data.checks.some((c) => (c.result === "supported" || c.result === "partly") && asked.get(c.finding) !== "open")) {
+    return bad("The answer claims to have opened a source whose address it was not given.");
+  }
+  if (result.data.checks.some((c) => (c.result === "supported" || c.result === "partly") !== (c.quote !== ""))) {
+    return bad("The answer must quote each source that supports a finding, and no other.");
   }
   return { ok: true, value: result.data };
 }
@@ -83,19 +91,17 @@ const CHECK_TEXT = {
   "could-not-open": "Not checked: the session could not open the page.",
 } as const;
 
-export function sourceRows(advice: Recommendation, discover: DiscoverVm, opened: readonly string[]): SourceRow[] {
+export function sourceRows(advice: Recommendation, findings: readonly AdviceFinding[], opened: readonly string[]): SourceRow[] {
   return advice.checks.map((check) => {
-    const [record, finding] = check.finding.split("#");
-    const id = researchTarget(record!)?.researchId;
-    const research = id === undefined ? null : findOne(discover.research, (r) => r.linkId, id);
-    const hit = research?.kind === "one" ? findOne(research.row.findings, (f) => f.linkId, finding!) : null;
-    const row = hit?.kind === "one" ? hit.row : null;
-    const url = row?.sourceUrl ?? null;
+    // Claim and address come with the prompt, never from the export on screen: that one can be older, and shortens addresses.
+    const asked = findings.find((f) => f.finding === check.finding);
+    const access = asked?.access ?? "none";
     const confirmed = opened.includes(check.finding);
     return {
-      ref: check.finding, claim: row?.text ?? "This finding is not in the export on screen. Refresh Discover.", url,
-      text: confirmed ? "You opened the page and confirmed that it supports this." : CHECK_TEXT[check.result],
-      quote: check.quote, canConfirm: check.result === "could-not-open" && url !== null, confirmed,
+      ref: check.finding, claim: asked?.claim ?? "", url: asked?.source ?? null,
+      text: confirmed ? "You opened the page and confirmed that it supports this." : access === "withheld" ? "Not checked: the address may be private, so it was not sent. Open it from the research record."
+        : access === "none" ? "This finding has no usable source, so it cannot back an approval." : CHECK_TEXT[check.result],
+      quote: check.quote, canConfirm: check.result === "could-not-open" && access !== "none", confirmed,
     };
   });
 }

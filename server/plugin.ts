@@ -1,7 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { PROPOSAL_CHECK_LIMIT, discoverCheck, discoverGet, discoverRefresh, planningChanges, planningGet, planningRefresh, projectBriefGenerate, proposalsPending, status, type PendingProposal, type ProposalsResult } from "../shared/contracts.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ProposalDraftResult, type ResearchReviewInput, type ProposalPatchResult } from "../shared/discover-proposal-contract.ts";
-import { adviceCreateDraft, advicePrepare, advicePrompt, type AdviceDecision, type AdviceDecisionResult, type AdvicePromptResult } from "../shared/advice-contract.ts";
+import { adviceCheck, adviceCreateDraft, advicePrepare, advicePrompt, type AdviceCheckResult, type AdviceDecision, type AdviceDecisionResult, type AdvicePromptResult } from "../shared/advice-contract.ts";
 import { parseAdvicePatch } from "./advice.ts";
 import { parseDecisionPatch, prepareResearchReviewChange } from "./discover-proposals.ts";
 import { taskContextPack, type ContextPackResult } from "../shared/context-pack-contract.ts";
@@ -393,6 +393,11 @@ export function createPlugin(
     if (!asked.value.ok) return asked.value;
     const config = await github.readConfig();
     return { ok: true, ...asked.value.value, ...(config ? { repository: config.repository } : {}) };
+  });
+
+  server.handle(adviceCheck, async ({ feature, revision, base, answer }): Promise<AdviceCheckResult> => {
+    const asked = await withSettings(revision, (v) => runner.adviceCheck(v, feature, { base, answer }));
+    return asked.ok ? asked.value : asked;
   });
 
   async function adviceProposal(revision: string, decision: AdviceDecision) {

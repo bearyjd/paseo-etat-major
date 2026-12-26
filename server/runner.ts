@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { parseDiscoverJson, type DiscoverPayload } from "../shared/discover-schema.ts";
 import { REFUSED_MESSAGE_LIMIT, supportsResearchReview, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import type { ErrorCode, ExeReason } from "../shared/errors.ts";
-import { ADVICE_PATCH_LIMIT, AdvicePrompt, type AdviceDecision, type AdviceRound } from "../shared/advice-contract.ts";
+import { ADVICE_PATCH_LIMIT, AdvicePrompt, type AdviceCheckResult, type AdviceDecision, type AdviceRound } from "../shared/advice-contract.ts";
 import { parsePlanningJson, type PlanningPayload } from "../shared/planning-schema.ts";
 import { ContextPackText, PACK_LIMIT, PACK_MESSAGE_LIMIT, type ContextPackResult } from "../shared/context-pack-contract.ts";
 import { DEFAULT_BRIEF_KIND, PROJECT_BRIEF_LIMIT, ProjectBriefText, supportsBriefKinds, supportsProjectBrief, type ProjectBriefKind } from "../shared/project-brief.ts";
@@ -304,6 +304,8 @@ export type AdvicePromptStep = { readonly ok: true; readonly value: AdvicePrompt
 export interface Runner {
   // `advice prompt` for one feature of the configured project (exporter newer than 0.9.0). It runs no model.
   advicePrompt(settings: RunnerSettings, feature: string, round?: AdviceRound): Promise<AdvicePromptStep>;
+  // `advice check`: whether `advice decide` would take this final answer.
+  adviceCheck(settings: RunnerSettings, feature: string, round: AdviceRound): Promise<AdviceCheckResult>;
   // `advice decide`: the patch for a person's own answer to that advice.
   adviceDecide(settings: RunnerSettings, decision: AdviceDecision): Promise<HumanStepResult>;
   // Reads the record's current revision and runs `research review propose` with it as `base` (exporter 0.8.0 or newer).
@@ -602,7 +604,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
   }
 
   // The parser's own words, not a version number: a development build has the command before its version changes.
-  const NO_ADVICE = /^etat-major(?: advice)?: error: argument \w+: invalid choice: '(?:advice|prompt|decide)'/m;
+  const NO_ADVICE = /^etat-major(?: advice)?: error: argument \w+: invalid choice: '(?:advice|prompt|check|decide)'/m;
 
   async function advice(s: RunnerSettings, feature: string, body: object | undefined, argsFor: (file: string) => readonly string[]): Promise<HumanStepResult> {
     const failed = { ok: false, code: "unavailable" } as const;
@@ -634,6 +636,12 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
     } catch {
       return failed;
     }
+  }
+
+  async function adviceCheck(s: RunnerSettings, feature: string, round: AdviceRound): Promise<AdviceCheckResult> {
+    const result = await advice(s, feature, { schema: "etat-major/advice-round@1", ...round }, (file) => ["advice", "check", `feature:${feature}`, `--round=${file}`]);
+    if (!result.ok) return result;
+    return result.patch.trim() === "ok" ? { ok: true } : { ok: false, code: "unavailable" };
   }
 
   const adviceDecide = (s: RunnerSettings, decision: AdviceDecision) =>
@@ -711,6 +719,7 @@ export function createRunner(overrides: Partial<RunnerDeps> = {}): Runner {
 
   return {
     advicePrompt,
+    adviceCheck,
     adviceDecide,
     proposeResearchReview,
     proposeDecision,

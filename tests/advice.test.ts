@@ -5,25 +5,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { adviceCandidates, choices, decisionFor, localDate, needsSource, parseAdvice, sourceRows } from "../client/advice-model.ts";
+import { buildDiscoverVm } from "../client/discover-view-model.ts";
 import { nextSettings } from "../client/project-switch.ts";
 import { parseAdvicePatch } from "../server/advice.ts";
 import { newFilesDigest } from "../server/github-review.ts";
 import { createPlugin } from "../server/plugin.ts";
 import { createProposalLinkStore } from "../server/review-links.ts";
 import { createRunner, type Runner } from "../server/runner.ts";
-import { Advice, AdviceDecision, adviceCreateDraft, advicePrepare, advicePrompt } from "../shared/advice-contract.ts";
+import { Advice, AdviceDecision, type AdviceFinding, adviceCreateDraft, advicePrepare, advicePrompt } from "../shared/advice-contract.ts";
+import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { fakeServer } from "./fake-server.ts";
 import { SETTINGS, WS, harness } from "./runner-harness.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8");
 const PROMPT = fixture("0.9-dev-advice-prompt.json");
 const PATCH = fixture("0.9-dev-advice-decision.patch");
+const OVERRULED = fixture("0.9-dev-advice-overruled.patch");
 const recorded = JSON.parse(fixture("0.9-dev-advice-decision-input.json"));
 const F1 = "research:0007#f1";
 const { schema: _schema, feature: _feature, ...rest } = recorded;
 const DECISION = AdviceDecision.parse({ ...rest, feature: "netlens/0040", opened: [] });
 const ADVICE = DECISION.advice;
 const { against: _a, changed: _c, would_change: _w, ...FIRST } = ADVICE;
+const CLAIM = "Users report slow scans on large subnets.";
+const FOUND = { finding: F1, claim: CLAIM, source: "https://example.org/thread/123", access: "open" as const };
 const NETLENS = { ...SETTINGS, project: "netlens" };
 
 const run = (reply: { stdout?: string; stderr?: string; code?: number }) => {
@@ -35,7 +40,7 @@ test("the prompt comes from `advice prompt`, and a round file holds only the ear
   const { h, runner } = run({ stdout: PROMPT });
   const got = await runner.advicePrompt(NETLENS, "netlens/0040");
   assert.ok(got.ok && got.value.round === 1 && got.value.prompt.startsWith("Advise a person"));
-  assert.deepEqual(got.value.findings, [F1]);
+  assert.deepEqual(got.value.findings, [FOUND]);
   assert.deepEqual(h.calls[1]!.args, ["advice", "prompt", "feature:netlens/0040", "--format=json", `--workspace=${WS}`]);
   assert.deepEqual(h.fs.written, {});
 
@@ -71,9 +76,38 @@ test("the recorded Decision is accepted, and one that differs from the person's 
     { advice: { ...ADVICE, against: ["Something else."] } }, { advice: { ...ADVICE, recommendation: "approve" } },
   ];
   for (const change of differs) assert.equal(parseAdvicePatch(PATCH, { ...DECISION, ...change }), undefined, JSON.stringify(change));
+  // Whatever the answer does not lead to is refused, wherever it is added or changed. The hunk keeps its line count.
+  for (const [from, to] of [["+chosen: Show results as they arrive.", "+chosen: Something else."], ["+rationale: The report", "+rationale: No report"], ["?'\n", " now?!'\n"],
+    ["why_not: It floods", "why_not: It helps"], ["changed: The parallel", "changed: The serial"], ["would_change: A second", "would_change: A third"], ["quote: scans", "quote: scan"]] as const) {
+    assert.ok(PATCH.includes(from), from);
+    assert.equal(parseAdvicePatch(PATCH.replace(from, to), DECISION), undefined, to);
+  }
+  const longer = (line: string, before: string) => PATCH.replace(/\+1,(\d+) @@/, (_m, n) => `+1,${Number(n) + 1} @@`).replace(before, `${line}\n${before}`);
+  assert.equal(parseAdvicePatch(longer("+supersedes: decision:0012", "+advice:"), DECISION), undefined);
+  assert.equal(parseAdvicePatch(longer("+  reviewed_by: Ada", "+  recommendation:"), DECISION), undefined);
+  assert.equal(parseAdvicePatch(`${longer("", "\u0000")}+More text.\n`, DECISION), undefined);
   for (const [from, to] of [["provenance: ai-generated", "provenance: human"], ["checked_by: ai", "checked_by: person"], ["decided_by: human", "decided_by: agent"], ["decisions/0014", "research/0014"]] as const) {
     assert.equal(parseAdvicePatch(PATCH.replaceAll(from, to), DECISION), undefined, to);
   }
+});
+
+test("overruling the advice is checked against the person's own words", () => {
+  const reject = OVERRULED.replaceAll("NOTE", "We will drop scanning.");
+  const decision: AdviceDecision = { ...DECISION, answer: "reject", note: "We will drop scanning." };
+  assert.equal(parseAdvicePatch(reject, decision)?.id, "0014");
+  assert.equal(parseAdvicePatch(reject, { ...decision, note: undefined }), undefined);
+  assert.equal(parseAdvicePatch(OVERRULED.replaceAll("NOTE", "Something else."), decision), undefined);
+  assert.equal(parseAdvicePatch(reject.replace("+rationale: We will", "+rationale: They will"), decision), undefined, "each place is checked");
+});
+
+test("the final answer is checked by État-major before it is shown", async () => {
+  const round = { base: DECISION.base, answer: ADVICE };
+  const { h, runner } = run({ stdout: "ok\n" });
+  assert.deepEqual(await runner.adviceCheck(NETLENS, "netlens/0040", round), { ok: true });
+  assert.deepEqual(h.calls[1]!.args.slice(0, 3), ["advice", "check", "feature:netlens/0040"]);
+  assert.equal((await run({ stdout: "" }).runner.adviceCheck(NETLENS, "netlens/0040", round)).ok, false);
+  assert.deepEqual(await run({ code: 2, stderr: "error: advice.json: field 'answer.rationale': redaction check found sensitive content\n" }).runner.adviceCheck(NETLENS, "netlens/0040", round),
+    { ok: false, code: "refused", message: "Field 'answer.rationale': redaction check found sensitive content" });
 });
 
 async function server(options: { config?: boolean } = {}) {
@@ -118,8 +152,8 @@ test("without publishing, the patch is returned and nothing is offered", async (
 });
 
 test("an answer is read strictly: one object, the asked round, every cited finding once", () => {
-  const one = { round: 1 as const, findings: [F1] };
-  const two = { round: 2 as const, findings: [F1] };
+  const one = { round: 1 as const, findings: [FOUND] };
+  const two = { round: 2 as const, findings: [FOUND] };
   assert.deepEqual(parseAdvice(JSON.stringify(FIRST), one), { ok: true, value: FIRST });
   assert.equal(parseAdvice("```json\n" + JSON.stringify(ADVICE, null, 2) + "\n```\n", two).ok, true, "one fence around the whole answer");
   const bad: [string, typeof one | typeof two][] = [
@@ -129,6 +163,11 @@ test("an answer is read strictly: one object, the asked round, every cited findi
     [JSON.stringify(FIRST).replace("{", '{"chosen":"x",'), one], [JSON.stringify({ ...FIRST, chosen: "a\u202eb" }), one], [" ".repeat(70_000), one],
   ];
   for (const [text, prompt] of bad) assert.equal(parseAdvice(text, prompt).ok, false, text.slice(0, 60));
+  const quoted = (result: string, quote: string) => JSON.stringify({ ...FIRST, checks: [{ finding: F1, result, quote }] });
+  for (const [result, quote] of [["supported", ""], ["partly", ""], ["not-supported", "x"], ["could-not-open", "x"]] as const) assert.equal(parseAdvice(quoted(result, quote), one).ok, false, result);
+  for (const access of ["withheld", "none"] as const) {
+    assert.equal(parseAdvice(JSON.stringify(FIRST), { round: 1, findings: [{ finding: F1, claim: CLAIM, source: null, access }] }).ok, false, access);
+  }
   const hostile = parseAdvice(JSON.stringify({ ...FIRST, "<b>secret</b>": 1 }), one);
   assert.ok(!hostile.ok && !hostile.error.includes("secret"), "an unknown key is session text and is not repeated");
 });
@@ -143,21 +182,28 @@ test("the buttons say what they record, and Agree needs a source that somebody o
   assert.equal(needsSource({ ...closed, recommendation: "postpone" }, []), false);
 });
 
-test("a source row never calls an AI check a review", () => {
-  const research = [{ linkId: "0007", findings: [{ linkId: "f1", text: "Scans are slow", sourceUrl: "https://example.org/a" }] }];
-  const rows = (advice: Advice, opened: string[] = []) => sourceRows(advice, { research } as never, opened)[0]!;
+test("a source row never calls an AI check a review, and shows the exact address that was asked about", () => {
+  const exact = { ...FOUND, source: "https://example.org/item?id=41" };
+  const rows = (advice: Advice, opened: string[] = [], found: AdviceFinding = exact) => sourceRows(advice, [found], opened)[0]!;
   assert.match(rows(ADVICE).text, /^Checked by AI/);
+  assert.equal(rows(ADVICE).url, "https://example.org/item?id=41", "the export drops the query, which can name another page");
+  assert.equal(rows(ADVICE).claim, CLAIM);
   const closed: Advice = { ...ADVICE, checks: [{ finding: F1, result: "could-not-open", quote: "" }] };
   assert.deepEqual([rows(closed).canConfirm, rows(closed).confirmed, rows(ADVICE).canConfirm], [true, false, false]);
   assert.match(rows(closed, [F1]).text, /^You opened the page/);
-  assert.equal(sourceRows(closed, { research: [] } as never, [])[0]!.canConfirm, false, "nothing to open");
+  const withheld = rows(closed, [], { finding: F1, claim: CLAIM, source: null, access: "withheld" });
+  assert.deepEqual([withheld.url, withheld.canConfirm, /may be private/.test(withheld.text)], [null, true, true]);
+  assert.equal(rows(closed, [], { finding: F1, claim: CLAIM, source: null, access: "none" }).canConfirm, false, "nobody can confirm it");
 });
 
 test("only undecided proposed features are offered", () => {
   const f = (id: string, status = "proposed") => ({ id, linkId: id, status });
-  const d = (statusText: string, id: string) => ({ statusText, features: [{ linkId: id }] });
+  // Rows from a real export, so the statuses are the ones the screen gets.
+  const data = DiscoverPayload.parse(JSON.parse(fixture("harbor-discover.json")));
+  const d = (status: "approved" | "postponed" | "proposed", id: string) => ({ ...data.decisions[0]!, status, features: [id] });
+  data.decisions = [d("approved", "a/2"), d("postponed", "a/3"), d("proposed", "a/5")];
   const rows = [f("a/1"), f("a/2"), f("a/3"), f("a/4", "planned"), f("a/5")];
-  const discover = { decisionLinksComplete: true, decisions: [d("approved", "a/2"), d("postponed", "a/3"), d("proposed", "a/5")] };
+  const discover = buildDiscoverVm({ data, exportedAt: "2026-12-26T00:00:00Z", version: "1" });
   assert.deepEqual(adviceCandidates(rows as never, discover as never).map((x) => x.id), ["a/1", "a/3"]);
   assert.deepEqual(adviceCandidates(rows as never, { ...discover, decisionLinksComplete: false } as never), []);
 });
@@ -168,4 +214,13 @@ test("a decision carries the local date and only typed words, and the name survi
   assert.equal(AdviceDecision.parse(decisionFor({ ...base, note: " Too\n big " })).note, "Too big");
   assert.equal("note" in decisionFor({ ...base, note: "  " }), false);
   assert.equal(nextSettings({ executable: "/e", decider: "Ada", workspace: "/a", project: "a" }, { workspace: "/b", project: "b" } as never).decider, "Ada");
+});
+
+test("a decision whose reasons an AI agent wrote says so, and an overruled or older one does not", () => {
+  const data = DiscoverPayload.parse(JSON.parse(fixture("harbor-discover.json")));
+  const base = data.decisions[0]!;
+  data.decisions = [{ ...base, decided_name: "Ada", advice: { followed: true } }, { ...base, advice: { followed: false } }, base];
+  const rows = buildDiscoverVm({ data, exportedAt: "2026-12-26T00:00:00Z", version: "1" }).decisions;
+  assert.deepEqual(rows.map((r) => r.adviceText !== null), [true, false, false]);
+  assert.match(rows[0]!.dateText, / by Ada$/);
 });

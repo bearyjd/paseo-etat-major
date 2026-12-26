@@ -69,6 +69,8 @@ interface Ask<T> {
   readonly pageLimit: number;
   /** "only": the turn may hold one assistant message. "last": a turn that opened sources says more, and its last message is the answer. */
   readonly answer: "only" | "last";
+  /** An error made only of fixed words and known field names may be shown; any other could hold session text. */
+  readonly explain?: boolean;
   readonly parse: (text: string) => { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 }
 
@@ -106,6 +108,9 @@ async function sendForAnswer<T>(agents: Pick<Agents, "list" | "ref">, project: s
     const matches = page.entries.filter(({ item }) => item.type === "user_message"
       && (item.clientMessageId ?? item.messageId) === messageId);
     const prompt = matches[0];
+    if (ask.answer === "last" && matches.length === 0 && page.entries.length === ask.pageLimit) {
+      return failed("The session wrote too much after the prompt for this check. Copy its answer and paste it here.");
+    }
     if (matches.length !== 1 || !prompt?.turnId || prompt.turnId !== sanitizeText(prompt.turnId, CAPS.ref)
         || !Number.isSafeInteger(prompt.seqEnd)
         || (page.activeSegmentStartSeq !== undefined && prompt.seqStart <= page.activeSegmentStartSeq)) return unavailable;
@@ -113,13 +118,15 @@ async function sendForAnswer<T>(agents: Pick<Agents, "list" | "ref">, project: s
     if (later.some(row => row.item.type === "user_message" || row.item.type === "error" || row.turnId !== prompt.turnId)) return unavailable;
     const answers = later.filter(row => row.item.type === "assistant_message");
     const answer = answers.at(-1);
+    // Work after the last message means that the turn stopped before it answered.
+    if (ask.answer === "last" && later.at(-1) !== answer) return unavailable;
     if ((ask.answer === "only" && answers.length !== 1) || answer?.item.type !== "assistant_message" || !Number.isSafeInteger(answer.seqStart)
         || answer.seqStart <= prompt.seqEnd) return unavailable;
     const text = answer.item.text;
     if (typeof text !== "string" || text.length > ANSWER_LIMIT || utf8Length(text) > ANSWER_LIMIT) return invalid;
     const parsed = ask.parse(text);
     // Even an unknown key or SDK error may contain arbitrary session text.
-    return parsed.ok ? parsed : invalid;
+    return parsed.ok ? parsed : ask.explain ? failed(parsed.error) : invalid;
   }
 
   return { ok: true, check } as const;
@@ -137,7 +144,7 @@ const ADVICE_PAGE_LIMIT = 100;
 export async function sendAdvicePrompt(agents: Pick<Agents, "list" | "ref">, project: string,
   prompt: AdvicePrompt, target: DecisionTarget, active: () => boolean) {
   return sendForAnswer<Recommendation | Advice>(agents, project,
-    { prompt: prompt.prompt, pageLimit: ADVICE_PAGE_LIMIT, answer: "last", parse: (text) => parseAdvice(text, prompt) }, target, active);
+    { prompt: prompt.prompt, pageLimit: ADVICE_PAGE_LIMIT, answer: "last", explain: true, parse: (text) => parseAdvice(text, prompt) }, target, active);
 }
 
 export type PendingAdvice = Extract<Awaited<ReturnType<typeof sendAdvicePrompt>>, { ok: true }>;

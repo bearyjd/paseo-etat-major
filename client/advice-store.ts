@@ -1,4 +1,4 @@
-import type { Advice, AdvicePrompt, Recommendation } from "../shared/advice-contract.ts";
+import type { Advice, AdviceFinding, AdvicePrompt, Recommendation } from "../shared/advice-contract.ts";
 import type { Notice } from "./ProposalPreview.tsx";
 import type { DecisionTarget, PendingAdvice } from "./research-send.ts";
 
@@ -14,14 +14,19 @@ export interface AdviceState {
   /** The base and repository that came with the final advice. */
   readonly base: string;
   readonly repository: string | null;
+  readonly findings: readonly AdviceFinding[];
   readonly opened: readonly string[];
   readonly busy: string | null;
+  /** An answer is being recorded, which closing the page can no longer stop. */
+  readonly recording: boolean;
+  /** The patch of an answer whose draft pull request failed. */
+  readonly unpublished: string | null;
   readonly note: string | null;
   readonly done: { readonly patch: string; readonly notice: Notice; readonly published: boolean } | null;
 }
 
 export const EMPTY: AdviceState = {
-  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, opened: [], busy: null, note: null, done: null,
+  prompt: null, target: null, pending: null, first: null, final: null, base: "", repository: null, findings: [], opened: [], busy: null, recording: false, unpublished: null, note: null, done: null,
 };
 
 const states = new Map<string, { readonly id: symbol; state: AdviceState }>();

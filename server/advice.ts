@@ -2,24 +2,43 @@ import { backing, decidedStatus, type AdviceDecision } from "../shared/advice-co
 import { parts, same } from "./discover-proposals.ts";
 import { parseNewFiles, type NewFile } from "./import-patch.ts";
 
-// Checks on the Decision that État-major returns for a person's answer to advice, before it is shown or published: it is
-// one new file, it holds the answer, name and date the person gave, and the advice in it stays labelled as AI-generated.
+// Checks on the Decision that État-major returns for a person's answer to advice, before it is shown or published. It must
+// be one new file with exactly the fields that the answer leads to and nothing else, so a wrong or changed exporter cannot
+// add to what the person agreed to.
 
 const DECISION_FILE = /^decisions\/(\d{4})-decision\.md$/;
-type Fields = Record<string, unknown>;
+const QUESTION = /^Should we build this: [^\n]+\?$/;
+const NO_REASON = "The person decided against this advice and gave no reason.";
 
-function adviceMatches(value: unknown, decision: AdviceDecision): boolean {
-  if (typeof value !== "object" || value === null) return false;
-  const { provenance, recommendation, against, changed, would_change, checks } = value as Fields;
+/** The choice, reasons and alternatives. A person who overrules the advice does not get its reasons. */
+function expectedChoice({ advice, answer, note }: AdviceDecision): Record<string, unknown> {
+  const status = decidedStatus(advice, answer);
+  if (status === decidedStatus(advice, "agree")) {
+    return { chosen: advice.chosen, rationale: advice.rationale, alternatives: advice.alternatives };
+  }
+  return {
+    chosen: status === "postponed" ? "Do not build this now." : "Do not build this.",
+    ...(note ? { rationale: note } : {}),
+    alternatives: [{ option: advice.chosen, why_not: note ?? NO_REASON }],
+  };
+}
+
+function expectedFields(id: string, question: unknown, decision: AdviceDecision): Record<string, unknown> {
   const { advice, opened } = decision;
-  const expected = advice.checks.map((c) => ({
-    finding: c.finding,
-    result: opened.includes(c.finding) ? "supported" : c.result,
-    checked_by: opened.includes(c.finding) ? "person" : "ai",
-    ...(c.quote ? { quote: c.quote } : {}),
-  }));
-  return provenance === "ai-generated" && recommendation === advice.recommendation && same(against, advice.against)
-    && changed === advice.changed && would_change === advice.would_change && same(checks ?? [], expected);
+  return {
+    id, question, status: decidedStatus(advice, decision.answer), decided_on: decision.decided_on, decided_by: "human", decided_name: decision.decided_name,
+    ...expectedChoice(decision),
+    evidence: backing(advice, opened), features: [`feature:${decision.feature}`],
+    advice: {
+      provenance: "ai-generated", recommendation: advice.recommendation, against: advice.against, changed: advice.changed, would_change: advice.would_change,
+      checks: advice.checks.map((c) => ({
+        finding: c.finding,
+        result: opened.includes(c.finding) ? "supported" : c.result,
+        checked_by: opened.includes(c.finding) ? "person" : "ai",
+        ...(c.quote ? { quote: c.quote } : {}),
+      })),
+    },
+  };
 }
 
 export function parseAdvicePatch(patch: string, decision: AdviceDecision): { readonly id: string; readonly file: NewFile } | undefined {
@@ -27,12 +46,11 @@ export function parseAdvicePatch(patch: string, decision: AdviceDecision): { rea
     const files = parseNewFiles(patch);
     const file = files?.length === 1 ? files[0]! : undefined;
     const id = file && DECISION_FILE.exec(file.path)?.[1];
-    const front = file && parts(file.content)?.front;
-    if (!file || !id || !front) return;
-    if (front.id !== id || front.status !== decidedStatus(decision.advice, decision.answer)) return;
-    if (front.decided_by !== "human" || front.decided_name !== decision.decided_name || front.decided_on !== decision.decided_on) return;
-    if (!same(front.features, [`feature:${decision.feature}`]) || !same(front.evidence ?? [], backing(decision.advice, decision.opened))) return;
-    return adviceMatches(front.advice, decision) ? { id, file } : undefined;
+    const doc = file && parts(file.content);
+    if (!file || !id || !doc || doc.body.trim() !== "") return;
+    const { question } = doc.front;
+    if (typeof question !== "string" || !QUESTION.test(question)) return;
+    return same(doc.front, expectedFields(id, question, decision)) ? { id, file } : undefined;
   } catch {
     return;
   }
