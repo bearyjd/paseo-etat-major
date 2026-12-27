@@ -13,10 +13,10 @@ export const DEFAULT_BRIEF_KIND: ProjectBriefKind = "competitor";
 
 export function supportsProjectBrief(version: string): boolean {
   // The previous release lacks the reviewed location and ambiguity fixes.
-  return /^0\.(?:5\.[1-9]\d*|[6789]\.\d+)$/.test(version);
+  return /^0\.(?:5\.[1-9]\d*|(?:[6-9]|10)\.\d+)$/.test(version);
 }
 
 // `research brief --type`, which the comparison and market briefs need, came with 0.9.0.
 export function supportsBriefKinds(version: string): boolean {
-  return /^0\.9\.\d+$/.test(version);
+  return /^0\.(?:9|10)\.\d+$/.test(version);
 }

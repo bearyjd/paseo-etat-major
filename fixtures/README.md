@@ -122,3 +122,6 @@ Same payload shape, but written by hand to attack the renderer: bidi and C0/C1 c
 Planning payload shape, written by hand from the public NetLens records at `netlens-android` commit `92ceb5b`: milestone `m4`
 with checkpoints `c1` and `c2`, and feature `0092` with acceptance items `a1` to `a3`. The five draft tasks are left out.
 Tests use it to show acceptance items beside checkpoints. It carries a `_note` key saying so.
+
+## exports/0.9-dev-advice-* (recorded, development build)
+Real output of État-major after 0.9.0: `advice prompt` and `advice decide` on État-major's demo workspace with its `docs/examples/netlens-advice-feature.md` added as feature 0040. `0.9-dev-advice-decision-input.json` is `docs/examples/netlens-advice-decision.json`. The `overruled` patch uses the same input with the answer `reject` and the note `NOTE`; the `confirmed` patch uses a source the person opened. The names say `0.9-dev` because the build reported `0.9.0`. The 0.10.0 release candidate gave these files and the other `0.9-dev-*` recordings byte for byte on 2026-12-27.

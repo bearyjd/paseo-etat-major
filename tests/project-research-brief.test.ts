@@ -35,8 +35,8 @@ test("project brief refuses exporter versions before the reviewed v0.5.1 release
   assert.deepEqual(h.calls.map((call) => call.args), [["--version"]]);
 });
 
-test("project brief accepts 0.6.x to 0.9.x exporters and refuses 0.10.0 and 1.0.0", async () => {
-  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.8.0", true], ["0.8.9", true], ["0.9.0", true], ["0.9.9", true], ["0.5.0", false], ["0.10.0", false], ["1.0.0", false]] as const) {
+test("project brief accepts 0.6.x to 0.10.x exporters and refuses 0.11.0 and 1.0.0", async () => {
+  for (const [version, ok] of [["0.6.0", true], ["0.6.3", true], ["0.7.0", true], ["0.7.9", true], ["0.8.0", true], ["0.8.9", true], ["0.9.0", true], ["0.9.9", true], ["0.5.0", false], ["0.10.0", true], ["0.10.9", true], ["0.11.0", false], ["1.0.0", false]] as const) {
     const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
     const result = await createRunner(h.deps).generateProjectBrief(SETTINGS);
     if (ok) assert.notEqual((result as { code?: string }).code, "VERSION_UNSUPPORTED", version);
@@ -59,11 +59,12 @@ test("each brief kind passes its one fixed argument, and the default kind passes
   }
 });
 
-test("0.8.x keeps the current brief, refuses the new kinds before running a brief, and 0.10.0 refuses every kind", async () => {
+test("0.8.x keeps the current brief, refuses the new kinds before running a brief, 0.10.0 runs every kind, and 0.11.0 refuses every kind", async () => {
   for (const [version, kind, ok] of [
     ["0.8.0", "competitor", true], ["0.8.0", "comparison", false], ["0.8.9", "market", false],
     ["0.9.0", "comparison", true], ["0.9.0", "market", true],
-    ["0.10.0", "competitor", false], ["0.10.0", "comparison", false], ["0.10.0", "market", false],
+    ["0.10.0", "competitor", true], ["0.10.0", "comparison", true], ["0.10.0", "market", true],
+    ["0.11.0", "competitor", false], ["0.11.0", "comparison", false], ["0.11.0", "market", false],
   ] as const) {
     const h = harness((call) => ({ stdout: call.args[0] === "--version" ? `etat-major ${version}\n` : "" }));
     const runner = createRunner({ ...h.deps, readBrief: async () => ({ ok: true, data: briefFor(HEADINGS[kind]) }) });

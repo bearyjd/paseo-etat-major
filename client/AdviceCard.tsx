@@ -24,7 +24,7 @@ type Props = { styles: Styles; revision: string; project: string; discover: Disc
 type Failed = { readonly code: Parameters<typeof proposalFailure>[0]; readonly message?: string | undefined };
 
 function failureText({ code, message }: Failed): string {
-  if (code === "exporter-too-old") return "Advice needs an État-major newer than 0.9.0. Update État-major to use this. Everything else works as it is.";
+  if (code === "exporter-too-old") return "Advice needs État-major 0.10.0 or newer. Update État-major to use this. Everything else works as it is.";
   if (code === "stale") return "The feature or its research changed since this advice was asked for. Start again.";
   return `${proposalFailure(code, "Advice")}${message ? ` ${sanitizeText(message, CAPS.prose)}` : ""}`;
 }
