@@ -96,7 +96,7 @@ When a record is changed or unverified, **Draft decision** and **Draft from this
 
 ### Project research brief
 
-The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13 and `>=0.5.1 <0.10.0` from v0.12.0. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
+The project research brief is available starting with plugin v0.9.0. It requires État-major exporter `>=0.5.1 <0.8.0` up to plugin v0.11.8, `>=0.5.1 <0.9.0` from v0.11.9 to v0.11.13, `>=0.5.1 <0.10.0` in v0.12.0 and v0.13.0, and `>=0.5.1 <0.11.0` from v0.14.0. It also needs a vision for the configured project. [Feature PR](https://github.com/bearyjd/paseo-etat-major/pull/38)
 
 1. Open **Discover → Generate project brief**. Review the read-only Markdown preview, then use **Copy brief** to paste it into your research tool. The brief gives the researcher context from the project's vision and asks for competitor findings, feature ideas, and draft milestones. Characters that cannot be seen, including the selector after some emoji, are written as codes such as `\ufe0f` in the preview, the copy and the sent text, and a note counts them.
    With exporter `0.9.0` or newer you can first choose the kind of brief: **Competitors and roadmap** (the default, described above), **Feature comparison** (products against capabilities) or **Market** (users and jobs, segments, pricing and positioning). Choosing a kind asks and sends nothing. To change the kind of a brief on screen, choose **Close brief** first. Exporters from `0.5.1` to `0.8.x` keep the default brief, and Discover says what the other two need. Exporters older than `0.5.1` are refused for every project brief, and Discover says so.
@@ -118,7 +118,7 @@ Save the session's answer yourself and bring it back through `etat-major researc
 
 ### Get a recommendation
 
-**Get a recommendation** in Discover is the short way to decide on a proposed feature. There is no form. It needs an État-major newer than `0.9.0`; an older one gets a plain message.
+**Get a recommendation** in Discover is the short way to decide on a proposed feature. There is no form. It needs État-major `0.10.0` or newer; an older one gets a plain message.
 
 1. Tap **Get a recommendation** on a feature. État-major writes a prompt that asks for a recommendation and a check of every source the feature cites. The screen shows the full prompt and names the session labelled `etat-major-research=<project>`. **Send prompt** sends it.
 2. When the session has finished, tap **Check for the answer**. A second prompt then asks the same session to argue against its own recommendation and to propose a way ahead that survives. It also waits for **Send prompt**, and **Check for the answer** brings the result.
@@ -393,16 +393,16 @@ Maintainer, on phone and web; record client and versions. Tick each item only af
 ## Install, update and uninstall
 Install a published plugin tag, never a branch, and pair it with a supported exporter version:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.13.0
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.14.0
     paseo plugin ls
 
 For a second project on the same host, use a separate runtime ID and configure that instance's workspace and project:
 
-    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.13.0 --id <runtime-id>
+    paseo plugin install git:bearyjd/paseo-etat-major --ref v0.14.0 --id <runtime-id>
 
 If Paseo asks **Allow plugin in this app?**, review the plugin and choose **Allow** to show État-major in the sidebar.
 
-On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.13.0`.
+On Paseo 0.19 through 0.22, update an existing direct Git install in place with `paseo plugin update etat-major --ref v0.14.0`.
 
 To try the v0.11.12 walk build of the simplified UI (not the pilot build), run `paseo plugin update etat-major --ref v0.11.12 --yes`.
 For an installation created with `--id`, substitute its runtime ID from `paseo plugin ls`.
@@ -415,7 +415,7 @@ manifest's `npm ci --omit=dev --ignore-scripts` step.
 ## Deployment host
 Run the installation and settings steps by hand.
 1. Create a venv with Python 3.12 or later and install etat-major at a pinned tag or commit without the `[web]` extra (the export needs no
-   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` through `v0.11.13` accept `>=0.1.0 <0.9.0`; `v0.12.0` and newer accept `>=0.1.0 <0.10.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer; the feature comparison and market briefs need `0.9.0` or newer.
+   web dependencies). Plugin versions `v0.8.1` through `v0.9.9` accept exporters `>=0.1.0 <0.6.0`; `v0.10.0` through `v0.11.3` accept `>=0.1.0 <0.7.0`; `v0.11.4` through `v0.11.8` accept `>=0.1.0 <0.8.0`; `v0.11.9` through `v0.11.13` accept `>=0.1.0 <0.9.0`; `v0.12.0` and `v0.13.0` accept `>=0.1.0 <0.10.0`; `v0.14.0` and newer accept `>=0.1.0 <0.11.0`. Import findings, Link findings and the combined patch need exporter `0.8.0` or newer; the feature comparison and market briefs need `0.9.0` or newer; **Get a recommendation** needs `0.10.0` or newer.
    Exporter `v0.6.0` adds the milestone `revision` and `milestone propose`, which milestone moves use to refuse stale records; older exporters keep the horizon-only patch. Use exporter `v0.5.1` or newer for Planning, Discover, Milestones, and the project research brief in plugin `v0.9.0` and newer.
    For plugin `v0.8.0`, use exporter `v0.3.0`.
    Create and populate the venv with `umask 022` if the host normally makes new files group writable.

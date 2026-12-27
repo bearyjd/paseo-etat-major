@@ -6,7 +6,7 @@ This plugin is the main way to navigate, explore and change an État-major proje
 
 From any task, a maintainer or reviewer should be able to answer three questions: why are we doing it, what does the delivery evidence show, and what still needs a human decision? They should then be able to propose a change, review it, and return to where they were.
 
-Horizons are an order, not dates. Version numbers after v0.13.0 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
+Horizons are an order, not dates. Version numbers after v0.14.0 are proposals. Shipped work is in the [changelog](CHANGELOG.md).
 
 ## Where we are
 
@@ -18,7 +18,7 @@ Horizons are an order, not dates. Version numbers after v0.13.0 are proposals. S
 | **Return to the result** | The plugin says when a merged change has not reached the workspace | Someone must still pull the workspace on the host. |
 | **Proof that it helps** | Trace checked on a Pixel 10 Pro Fold, and rehearsals on desktop and compact web | Agents did all four pilot runs and answered correctly, but no person has done a timed run, so it is not known whether the plugin saves time. The phone check of v0.12.0 is not written up in the runbook yet. |
 
-The latest release is v0.13.0. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
+The latest release is v0.14.0. Everything newer is unreleased. The [changelog](CHANGELOG.md) lists it.
 
 ## Now: prove what exists
 
@@ -42,7 +42,7 @@ The features first planned for after the pilot were built early, at the maintain
 | Say when a merged change is not in the workspace yet | [#156](https://github.com/bearyjd/paseo-etat-major/pull/156) | One real merge, pull and refresh |
 | Start a proposal from a reviewed finding | [#157](https://github.com/bearyjd/paseo-etat-major/pull/157) | One real finding taken to a patch in a running Paseo app |
 | Optional **Repository folder**, so a task can show that it was shipped. A maintainer-approved exception to the freeze, after the pilot runs missed a release. | [#165](https://github.com/bearyjd/paseo-etat-major/pull/165) | A real project with its own clone and recordings |
-| **Get a recommendation**: a recommendation, the case against it and a way ahead, answered with one tap. A maintainer-requested exception to the freeze. | Open pull request | A real session on a real feature, and a phone check. |
+| **Get a recommendation**: a recommendation, the case against it and a way ahead, answered with one tap. A maintainer-requested exception to the freeze. | [#169](https://github.com/bearyjd/paseo-etat-major/pull/169), [#170](https://github.com/bearyjd/paseo-etat-major/pull/170) | A real session on a real feature, and a phone check. |
 | Changes since a review, and the task context pack | [#158](https://github.com/bearyjd/paseo-etat-major/pull/158) | Checked in a phone-sized browser with the tagged État-major 0.9.0 on 2026-12-24. Still to do on a real phone |
 | Tab names and **Needs you** record lines that are not cut off on narrow screens or with large text | [#167](https://github.com/bearyjd/paseo-etat-major/pull/167) | Checked in a phone-sized browser on 2026-12-25. Still to do on a real phone with large text |
 
