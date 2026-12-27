@@ -244,7 +244,7 @@ function parseVersion(stdout: string): string | undefined {
   const m = VERSION_RE.exec(stdout);
   if (!m) return undefined;
   const [major, minor] = [Number(m[1]), Number(m[2])];
-  // Supported range: >=0.1.0 <0.10.0. Each export also validates its schema marker and payload.
+  // Supported range: >=0.1.0 <0.11.0. Each export also validates its schema marker and payload.
   return major === 0 && minor >= 1 && minor <= 10 ? `${m[1]}.${m[2]}.${m[3]}` : undefined;
 }
 
