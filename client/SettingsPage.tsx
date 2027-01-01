@@ -18,9 +18,13 @@ type Field = keyof Draft;
 // Empty fields are dropped so the saved document only holds what was typed.
 // Projects remembered by the switcher are not typed here and are carried over unchanged.
 // A repository belongs to the project it was named for, so typing another project or workspace drops it unless it is typed too.
+const moved = (draft: Draft, base: Draft): boolean =>
+  (["workspace", "project"] as const).some((k) => base[k] && draft[k] !== undefined && draft[k].trim() !== base[k]);
+const mergedWith = (draft: Draft, base: Draft): Draft =>
+  ({ ...base, ...(moved(draft, base) ? { editorRepository: undefined, editorWorkspacePath: undefined } : {}), ...draft });
+
 export function clean(draft: Draft, base: Draft & { remembered?: unknown }): Draft {
-  const moved = (["workspace", "project"] as const).some((k) => base[k] && draft[k] !== undefined && draft[k].trim() !== base[k]);
-  const merged = { ...base, ...(moved ? { editorRepository: undefined, editorWorkspacePath: undefined } : {}), ...draft };
+  const merged = mergedWith(draft, base);
   const out: Draft & { remembered?: unknown } = base.remembered ? { remembered: base.remembered } : {};
   for (const k of ["executable", "workspace", "project", "prs", "releases", "repository", "understand", "editorRepository", "editorWorkspacePath", "decider"] as const) {
     const v = merged[k]?.trim();
@@ -47,32 +51,40 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
     setDraft((d) => ({ ...d, [k]: text }));
   };
   const save = async () => {
-    setSaved(await state.save(clean(draft, base), state.revision));
+    const sent = draft;
+    const ok = await state.save(clean(sent, base), state.revision);
+    // What was saved is no longer an edit, so a later change of project cannot carry it along. Text typed meanwhile stays.
+    if (ok) setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k, v]) => sent[k as Field] !== v)));
+    setSaved(ok);
   };
 
+  // The fields read their value when they mount, so they mount again when it changes from outside: after a save, and for the
+  // repository also when another project is typed. What is on screen is then always what Save writes.
+  const shown = mergedWith(draft, base);
+  const revision = String(state.revision ?? "");
   return (
     <View style={styles.loose}>
       <SettingsSection title="État-major settings">
-        <SettingsCard>
-          <SettingsInput label="Executable" hint="Absolute path to the etat-major command." initialValue={base.executable ?? ""} onChangeText={set("executable")} />
+        <SettingsCard key={`records-${revision}`}>
+          <SettingsInput label="Executable" hint="Absolute path to the etat-major command." initialValue={shown.executable ?? ""} onChangeText={set("executable")} />
           <FixTemplate styles={styles} lines={PERMISSION_FIX_TEMPLATE} note={PERMISSION_NOTE} />
-          <SettingsInput label="Workspace" hint="Absolute path to the workspace directory." initialValue={base.workspace ?? ""} onChangeText={set("workspace")} />
-          <SettingsInput label="Project" hint="Project id: lowercase letters, digits and dashes." initialValue={base.project ?? ""} onChangeText={set("project")} />
-          <SettingsInput label="Pull requests file" hint="Optional. Absolute path to a recorded pull request JSON file." initialValue={base.prs ?? ""} onChangeText={set("prs")} />
-          <SettingsInput label="Releases file" hint="Optional. Absolute path to a recorded releases JSON file." initialValue={base.releases ?? ""} onChangeText={set("releases")} />
-          <SettingsInput label="Repository folder" hint="Optional. Absolute path to a local clone of the project's repository. État-major reads its Git history and tags to show what was committed and shipped." initialValue={base.repository ?? ""} onChangeText={set("repository")} />
-          <SettingsInput label="Understand recording" hint="Optional. Absolute path to a saved État-major Understand JSON export." initialValue={base.understand ?? ""} onChangeText={set("understand")} />
+          <SettingsInput label="Workspace" hint="Absolute path to the workspace directory." initialValue={shown.workspace ?? ""} onChangeText={set("workspace")} />
+          <SettingsInput label="Project" hint="Project id: lowercase letters, digits and dashes." initialValue={shown.project ?? ""} onChangeText={set("project")} />
+          <SettingsInput label="Pull requests file" hint="Optional. Absolute path to a recorded pull request JSON file." initialValue={shown.prs ?? ""} onChangeText={set("prs")} />
+          <SettingsInput label="Releases file" hint="Optional. Absolute path to a recorded releases JSON file." initialValue={shown.releases ?? ""} onChangeText={set("releases")} />
+          <SettingsInput label="Repository folder" hint="Optional. Absolute path to a local clone of the project's repository. État-major reads its Git history and tags to show what was committed and shipped." initialValue={shown.repository ?? ""} onChangeText={set("repository")} />
+          <SettingsInput label="Understand recording" hint="Optional. Absolute path to a saved État-major Understand JSON export." initialValue={shown.understand ?? ""} onChangeText={set("understand")} />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="Decisions">
-        <SettingsCard>
-          <SettingsInput label="Your name" hint="Optional. Recorded on the decisions you make here. In a public repository, everyone can read it." initialValue={base.decider ?? ""} onChangeText={set("decider")} />
+        <SettingsCard key={`name-${revision}`}>
+          <SettingsInput label="Your name" hint="Optional. Recorded on the decisions you make here. In a public repository, everyone can read it." initialValue={shown.decider ?? ""} onChangeText={set("decider")} />
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="GitHub repository of this project">
-        <SettingsCard>
-          <SettingsInput label="Repository" hint="Optional. GitHub owner/repository, such as owner/repo. Draft pull requests and browser edits for this project go here. Browser edits need a public repository." initialValue={base.editorRepository ?? ""} onChangeText={set("editorRepository")} />
-          <SettingsInput label="Workspace folder" hint="Path inside the GitHub repository. Leave empty for its root." initialValue={base.editorWorkspacePath ?? ""} onChangeText={set("editorWorkspacePath")} />
+        <SettingsCard key={`repository-${revision}-${moved(draft, base)}`}>
+          <SettingsInput label="Repository" hint="Optional. GitHub owner/repository, such as owner/repo. Draft pull requests and browser edits for this project go here. Browser edits need a public repository." initialValue={shown.editorRepository ?? ""} onChangeText={set("editorRepository")} />
+          <SettingsInput label="Workspace folder" hint="Path inside the GitHub repository. Leave empty for its root." initialValue={shown.editorWorkspacePath ?? ""} onChangeText={set("editorWorkspacePath")} />
           <PublishingNote styles={styles} revision={state.revision ?? null} />
         </SettingsCard>
       </SettingsSection>

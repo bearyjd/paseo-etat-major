@@ -123,6 +123,16 @@ test("publishing is unavailable without a configuration, and a failed preview pu
   assert.equal(failed.state.published.length, 0);
 });
 
+test("access taken away while the preview runs again publishes nothing", async (t) => {
+  const options: { config?: boolean; combined?: unknown } = {};
+  const { host, state, stop } = setup(options);
+  t.after(stop);
+  const answer = state.combined;
+  Object.defineProperty(state, "combined", { get: () => { options.config = false; return answer; } });
+  assert.deepEqual(await host.call(researchCreateDraft.name, draftInput()), { ok: false, code: "unavailable" });
+  assert.equal(state.published.length, 0);
+});
+
 test("publisher failures are reported without GitHub's wording", async (t) => {
   for (const [publish, expected] of [
     [{ ok: false, code: "base-changed" }, "base-changed"], [{ ok: false, code: "github-failed" }, "github-failed"], [{ ok: false, code: "pr-closed" }, "pr-closed"],

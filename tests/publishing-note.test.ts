@@ -7,7 +7,7 @@ import { makeStyles } from "../client/styles.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import * as sanitizeModule from "../shared/sanitize.ts";
 import { proposalsFrom } from "../client/proposals.ts";
-import { hookRuntime, load, texts } from "./ui-harness.ts";
+import { hookRuntime, hosts, load, texts, type Node, type Props } from "./ui-harness.ts";
 
 const styles = makeStyles(sentinelTheme as never, { compact: false });
 
@@ -73,4 +73,65 @@ test("Needs you says that earlier pull requests are not checked when the project
   const text = (proposalsState: string) => texts(rt.render(NeedsYouCard as never, { styles, queue, discoverState: "ok", proposalsState, exportedAtText: "just now" })).join(" ");
   assert.match(text(loaded.state), /Nothing else needs a decision.*not checked, because its repository is not set up/);
   assert.match(text("not-configured"), /Nothing needs a decision right now\.$/);
+});
+
+// The Settings page over inputs that, like the host's, read their value only when they mount (again after a new key).
+function settingsPage(values: Record<string, unknown>) {
+  const h = hookRuntime();
+  const state = { status: "ready", revision: "1", values, saving: false, save: async (v: Record<string, unknown>) => {
+    state.values = JSON.parse(JSON.stringify(v)); state.revision = String(Number(state.revision) + 1); return true;
+  } };
+  const jsx = (type: unknown, props: Props, key?: string) => ({ type, props: key === undefined ? props : { ...props, cardKey: key } });
+  const { SettingsPage } = load("SettingsPage.tsx", {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" }, react: h.react, "@getpaseo/plugin/client": { useSettings: () => state },
+    "@getpaseo/plugin/client/ui": { SettingsAction: "Action", SettingsCard: "Card", SettingsInput: "Input", SettingsSection: "Section" },
+    "../shared/sanitize.ts": sanitizeModule, "./settings-def.ts": {}, "./view-model.ts": { PERMISSION_FIX_TEMPLATE: [] }, "./FixTemplate.tsx": { FixTemplate: () => null },
+  });
+  const mounted = new Map<string, string>();
+  const draw = (): Map<string, Node> => {
+    const inputs = new Map<string, Node>(), live = new Set<string>();
+    for (const card of h.render(SettingsPage, { styles, onDone: () => {} }).filter((n) => n.type === "Card")) {
+      for (const input of hosts(card.props.children).filter((n) => n.type === "Input")) {
+        const id = `${card.props.cardKey}|${input.props.label}`;
+        live.add(id);
+        if (!mounted.has(id)) mounted.set(id, input.props.initialValue as string);
+        inputs.set(input.props.label as string, { ...input, props: { ...input.props, id } });
+      }
+    }
+    for (const id of mounted.keys()) if (!live.has(id)) mounted.delete(id);
+    return inputs;
+  };
+  draw();
+  return {
+    type(label: string, text: string) { const i = draw().get(label)!; mounted.set(i.props.id as string, text); (i.props.onChangeText as (t: string) => void)(text); draw(); },
+    async save() { draw(); (h.render(SettingsPage, { styles, onDone: () => {} }).find((n) => n.type === "Action" && n.props.label === "Save")!.props.onPress as () => void)(); await new Promise((r) => setImmediate(r)); draw(); },
+    screen: () => Object.fromEntries([...draw()].map(([label, i]) => [label, mounted.get(i.props.id as string)])),
+    saved: () => state.values,
+  };
+}
+const ONE = { executable: "/x", workspace: "/a", project: "one", editorRepository: "example/one", editorWorkspacePath: "pilot" };
+
+test("a repository saved for one project does not follow the next one typed", async () => {
+  const page = settingsPage(ONE);
+  page.type("Repository", "example/uno");
+  await page.save();
+  assert.equal(page.saved().editorRepository, "example/uno");
+  page.type("Project", "two");
+  assert.deepEqual([page.screen().Project, page.screen().Repository, page.screen()["Workspace folder"]], ["two", "", ""], "cleared on the screen before saving");
+  await page.save();
+  assert.deepEqual(page.saved(), { executable: "/x", workspace: "/a", project: "two" });
+});
+
+test("what Settings shows is what it saves, also when only one of the two fields is typed again", async () => {
+  const page = settingsPage(ONE);
+  page.type("Repository", "example/two");
+  page.type("Project", "two");
+  assert.deepEqual([page.screen().Repository, page.screen()["Workspace folder"]], ["example/two", ""]);
+  page.type("Workspace folder", "docs");
+  await page.save();
+  assert.deepEqual(page.saved(), { executable: "/x", workspace: "/a", project: "two", editorRepository: "example/two", editorWorkspacePath: "docs" });
+  assert.deepEqual([page.screen().Project, page.screen().Repository, page.screen()["Workspace folder"]], ["two", "example/two", "docs"]);
+  page.type("Project", "one");
+  page.type("Project", "two");
+  assert.deepEqual([page.screen().Repository, page.screen()["Workspace folder"]], ["example/two", "docs"], "back on the saved project, its own values return");
 });
