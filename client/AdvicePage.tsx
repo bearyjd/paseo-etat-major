@@ -3,7 +3,7 @@ import type { Advice, AdviceAnswer } from "../shared/advice-contract.ts";
 import { HEADLINE, choices, needsSource, sourceRows } from "./advice-model.ts";
 import type { AdviceState } from "./advice-store.ts";
 import { Button } from "./controls.tsx";
-import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
+import { DRAFTS_OFF } from "./PatchOnlyNote.tsx";
 import type { Styles } from "./styles.ts";
 
 // The one page: what is recommended, the case against it, the way ahead, the sources, and three buttons. It sends nothing itself.
@@ -83,7 +83,7 @@ export function AdvicePage({ styles, advice, state, project, savedName, name, on
           ) : (
             <>
               <Text style={styles.text.body}>Your answer makes a patch to copy. It counts when you apply it.</Text>
-              <PatchOnlyNote styles={styles} />
+              <Text style={styles.text.muted}>{DRAFTS_OFF}</Text>
             </>
           )}
           <View style={styles.row}>

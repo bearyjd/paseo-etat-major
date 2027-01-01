@@ -11,6 +11,7 @@ import * as milestone from "../shared/milestone-contract.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { HORIZONS } from "../shared/roadmap-schema.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 import { sentinelTheme } from "./sentinel-theme.ts";
 import { assertNoReassurance, isPrStep, steps } from "./next-steps-check.ts";
 import { hookRuntime, load, press, texts, type Props } from "./ui-harness.ts";
@@ -34,7 +35,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, stat
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
-    readConfig: async () => configured ? config : undefined,
+    readConfig: configFor(host, () => configured ? config : undefined),
     createDraft: async () => { throw new Error("Task publisher must not run."); },
     createMilestoneDraft: async () => ({ ok: true, number: 21, head }),
     getMilestoneStatus: async (_config, number, id, linked) => { asked.push([number, id, linked]); return { state, sameProposal }; },

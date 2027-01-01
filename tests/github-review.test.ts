@@ -12,6 +12,7 @@ import type { ReviewPatch } from "../server/review-patch.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import type { ReviewInput } from "../shared/review-contract.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 const config = { repository: "example/project", token: "github_pat_test", workspacePath: "pilot" };
 const review = { task: "project/0012", outcome: "approve", reviewer: "Reviewer" } as const;
@@ -162,7 +163,7 @@ test("only an unchanged, explicitly confirmed preview reaches the publisher", as
     generateProjectBrief: async () => ({ ok: false, code: "EXPORT_FAILED" }), taskContext: async () => ({ ok: false, code: "unavailable" }),
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }), exportDiscover: async () => ({ ok: false, code: "EXPORT_FAILED" }),
   }, () => Date.UTC(2026, 11, 6, 12), {
-    readConfig: async () => configured ? config : undefined,
+    readConfig: configFor(host, () => configured ? config : undefined),
     createDraft: async () => { published++; return { ok: true, number: 17, head: reviewCommit }; },
     links,
     getStatus: async () => ({ state: "merged", sameProposal: true }),

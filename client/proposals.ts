@@ -4,9 +4,10 @@ import type { PlanningVm } from "./view-model.ts";
 
 // Turns the answer of etat-major.proposals.pending into what the "Needs you" list uses. Pure.
 //   not-checked: not asked yet. ok: asked and read. not-configured: GitHub is not set up, so there is
-//   nothing to check (silent). failed: the call or any one PR check failed, so the list may be missing
+//   nothing to check (silent). no-destination: this project names no repository it may publish to, so pull
+//   requests it opened before are not checked. failed: the call or any one PR check failed, so the list may be missing
 //   a proposal and must never read as all clear.
-export type ProposalsState = "not-checked" | "ok" | "failed" | "not-configured";
+export type ProposalsState = "not-checked" | "ok" | "failed" | "not-configured" | "no-destination";
 
 export interface ProposalsLoaded {
   readonly state: ProposalsState;
@@ -21,7 +22,7 @@ export const FAILED: ProposalsLoaded = { state: "failed", proposals: [], incompl
 export function proposalsFrom(result: unknown, planning: PlanningVm | null): ProposalsLoaded {
   const parsed = ProposalsResult.safeParse(result);
   if (!parsed.success || parsed.data.kind === "unavailable") return FAILED;
-  if (parsed.data.kind === "not-configured") return { state: "not-configured", proposals: [], incomplete: false };
+  if (parsed.data.kind !== "ok") return { state: parsed.data.kind, proposals: [], incomplete: false };
   const tasks = new Map((planning?.lanes ?? []).flatMap((lane) => lane.tasks).map((t) => [t.linkId, t.title] as const));
   const milestones = new Map((planning?.roadmap?.milestones ?? []).map((m) => [m.id, m.title] as const));
   const features = new Map((planning?.features ?? []).map((f) => [f.linkId, f.title] as const));

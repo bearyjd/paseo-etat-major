@@ -11,6 +11,7 @@ import { createProposalLinkStore } from "../server/review-links.ts";
 import type { Runner } from "../server/runner.ts";
 import { decisionCreateDraft, decisionPrepare, researchReviewCreateDraft, researchReviewPrepare, type DecisionInput, type ResearchReviewInput } from "../shared/discover-proposal-contract.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 const ORIGINAL = "---\nid: \"0007\"\ntitle: Timeline\nstatus: unreviewed\nfindings:\n- id: f1\n  text: Users want a timeline.\n---\nBody\n";
 const REVIEWED = ORIGINAL.replace("status: unreviewed\n", "status: unreviewed\nreviewed_by: Ada Example\nreviewed_on: 2026-12-18\n").replace("timeline.\n", "timeline.\n  evidence: firsthand\n");
@@ -38,7 +39,7 @@ async function setup(options: { config?: boolean; review?: unknown; decision?: u
     proposeResearchReview: async (s: unknown, i: unknown) => (state.asked.push(["review", s, i]), state.review),
     proposeDecision: async (s: unknown, i: unknown) => (state.asked.push(["decision", s, i]), state.decision),
   } as unknown as Runner, Date.now, {
-    readConfig: async () => (options.config === false ? undefined : config),
+    readConfig: configFor(host, () => options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
     createResearchReviewDraft: async (c: unknown, id: unknown, change: unknown) => (state.published.push(["review", c, id, change]), state.publish),
     proposalLinks: createProposalLinkStore(join(root, "proposal-links")),

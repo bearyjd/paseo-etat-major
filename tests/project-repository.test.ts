@@ -7,6 +7,7 @@ import { readGitHubConfig, readGitHubPublishing } from "../server/github-config.
 import { createPlugin } from "../server/plugin.ts";
 import { createMilestoneLinkStore, createProposalLinkStore, createReviewLinkStore } from "../server/review-links.ts";
 import { decisionCreateDraft, decisionPrepare, type DecisionInput } from "../shared/discover-proposal-contract.ts";
+import { proposalsPending } from "../shared/contracts.ts";
 import { PublishingStatus, publishingStatus } from "../shared/publishing-contract.ts";
 import { fakeServer } from "./fake-server.ts";
 
@@ -61,6 +62,12 @@ test("the file can hold a list only, and a file that allows nothing or has unkno
   }
 });
 
+test("a long list of repositories is still read", async (t) => {
+  const many = Array.from({ length: 63 }, (_, i) => `example-organisation/${"r".repeat(90)}${i}`);
+  const { path } = await privateFile(t, { token, repositories: [...many, "example/two"] });
+  assert.equal((await readGitHubConfig(projectTwo, path))?.repository, "example/two");
+});
+
 test("the publishing status says why, and never carries the token", async (t) => {
   const { path } = await privateFile(t, both);
   const cases = [
@@ -113,6 +120,7 @@ test("switching project switches where a decision goes, and a preview made for o
   assert.equal((await ask()).draft, undefined);
   assert.deepEqual(await publish(two.draft!.digest), { ok: false, code: "unavailable" });
   assert.deepEqual(await host.call(publishingStatus.name), { kind: "no-repository" });
+  assert.deepEqual(await host.call(proposalsPending.name), { kind: "no-destination" });
   assert.deepEqual(sent, []);
 
   host.state.values = { ...base };

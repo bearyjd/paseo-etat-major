@@ -21,7 +21,7 @@ interface Props {
   readonly styles: Styles;
   readonly queue: DecisionQueue;
   readonly discoverState: DiscoverState;
-  // Whether the proposal pull requests were checked. Only ok and not-configured allow the calm text.
+  // Whether the proposal pull requests were checked. Only ok and not-configured allow the full calm text.
   readonly proposalsState: ProposalsState;
   // "3 min ago", "just now" or "unknown", from the screen's existing freshness().
   readonly exportedAtText: string;
@@ -72,7 +72,8 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
   const unchecked = sourcesMissing > 0;
   const failed = discoverState === "failed";
   const proposalsFailed = proposalsState === "failed";
-  const calm = discoverState === "ok" && (proposalsState === "ok" || proposalsState === "not-configured") && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;
+  const undirected = proposalsState === "no-destination";
+  const calm = discoverState === "ok" && (proposalsState === "ok" || proposalsState === "not-configured" || undirected) && rows.length === 0 && sourcesMissing === 0 && !queue.incomplete;
   return (
     <View style={unchecked ? styles.cardWarning : styles.card}>
       <View style={styles.tight}>
@@ -85,11 +86,12 @@ export function NeedsYouCard({ styles, queue, discoverState, proposalsState, exp
           <Button styles={styles} label="Open Settings" tall onPress={onOpenSettings} />
         </View>
       ) : calm ? (
-        <Text style={styles.text.body}>Nothing needs a decision right now.</Text>
+        <Text style={styles.text.body}>{undirected ? "Nothing else needs a decision right now." : "Nothing needs a decision right now."}</Text>
       ) : null}
       {discoverState === "loading" ? <Text style={styles.text.muted}>Checking decisions and research.</Text> : null}
       {failed ? <Text style={styles.text.warning}>Decisions and research could not be checked. Try again.</Text> : null}
       {discoverState === "ok" && proposalsState === "not-checked" ? <Text style={styles.text.muted}>Checking proposal pull requests.</Text> : null}
+      {undirected ? <Text style={styles.text.muted}>Draft pull requests of this project are not checked, because its repository is not set up. Settings says why.</Text> : null}
       {proposalsFailed ? <Text style={styles.text.muted}>Proposal PR status could not be checked.</Text> : null}
       {queue.incomplete ? <Text style={styles.text.warning}>List may be incomplete.</Text> : null}
       {shown.length === 0 ? null : (

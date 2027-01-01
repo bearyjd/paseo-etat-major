@@ -7,6 +7,7 @@ import type { Runner } from "../server/runner.ts";
 import { researchCreateDraft, researchImportPreview } from "../shared/research-import-contract.ts";
 import { roadmapPreview } from "../shared/roadmap-preview-contract.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 const body = ["---", "id: 0008", "findings:", "- id: f1", "  text: Users want a timeline.", "---"];
 const added = (path: string, lines: string[]) => `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}\n`).join("")}`;
@@ -32,7 +33,7 @@ function setup(options: { config?: boolean; combined?: unknown; publish?: unknow
     previewRoadmapWithImport: async (s: unknown, i: unknown) => (state.asked.push(["combined", s, i]), state.combined),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }),
   } as unknown as Runner, Date.now, {
-    readConfig: async () => (options.config === false ? undefined : config),
+    readConfig: configFor(host, () => options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
     proposalLinks: { save: async () => true, list: async () => [] },
     createResearchDraft: async (c: unknown, f: unknown, id: unknown) => (state.published.push([c, f, id]), state.publish),

@@ -305,11 +305,12 @@ export function createPlugin(
     const v = before.status === "ready" ? before.values : undefined;
     if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
     if (before.revision !== revision) return { ok: false, code: "changed" };
-    const config = await github.readConfig(v);
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const found = await combinedPreview(v as Configured, { answer, researchId, proposal });
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "changed" };
+    const config = await github.readConfig(v);
+    if (!config) return { ok: false, code: "unavailable" };
     if (!found.ok || researchDigest(config, v.workspace!, found.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createResearchDraft ?? createGitHubResearchDraft)(config, found.files, researchId);
     if (draft.ok) return follow(config, v.project!, draft, { kind: "brainstorm", subject: researchId });
@@ -675,7 +676,10 @@ export function createPlugin(
     const initial = await settings.read();
     if (closed || initial.status !== "ready" || keyOf(initial.values) === null) return { kind: "unavailable" };
     const config = await github.readConfig(initial.values);
-    if (!config) return { kind: "not-configured" };
+    if (!config) {
+      const why = await github.readPublishing?.(initial.values);
+      return { kind: why?.kind === "no-repository" || why?.kind === "not-listed" ? "no-destination" : "not-configured" };
+    }
     const values = initial.values as Configured;
     try {
       const snapshot = planning.cachedFor(values);

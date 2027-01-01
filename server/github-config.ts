@@ -51,7 +51,7 @@ async function readHostFile(path: string): Promise<HostFile | undefined> {
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const before = await file.stat();
-      if (!before.isFile() || before.uid !== process.getuid?.() || (before.mode & 0o077) !== 0 || before.nlink !== 1 || before.size > 4096) return;
+      if (!before.isFile() || before.uid !== process.getuid?.() || (before.mode & 0o077) !== 0 || before.nlink !== 1 || before.size > 16_384) return;
       const bytes = Buffer.alloc(before.size + 1);
       let length = 0;
       while (length < bytes.length) {

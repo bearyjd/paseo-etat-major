@@ -21,7 +21,7 @@ export function PublishingNote({ styles, revision }: { styles: Styles; revision:
   useEffect(() => {
     let current = true;
     ask({}).then((reply) => PublishingStatus.parse(reply)).then((status) => publishingText(status), () => "Could not check where drafts go.")
-      .then((found) => { if (current) setText(found); });
+      .then((found) => { if (current) setText(`Saved settings: ${found}`); });
     return () => { current = false; };
   }, [revision]);
   return text === null ? null : <Text style={styles.text.muted}>{text}</Text>;
