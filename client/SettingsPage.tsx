@@ -17,9 +17,11 @@ type Field = keyof Draft;
 
 // Empty fields are dropped so the saved document only holds what was typed.
 // Projects remembered by the switcher are not typed here and are carried over unchanged.
-// A repository belongs to the project it was named for, so typing another project or workspace drops it unless it is typed too.
+// A repository belongs to the project it was named for. Another project or workspace starts without one.
 const moved = (draft: Draft, base: Draft): boolean =>
   (["workspace", "project"] as const).some((k) => base[k] && draft[k] !== undefined && draft[k].trim() !== base[k]);
+const selectionOf = (v: Draft): string => `${v.workspace ?? ""}\0${v.project ?? ""}`;
+const withoutRepository = ({ editorRepository: _r, editorWorkspacePath: _w, ...rest }: Draft): Draft => rest;
 const mergedWith = (draft: Draft, base: Draft): Draft =>
   ({ ...base, ...(moved(draft, base) ? { editorRepository: undefined, editorWorkspacePath: undefined } : {}), ...draft });
 
@@ -38,7 +40,10 @@ const PERMISSION_NOTE = "If the executable is refused because others can write t
 
 export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () => void }) {
   const state = useSettings(clientSettings);
-  const [draft, setDraft] = useState<Draft>({});
+  const [typed, setDraft] = useState<Draft>({});
+  // The saved selection that a typed repository or folder was meant for, and how often typed ones were dropped.
+  const [typedFor, setTypedFor] = useState("");
+  const [dropped, setDropped] = useState(0);
   const [saved, setSaved] = useState(false);
 
   if (state.status === "loading") return <Text style={styles.text.muted}>Loading settings.</Text>;
@@ -46,9 +51,15 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
     return <Text style={styles.text.danger}>{`Settings could not be read. ${sanitizeText(state.error, CAPS.title)}`}</Text>;
   }
   const base: Draft = state.status === "ready" ? state.values : {};
+  // Another device can switch the project while a repository is being typed here; what was typed is then not for it.
+  const own = (d: Draft): Draft => (typedFor === selectionOf(base) ? d : withoutRepository(d));
+  const draft = own(typed);
   const set = (k: Field) => (text: string) => {
     setSaved(false);
-    setDraft((d) => ({ ...d, [k]: text }));
+    const moves = k === "workspace" || k === "project";
+    if (moves) setDropped((n) => n + 1);
+    if (k === "editorRepository" || k === "editorWorkspacePath") setTypedFor(selectionOf(base));
+    setDraft((d) => ({ ...(moves ? withoutRepository(d) : own(d)), [k]: text }));
   };
   const save = async () => {
     const sent = draft;
@@ -82,11 +93,11 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title="GitHub repository of this project">
-        <SettingsCard key={`repository-${revision}-${moved(draft, base)}`}>
+        <SettingsCard key={`repository-${revision}-${dropped}`}>
           <SettingsInput label="Repository" hint="Optional. GitHub owner/repository, such as owner/repo. Draft pull requests and browser edits for this project go here. Browser edits need a public repository." initialValue={shown.editorRepository ?? ""} onChangeText={set("editorRepository")} />
           <SettingsInput label="Workspace folder" hint="Path inside the GitHub repository. Leave empty for its root." initialValue={shown.editorWorkspacePath ?? ""} onChangeText={set("editorWorkspacePath")} />
-          <PublishingNote styles={styles} revision={state.revision ?? null} />
         </SettingsCard>
+        <PublishingNote styles={styles} revision={state.revision ?? null} />
       </SettingsSection>
       {state.status === "invalid" ? <Text style={styles.text.warning}>Stored settings were not valid. Saving replaces them.</Text> : null}
       {state.saveError ? <Text style={styles.text.danger}>{sanitizeText(state.saveError, CAPS.title)}</Text> : null}

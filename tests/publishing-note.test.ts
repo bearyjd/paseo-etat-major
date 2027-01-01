@@ -107,6 +107,7 @@ function settingsPage(values: Record<string, unknown>) {
     async save() { draw(); (h.render(SettingsPage, { styles, onDone: () => {} }).find((n) => n.type === "Action" && n.props.label === "Save")!.props.onPress as () => void)(); await new Promise((r) => setImmediate(r)); draw(); },
     screen: () => Object.fromEntries([...draw()].map(([label, i]) => [label, mounted.get(i.props.id as string)])),
     saved: () => state.values,
+    remote(v: Record<string, unknown>) { state.values = v; state.revision = String(Number(state.revision) + 1); draw(); },
   };
 }
 const ONE = { executable: "/x", workspace: "/a", project: "one", editorRepository: "example/one", editorWorkspacePath: "pilot" };
@@ -124,8 +125,8 @@ test("a repository saved for one project does not follow the next one typed", as
 
 test("what Settings shows is what it saves, also when only one of the two fields is typed again", async () => {
   const page = settingsPage(ONE);
-  page.type("Repository", "example/two");
   page.type("Project", "two");
+  page.type("Repository", "example/two");
   assert.deepEqual([page.screen().Repository, page.screen()["Workspace folder"]], ["example/two", ""]);
   page.type("Workspace folder", "docs");
   await page.save();
@@ -134,4 +135,23 @@ test("what Settings shows is what it saves, also when only one of the two fields
   page.type("Project", "one");
   page.type("Project", "two");
   assert.deepEqual([page.screen().Repository, page.screen()["Workspace folder"]], ["example/two", "docs"], "back on the saved project, its own values return");
+});
+
+test("a repository typed for one project is dropped when the project changes again, here or on another device", async () => {
+  const page = settingsPage(ONE);
+  page.type("Project", "two");
+  page.type("Repository", "example/two");
+  page.type("Project", "three");
+  assert.equal(page.screen().Repository, "");
+  await page.save();
+  assert.deepEqual(page.saved(), { executable: "/x", workspace: "/a", project: "three" });
+
+  const other = settingsPage(ONE);
+  other.type("Your name", "Ada");
+  other.type("Repository", "example/uno");
+  other.remote({ ...ONE, project: "two", editorRepository: "example/two", editorWorkspacePath: "docs" });
+  assert.deepEqual([other.screen().Repository, other.screen()["Workspace folder"], other.screen()["Your name"]], ["example/two", "docs", "Ada"]);
+  other.type("Your name", "Ada B");
+  await other.save();
+  assert.deepEqual(other.saved(), { executable: "/x", workspace: "/a", project: "two", editorRepository: "example/two", editorWorkspacePath: "docs", decider: "Ada B" });
 });
