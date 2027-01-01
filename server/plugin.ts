@@ -17,7 +17,7 @@ import { changedRecordFields, patchCreatesOnly, patchTouchesOnly } from "./recor
 import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import { roadmapPreview, type RoadmapPreviewResult } from "../shared/roadmap-preview-contract.ts";
 import { researchCreateDraft, researchImportPreview, type ImportPreviewResult, type ResearchDraftResult } from "../shared/research-import-contract.ts";
-import { readGitHubConfig, type GitHubConfig } from "./github-config.ts";
+import { projectDestination, readGitHubConfig, readGitHubPublishing, type GitHubConfig, type ProjectDestination } from "./github-config.ts";
 import { createGitHubAdviceDraft, createGitHubDecisionDraft, createGitHubDraft, createGitHubMilestoneDraft, createGitHubRecordDraft, createGitHubResearchDraft, createGitHubResearchReviewDraft, draftDigest, newFilesDigest, researchDigest, getGitHubMilestoneStatus, getGitHubProposalStatus, getGitHubReviewStatus, prepareGitHubEditor, type RecordDraftSubject } from "./github-review.ts";
 import { createMilestoneLinkStore, createProposalLinkStore, createReviewLinkStore } from "./review-links.ts";
 import { parseImportPatch, parseNewFiles, type NewFile } from "./import-patch.ts";
@@ -30,6 +30,7 @@ import { createWorkspaceCheck, type MergedProposal } from "./workspace-check.ts"
 import { readUnderstandRecording } from "./understand-recording.ts";
 import { listProjects } from "./projects.ts";
 import { projectsList, type ProjectList } from "../shared/projects-contract.ts";
+import { publishingStatus, type PublishingStatus } from "../shared/publishing-contract.ts";
 
 // Wires settings and RPCs. Registers no hooks, providers or tools.
 // The caches live in this closure and are cleared by the returned cleanup function.
@@ -39,14 +40,16 @@ export const MIN_REFRESH_MS = 5000;
 export const PROPOSAL_TTL_MS = 5 * 60_000;
 export const PROPOSAL_FAILED_TTL_MS = 30_000;
 
-type Values = { executable?: string | undefined; workspace?: string | undefined; project?: string | undefined; prs?: string | undefined; releases?: string | undefined; repository?: string | undefined; understand?: string | undefined };
+type Values = { executable?: string | undefined; workspace?: string | undefined; project?: string | undefined; prs?: string | undefined; releases?: string | undefined; repository?: string | undefined; understand?: string | undefined } & ProjectDestination;
 type Configured = Values & { executable: string; workspace: string; project: string };
 
 // Identifies the configured values as a whole; null when settings are incomplete.
 const keyOf = (v: Values | undefined): string | null => (!v?.executable || !v.workspace || !v.project ? null : [v.executable, v.workspace, v.project, v.prs ?? "", v.releases ?? "", v.repository ?? "", v.understand ?? ""].join("\0"));
 
 interface GitHubReview {
-  readConfig: typeof readGitHubConfig;
+  // Takes the settings of the project that is asking, so no call can publish without naming its project's destination.
+  readConfig: (values: ProjectDestination) => Promise<GitHubConfig | undefined>;
+  readPublishing?: (values: ProjectDestination) => Promise<PublishingStatus>;
   createDraft: typeof createGitHubDraft;
   createMilestoneDraft?: typeof createGitHubMilestoneDraft;
   createRecordDraft?: typeof createGitHubRecordDraft;
@@ -66,7 +69,7 @@ interface GitHubReview {
 
 export function createPlugin(
   server: PluginServerContext, runner: Runner, now: () => number = Date.now,
-  github: GitHubReview = { readConfig: readGitHubConfig, createDraft: createGitHubDraft },
+  github: GitHubReview = { readConfig: (v) => readGitHubConfig(v), readPublishing: (v) => readGitHubPublishing(v), createDraft: createGitHubDraft },
 ): () => void {
   const settings = server.registerSettings({ id: SETTINGS_ID, scope: "host", version: SETTINGS_VERSION, schema: SettingsSchema });
   const reviewLinks = github.links ?? createReviewLinkStore();
@@ -257,7 +260,7 @@ export function createPlugin(
       const after = await settings.read();
       if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
       if (!found.ok) return found.result;
-      const config = await github.readConfig();
+      const config = await github.readConfig(v);
       return {
         ok: true, patch: found.patch, importPatch: found.importPatch,
         ...(config ? { draft: { repository: config.repository, digest: researchDigest(config, v.workspace!, found.files), files: found.files.length } } : {}),
@@ -298,12 +301,12 @@ export function createPlugin(
   // Publishes the previewed import and roadmap patches together as one draft pull request. The preview is made again and
   // must give the digest the person saw, so a changed workspace, answer or destination publishes nothing.
   server.handle(researchCreateDraft, async ({ answer, proposal, researchId, revision, digest }): Promise<ResearchDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
     if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
     if (before.revision !== revision) return { ok: false, code: "changed" };
+    const config = await github.readConfig(v);
+    if (!config) return { ok: false, code: "unavailable" };
     const found = await combinedPreview(v as Configured, { answer, researchId, proposal });
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "changed" };
@@ -315,7 +318,7 @@ export function createPlugin(
 
   // A person's source review or proposed Decision, prepared by État-major and checked here. Each call reads the settings,
   // refuses a changed settings revision, asks for the patch and checks that the settings are still the same afterwards.
-  async function withSettings<T>(revision: string, ask: (v: Configured) => Promise<T>): Promise<{ readonly ok: true; readonly value: T; readonly workspace: string; readonly project: string } | { readonly ok: false; readonly code: "unavailable" | "settings-changed" }> {
+  async function withSettings<T>(revision: string, ask: (v: Configured) => Promise<T>): Promise<{ readonly ok: true; readonly value: T; readonly values: Configured; readonly workspace: string; readonly project: string } | { readonly ok: false; readonly code: "unavailable" | "settings-changed" }> {
     const before = await settings.read();
     const v = before.status === "ready" ? before.values : undefined;
     if (closed || !v || keyOf(v) === null) return { ok: false, code: "unavailable" };
@@ -323,7 +326,7 @@ export function createPlugin(
     const value = await ask(v as Configured);
     const after = await settings.read();
     if (closed || after.status !== "ready" || after.revision !== before.revision) return { ok: false, code: "settings-changed" };
-    return { ok: true, value, workspace: v.workspace!, project: v.project! };
+    return { ok: true, value, values: v as Configured, workspace: v.workspace!, project: v.project! };
   }
 
   // The checked change for one review: the patch, and the file change a draft pull request would carry.
@@ -336,7 +339,7 @@ export function createPlugin(
       const change = await prepareResearchReviewChange(v.workspace, review, result.patch);
       return change ? { ok: true, change } as const : { ok: false, code: "unavailable" } as const;
     });
-    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
+    return asked.ok ? { ...asked.value, values: asked.values, workspace: asked.workspace, project: asked.project } : asked;
   }
 
   async function decisionProposal(revision: string, decision: DecisionInput) {
@@ -346,25 +349,34 @@ export function createPlugin(
       const parsed = parseDecisionPatch(result.patch, decision);
       return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
     });
-    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
+    return asked.ok ? { ...asked.value, values: asked.values, workspace: asked.workspace, project: asked.project } : asked;
   }
 
   // Only the code and, for a refusal, État-major's field message cross to the client.
   const failure = (result: { readonly ok: false; readonly code: string; readonly message?: string }): ProposalPatchResult =>
     ({ ok: false, code: result.code, ...(result.message === undefined ? {} : { message: result.message }) }) as ProposalPatchResult;
 
+  // Nothing is asked of État-major for a draft the current project cannot publish. The destination itself is always read
+  // again from the settings that gave the change.
+  async function publishes(): Promise<boolean> {
+    const state = await settings.read();
+    return state.status === "ready" && (await github.readConfig(state.values)) !== undefined;
+  }
+
   server.handle(researchReviewPrepare, async ({ review, revision }): Promise<ProposalPatchResult> => {
     const result = await reviewProposal(revision, review);
     if (!result.ok) return failure(result);
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return { ok: true, patch: result.change.patch, ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}) };
   });
 
   server.handle(researchReviewCreateDraft, async ({ review, revision, digest }): Promise<ProposalDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await reviewProposal(revision, review);
-    if (!result.ok || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "changed" };
+    if (!result.ok) return { ok: false, code: "changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
+    if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createResearchReviewDraft ?? createGitHubResearchReviewDraft)(config, review.research, result.change);
     return draft.ok ? follow(config, result.project, draft, { kind: "source-review", subject: review.research })
       : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
@@ -373,15 +385,17 @@ export function createPlugin(
   server.handle(decisionPrepare, async ({ decision, revision }): Promise<ProposalPatchResult> => {
     const result = await decisionProposal(revision, decision);
     if (!result.ok) return failure(result);
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return { ok: true, patch: result.patch, ...(config ? { draft: { repository: config.repository, digest: newFilesDigest("decision", config, result.workspace, result.files) } } : {}) };
   });
 
   server.handle(decisionCreateDraft, async ({ decision, revision, digest }): Promise<ProposalDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await decisionProposal(revision, decision);
-    if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
+    if (!result.ok) return { ok: false, code: "changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
+    if (newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createDecisionDraft ?? createGitHubDecisionDraft)(config, result.files, result.id);
     return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
       : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
@@ -391,7 +405,7 @@ export function createPlugin(
     const asked = await withSettings(revision, (v) => runner.advicePrompt(v, feature, round));
     if (!asked.ok) return asked;
     if (!asked.value.ok) return asked.value;
-    const config = await github.readConfig();
+    const config = await github.readConfig(asked.values);
     return { ok: true, ...asked.value.value, ...(config ? { repository: config.repository } : {}) };
   });
 
@@ -407,21 +421,23 @@ export function createPlugin(
       const parsed = parseAdvicePatch(result.patch, decision);
       return parsed ? { ok: true, patch: result.patch, files: [parsed.file], id: parsed.id } as const : { ok: false, code: "unavailable" } as const;
     });
-    return asked.ok ? { ...asked.value, workspace: asked.workspace, project: asked.project } : asked;
+    return asked.ok ? { ...asked.value, values: asked.values, workspace: asked.workspace, project: asked.project } : asked;
   }
 
   server.handle(advicePrepare, async ({ decision, revision }): Promise<AdviceDecisionResult> => {
     const result = await adviceProposal(revision, decision);
     if (!result.ok) return failure(result) as AdviceDecisionResult;
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return { ok: true, patch: result.patch, ...(config ? { draft: { repository: config.repository, digest: newFilesDigest("decision", config, result.workspace, result.files) } } : {}) };
   });
 
   server.handle(adviceCreateDraft, async ({ decision, revision, digest }): Promise<ProposalDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await adviceProposal(revision, decision);
-    if (!result.ok || newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
+    if (!result.ok) return { ok: false, code: "changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
+    if (newFilesDigest("decision", config, result.workspace, result.files) !== digest) return { ok: false, code: "changed" };
     const draft = await (github.createAdviceDraft ?? createGitHubAdviceDraft)(config, result.files, result.id);
     return draft.ok ? follow(config, result.project, draft, { kind: "decision", subject: result.id })
       : { ok: false, code: draft.code === "base-changed" || draft.code === "pr-closed" ? draft.code : "github-failed" };
@@ -441,10 +457,8 @@ export function createPlugin(
     const change = await prepareReviewPatch(state.values.workspace, state.values.project, input, new Date(now()).toISOString().slice(0, 10));
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    const editor = state.values.editorRepository ? {
-      repository: state.values.editorRepository.toLowerCase(), workspacePath: state.values.editorWorkspacePath ?? "",
-    } : undefined;
-    return change ? { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const
+    const editor = projectDestination(state.values);
+    return change ? { ok: true, change, values: state.values, workspace: state.values.workspace, editor, revision: state.revision } as const
       : { ok: false, code: "task-changed" } as const;
   }
 
@@ -464,17 +478,15 @@ export function createPlugin(
       : await prepareMilestoneMovePatch(values.workspace!, values.project!, input, row.horizon);
     const current = await settings.read();
     if (closed || current.status !== "ready" || current.revision !== state.revision) return { ok: false, code: "unavailable" } as const;
-    const editor = state.values.editorRepository ? {
-      repository: state.values.editorRepository.toLowerCase(), workspacePath: state.values.editorWorkspacePath ?? "",
-    } : undefined;
-    if (change.kind === "patch") return { ok: true, change, workspace: state.values.workspace, editor, revision: state.revision } as const;
+    const editor = projectDestination(state.values);
+    if (change.kind === "patch") return { ok: true, change, values: state.values, workspace: state.values.workspace, editor, revision: state.revision } as const;
     return { ok: false, code: change.kind === "no-change" ? "no-change" : change.kind === "stale" ? "stale" : change.kind === "rejected" ? "rejected" : change.kind === "mismatch" ? "milestone-changed" : "not-prepared" } as const;
   }
 
   server.handle(milestonePrepareMove, async (input): Promise<MilestoneMoveResult> => {
     const result = await milestoneChange(input);
     if (!result.ok) return result;
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return {
       ok: true, patch: result.change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
@@ -506,13 +518,13 @@ export function createPlugin(
     if (closed || current.status !== "ready" || current.revision !== state.revision) return unavailable;
     if (!result.ok) return { ok: false, code: result.code === "stale" ? "stale" : result.code === "invalid" ? "rejected" : result.code === "unsupported" ? "unsupported" : "unavailable" } as const;
     if (!patchTouchesOnly(result.patch, input.kind, project, local)) return unavailable;
-    return { ok: true, patch: result.patch, change, workspace, project, fields: Object.keys(set) as RecordDraftSubject["fields"] } as const;
+    return { ok: true, patch: result.patch, change, values, workspace, project, fields: Object.keys(set) as RecordDraftSubject["fields"] } as const;
   }
 
   server.handle(recordPrepareChange, async (input): Promise<RecordChangeResult> => {
     const result = await recordChange(input);
     if (!result.ok) return result;
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return {
       ok: true, patch: result.patch,
       ...(config && result.change ? { draft: { repository: config.repository, digest: draftDigest(config, result.workspace, result.change) } } : {}),
@@ -521,10 +533,11 @@ export function createPlugin(
 
   // The patch is prepared again and must give the digest the person saw, so a changed record, edit or destination publishes nothing.
   server.handle(recordCreateDraft, async ({ change: input, digest }): Promise<RecordDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await recordChange(input);
     if (!result.ok) return { ok: false, code: result.code === "unavailable" || result.code === "stale" ? result.code : "record-changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
     if (!result.change || draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "record-changed" };
     const draft = await (github.createRecordDraft ?? createGitHubRecordDraft)(config, { kind: input.kind, record: input.record, fields: result.fields }, result.change);
     return draft.ok ? follow(config, result.project, draft, { kind: input.kind, subject: input.record, fields: [...result.fields] })
@@ -543,10 +556,11 @@ export function createPlugin(
   });
 
   server.handle(milestoneCreateDraft, async ({ move, digest }): Promise<MilestoneDraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await milestoneChange(move);
     if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "milestone-changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
     if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "milestone-changed" };
     const draft = await (github.createMilestoneDraft ?? createGitHubMilestoneDraft)(config, move, result.change);
     const current = await settings.read();
@@ -560,10 +574,10 @@ export function createPlugin(
   });
 
   server.handle(milestoneStatus, async ({ milestone }): Promise<MilestoneStatus> => {
-    const config = await github.readConfig();
-    if (!config) return { kind: "none" };
     const initial = await settings.read();
     if (initial.status !== "ready" || initial.values.project !== milestone.split("/")[0]) return { kind: "none" };
+    const config = await github.readConfig(initial.values);
+    if (!config) return { kind: "none" };
     try {
       const link = await milestoneLinks.latest(config, milestone);
       if (!link) return { kind: "none" };
@@ -591,7 +605,7 @@ export function createPlugin(
     const result = await reviewChange(input);
     if (!result.ok) return result;
     const { change, workspace } = result;
-    const config = await github.readConfig();
+    const config = await github.readConfig(result.values);
     return {
       ok: true, patch: change.patch,
       ...(config ? { draft: { repository: config.repository, digest: draftDigest(config, workspace, change) } } : {}),
@@ -611,10 +625,11 @@ export function createPlugin(
   });
 
   server.handle(reviewCreateDraft, async ({ review, digest }): Promise<DraftResult> => {
-    const config = await github.readConfig();
-    if (!config) return { ok: false, code: "unavailable" };
+    if (!(await publishes())) return { ok: false, code: "unavailable" };
     const result = await reviewChange(review);
     if (!result.ok) return { ok: false, code: result.code === "unavailable" ? "unavailable" : "task-changed" };
+    const config = await github.readConfig(result.values);
+    if (!config) return { ok: false, code: "unavailable" };
     if (draftDigest(config, result.workspace, result.change) !== digest) return { ok: false, code: "task-changed" };
     const draft = await github.createDraft(config, review, result.change);
     if (!draft.ok) return draft.code === "pr-closed" ? { ok: false, code: "github-failed" } : draft;
@@ -624,10 +639,10 @@ export function createPlugin(
   });
 
   server.handle(reviewStatus, async ({ task }): Promise<ReviewStatus> => {
-    const config = await github.readConfig();
-    if (!config) return { kind: "none" };
     const initial = await settings.read();
     if (initial.status !== "ready" || initial.values.project !== task.split("/")[0]) return { kind: "none" };
+    const config = await github.readConfig(initial.values);
+    if (!config) return { kind: "none" };
     try {
       const link = await reviewLinks.latest(config, task);
       if (!link) return { kind: "none" };
@@ -657,10 +672,10 @@ export function createPlugin(
   // calls. It never runs the exporter (it reads the cached planning export only), so it cannot overlap one, and it
   // writes nothing. At most PROPOSAL_CHECK_LIMIT entries are returned and checked per call, newest first.
   server.handle(proposalsPending, async (): Promise<ProposalsResult> => {
-    const config = await github.readConfig();
-    if (!config) return { kind: "not-configured" };
     const initial = await settings.read();
     if (closed || initial.status !== "ready" || keyOf(initial.values) === null) return { kind: "unavailable" };
+    const config = await github.readConfig(initial.values);
+    if (!config) return { kind: "not-configured" };
     const values = initial.values as Configured;
     try {
       const snapshot = planning.cachedFor(values);
@@ -731,6 +746,12 @@ export function createPlugin(
     } catch {
       return { kind: "unavailable" };
     }
+  });
+
+  // Why a project does or does not publish, for Settings. It names the project's own repository and never the token.
+  server.handle(publishingStatus, async (): Promise<PublishingStatus> => {
+    const state = await settings.read();
+    return github.readPublishing ? github.readPublishing(state.status === "ready" ? state.values : {}) : { kind: "off" };
   });
 
   server.handle(reviewDetails, async ({ task }): Promise<TaskReviewDetails> => {

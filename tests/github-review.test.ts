@@ -137,13 +137,14 @@ test("GitHub credentials require a daemon-owned private regular file", async (t)
   const directory = await mkdtemp(join(tmpdir(), "etat-major-gh-config-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "github.json");
+  const own = { editorRepository: config.repository, editorWorkspacePath: config.workspacePath };
   await writeFile(path, JSON.stringify(config), { mode: 0o600 });
-  assert.deepEqual(await readGitHubConfig(path), config);
+  assert.deepEqual(await readGitHubConfig(own, path), config);
   const link = join(directory, "alias.json");
   await symlink(path, link);
-  assert.equal(await readGitHubConfig(link), undefined);
+  assert.equal(await readGitHubConfig(own, link), undefined);
   await chmod(path, 0o640);
-  assert.equal(await readGitHubConfig(path), undefined);
+  assert.equal(await readGitHubConfig(own, path), undefined);
 });
 
 test("only an unchanged, explicitly confirmed preview reaches the publisher", async (t) => {

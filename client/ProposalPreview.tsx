@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import type { ProposalDraftResult, ProposalFailureCode } from "../shared/discover-proposal-contract.ts";
 import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { Button } from "./controls.tsx";
+import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
 import type { Styles } from "./styles.ts";
 
 // The shared tail of the review and decision screens: the patch as plain text, a copy button and, only when publishing is
@@ -47,7 +48,7 @@ export function ProposalPreview({ styles, patch, note, repository, busy, canCopy
           <Text style={styles.text.muted}>{`Create draft PR writes a branch and a draft pull request with exactly this patch to ${repository}. It never merges anything.`}</Text>
           <Button styles={styles} label={busy ? "Creating draft PR" : "Create draft PR"} disabled={busy} onPress={onDraft} />
         </>
-      ) : null}
+      ) : <PatchOnlyNote styles={styles} />}
       {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={onCopy} /> : null}
       {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{sanitizeText(notice.text, CAPS.prose)}</Text> : null}
       <Text selectable={shown === patch} style={styles.text.patch}>{shown}</Text>

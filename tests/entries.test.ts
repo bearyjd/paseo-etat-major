@@ -80,6 +80,7 @@ test("server entry default-exports contribute() returning cleanup, registers onl
     "etat-major.planning.refresh",
     "etat-major.projects.list",
     "etat-major.proposals.pending",
+    "etat-major.publishing.status",
     "etat-major.record.create-draft",
     "etat-major.record.prepare-change",
     "etat-major.research-brief.generate",

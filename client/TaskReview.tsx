@@ -5,6 +5,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { REASON_LIMIT, REVIEWER_LIMIT, ReviewInput, reviewCreateDraft, reviewPrepare, reviewPrepareEditor, type EditorResult } from "../shared/review-contract.ts";
 import { Button } from "./controls.tsx";
 import { NextSteps } from "./NextSteps.tsx";
+import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
 import type { Styles } from "./styles.ts";
 
 type Outcome = ReviewInput["outcome"];
@@ -178,6 +179,7 @@ export function TaskReview({ styles, taskId, onPublished }: {
               {target ? <Text style={styles.text.body}>{`GitHub repository: ${target.repository}`}</Text> : null}
               {prepared?.editor ? <Text style={styles.text.body}>{`GitHub editor: ${prepared.editor.repository}`}</Text> : null}
               {!target && !prepared?.editor ? <Text style={styles.text.body}>Apply this patch on a branch and open a pull request for review.</Text> : null}
+              {!target ? <PatchOnlyNote styles={styles} /> : null}
               {patchPreview !== patch ? <Text style={styles.text.muted}>Copy the Git patch to keep the source file’s original characters.</Text> : null}
               {prepared && target && (pull === null ? (
                 <Button styles={styles} disabled={busy || checkingEditor} label={busy ? "Creating draft PR" : "Create draft PR"}

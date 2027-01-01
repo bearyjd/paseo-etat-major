@@ -18,6 +18,7 @@ import { linkCount, proposedFeatures, toggleLink, withResearchLinks, type Links 
 import { clientSettings } from "./settings-def.ts";
 import { walkStyles, type Styles, type WalkStyles } from "./styles.ts";
 import { useExport } from "./use-export.ts";
+import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
 import { buildPlanningVm, errorView } from "./view-model.ts";
 
 // The guided brainstorm: one step per screen, ending in a Git patch. The draft lives in this component only, so closing
@@ -438,7 +439,7 @@ function Walk({ styles, onClose, now, from }: { styles: WalkStyles; onClose: () 
                     <Text style={styles.text.body}>{`Publishing sends ${shown.offer.files} new files to ${shown.offer.repository} as a draft pull request. The diff below is what is sent.`}</Text>
                     <Button styles={styles} label={publishing ? "Publishing draft PR" : "Create draft PR"} disabled={publishing} onPress={() => void publish(shown)} />
                   </>
-                ) : null}
+                ) : shown.research !== undefined ? <PatchOnlyNote styles={styles} /> : null}
                 {canCopy ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(shown.patch, "Git patch copied.")} /> : null}
                 {draftNotice ? <Text accessibilityRole="alert" style={styles.text.warning}>{draftNotice}</Text> : null}
                 {notice && noticeAt === "patch" ? <Text accessibilityLiveRegion="polite" style={styles.text.muted}>{notice}</Text> : null}

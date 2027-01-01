@@ -6,6 +6,7 @@ import { CAPS, sanitizeText } from "../shared/sanitize.ts";
 import { clientSettings } from "./settings-def.ts";
 import { FixTemplate } from "./FixTemplate.tsx";
 import { PERMISSION_FIX_TEMPLATE } from "./view-model.ts";
+import { PublishingNote } from "./PublishingNote.tsx";
 import type { Styles } from "./styles.ts";
 
 type Draft = {
@@ -66,10 +67,11 @@ export function SettingsPage({ styles, onDone }: { styles: Styles; onDone: () =>
           <SettingsInput label="Your name" hint="Optional. Recorded on the decisions you make here. In a public repository, everyone can read it." initialValue={base.decider ?? ""} onChangeText={set("decider")} />
         </SettingsCard>
       </SettingsSection>
-      <SettingsSection title="GitHub editor">
+      <SettingsSection title="GitHub repository of this project">
         <SettingsCard>
-          <SettingsInput label="Public repository" hint="Optional. GitHub owner/repository for browser review." initialValue={base.editorRepository ?? ""} onChangeText={set("editorRepository")} />
+          <SettingsInput label="Repository" hint="Optional. GitHub owner/repository, such as owner/repo. Draft pull requests and browser edits for this project go here. Browser edits need a public repository." initialValue={base.editorRepository ?? ""} onChangeText={set("editorRepository")} />
           <SettingsInput label="Workspace folder" hint="Path inside the GitHub repository. Leave empty for its root." initialValue={base.editorWorkspacePath ?? ""} onChangeText={set("editorWorkspacePath")} />
+          <PublishingNote styles={styles} revision={state.revision ?? null} />
         </SettingsCard>
       </SettingsSection>
       {state.status === "invalid" ? <Text style={styles.text.warning}>Stored settings were not valid. Saving replaces them.</Text> : null}

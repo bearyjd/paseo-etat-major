@@ -31,8 +31,8 @@ From a workspace, open the Command Center and run **État-major for this workspa
 
 - The records of a project's main folder are read, also from one of its worktrees. To read another copy, such as a
   clone kept for this purpose, enter it once in Settings; it then stays in the list.
-- A newly found project starts without recorded pull request, release and Understand files and without GitHub editor
-  fields. Name them in Settings; they are never read from a repository just because they are there.
+- A newly found project starts without recorded pull request, release and Understand files and without a GitHub
+  repository, so its proposals are patches to copy until you name one. Name them in Settings; they are never read from a repository just because they are there.
 - The executable is the same for every project. The selection is shared by every device that uses the host.
 
 ## Planning screen
@@ -256,7 +256,7 @@ also says, before its three buttons, that each choice prepares a Git patch for r
 
 ### Open a pull request in GitHub’s editor
 
-In État-major **Settings → GitHub editor**, set **Public repository** to `owner/repo`. Set **Workspace folder**
+In État-major **Settings → GitHub repository of this project**, set **Repository** to a public `owner/repo`. Set **Workspace folder**
 to the workspace’s path inside that repository, such as `pilot`, or leave it empty for the repository root.
 
 After **Preview Git patch**, select **Prepare GitHub edit**. The daemon checks that the source task matches the
@@ -268,13 +268,21 @@ Follow the resulting PR in GitHub. When the reviewed change reaches the configur
 
 ### Create a GitHub draft PR
 
-The daemon administrator can enable draft publishing for one GitHub repository. Create the private
-file `~/.config/paseo-etat-major/github.json` on the daemon host, owned by the daemon user with mode `0600`:
+Each project publishes to its own repository. Two things must agree: the project's **Repository** and **Workspace
+folder** in État-major **Settings**, and the private file on the daemon host that lists the repositories the plugin may
+publish to. Settings says where drafts for the current project go, or why there are none. Without both, every proposal
+is a patch to copy. The plugin never falls back to another project's repository.
 
-    {"repository":"owner/repo","workspacePath":"pilot","token":"YOUR_FINE_GRAINED_TOKEN"}
+The daemon administrator creates the private file `~/.config/paseo-etat-major/github.json` on the daemon host, owned by the daemon user with mode `0600`:
 
-Use a fine-grained token scoped to that repository with **Contents** and **Pull requests** write access.
-Set `workspacePath` to the workspace location in the repository, or omit it for the repository root.
+    {"repository":"owner/repo","workspacePath":"pilot","repositories":["owner/another"],"token":"YOUR_FINE_GRAINED_TOKEN"}
+
+- `repositories` lists repositories that projects may publish to, in the folder each project names in Settings.
+- `repository` with `workspacePath` allows one repository in that one folder only. Leave both out if you use `repositories`.
+- Use a fine-grained token that covers the listed repositories only, with **Contents** and **Pull requests** write access.
+
+Anyone who can change the plugin's settings on this host can choose any listed repository for a project, so list only
+repositories they may propose changes to. The repository is always shown before you publish.
 The configured checkout and GitHub’s default branch must contain the same source task.
 
 After **Preview Git patch**, check the repository shown in the preview and choose **Create draft PR**.
@@ -452,14 +460,14 @@ Run the installation and settings steps by hand.
 
 ## Settings and RPCs
 Host-scoped settings, id `etat-major`, schema version 1 (`server/settings.ts`), all optional until set:
-- `remembered` (optional): up to 32 project selections switched away from, each with its own workspace, project, recorded files and GitHub editor fields.
+- `remembered` (optional): up to 32 project selections switched away from, each with its own workspace, project, recorded files and GitHub repository.
 - `executable`: clean absolute path to the pinned `etat-major` executable.
 - `workspace`: clean absolute path to the workspace directory.
 - `project`: project id (`^[a-z0-9][a-z0-9-]{0,63}$`).
 - `prs`, `releases` (optional): clean absolute paths to recorded JSON files; empty means the flag is not passed.
 - `repository` (optional): clean absolute path to a local clone of the project's repository; empty means `--repo` is not passed.
 - `understand` (optional): clean absolute path to a regular Understand JSON file, up to 4 MiB. Leave it empty to show declarations from Planning alone.
-- `editorRepository`, `editorWorkspacePath` (optional): a public GitHub repository and its repository-relative workspace folder.
+- `editorRepository`, `editorWorkspacePath` (optional): the project's GitHub repository and its repository-relative workspace folder, for draft pull requests and for browser edits. Browser edits need a public repository.
 Settings reject relative filesystem paths, parent directory segments and invalid IDs. Rejection messages omit the supplied value.
 Missing or invalid settings give `NOT_CONFIGURED` and nothing is spawned.
 
@@ -489,7 +497,8 @@ RPCs (wired in `server/plugin.ts`):
 - `etat-major.review.prepare`: reads the matching task source and returns a bounded Git patch for a review proposal.
 - `etat-major.milestone.prepare-editor`: verifies a milestone move preview against the public GitHub base and returns the editor URL and proposed file.
 - `etat-major.review.prepare-editor`: verifies the preview against the public GitHub base and returns the editor URL and proposed file.
-- `etat-major.review.create-draft`: publishes the confirmed proposal to the daemon's configured GitHub repository.
+- `etat-major.review.create-draft`: publishes the confirmed proposal to the project's GitHub repository, when the private file allows it.
+- `etat-major.publishing.status`: says where the current project publishes, or why it does not (`off`, `no-repository` or `not-listed`). It never returns the token.
 - `etat-major.review.status`: reads the latest saved review link and its GitHub status for a task, and for a merged one whether the workspace has the change (`in`, `behind` or `unknown`).
 - `etat-major.proposals.pending`: read-only. Lists the proposal PRs this plugin saved links for (task review, milestone, decision, source review, Brainstorm, and task or feature edits) that are still draft, open or unavailable, or merged but not known to be in the workspace, as `{kind, subject, number, state}` only (plus `workspace: "behind"` or `"unknown"` on a merged one, which lists a task or feature edit changes, and one `repository` name when a row opens its pull request), at most 10 per call and newest first. It reads the saved links and the cached Planning export (it never runs an exporter) and checks each PR through the same verified read-only request as the two status calls above. States are cached in memory for 5 minutes (an unavailable one for 30 seconds) and cleared when a new proposal PR is made; a merge is remembered until the plugin stops, and a merged one is compared with the workspace on each call until its change has arrived. That comparison adds read-only GitHub requests and reads only the record's own files; one that fails reads `unknown`. Answers `{kind:"not-configured"}` without any request when GitHub is not set up and `{kind:"unavailable"}` when it cannot tell. A PR seen closed is left out, and is checked again after five minutes only when fewer than ten others need a check, so one reopened on GitHub comes back.
 - `etat-major.review.details`: reads the authored criteria for the matched task and shows the reviewer and date when Planning confirms acceptance.
