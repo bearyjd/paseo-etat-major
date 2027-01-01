@@ -15,6 +15,7 @@ import { createRunner, type Runner } from "../server/runner.ts";
 import { Advice, AdviceDecision, AdviceFinding, adviceCreateDraft, advicePrepare, advicePrompt } from "../shared/advice-contract.ts";
 import { DiscoverPayload } from "../shared/discover-schema.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 import { SETTINGS, WS, harness } from "./runner-harness.ts";
 
 const fixture = (name: string) => readFileSync(new URL(`../fixtures/exports/${name}`, import.meta.url), "utf8");
@@ -136,7 +137,7 @@ async function server(options: { config?: boolean; patch?: string } = {}) {
     advicePrompt: async () => ({ ok: true, value }),
     adviceDecide: async () => ({ ok: true, patch: options.patch ?? PATCH }),
   } as unknown as Runner, Date.now, {
-    readConfig: async () => (options.config === false ? undefined : config),
+    readConfig: configFor(host, () => options.config === false ? undefined : config),
     createDraft: async () => ({ ok: false, code: "github-failed" }),
     proposalLinks: createProposalLinkStore(join(root, "links")),
     createAdviceDraft: async (...args: unknown[]) => (published.push(args), { ok: true, number: 41, head: "a".repeat(40) }),

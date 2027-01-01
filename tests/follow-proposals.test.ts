@@ -14,6 +14,7 @@ import { PROPOSAL_CHECK_LIMIT, ProposalsResult } from "../shared/contracts.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import type { FollowedProposal } from "../shared/proposal-follow.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 // GitHub is always a stub here: no test opens a connection, and links are saved in a temporary directory.
 const config = { repository: "example/project", token: "github_pat_secret_value", workspacePath: "pilot" };
@@ -105,7 +106,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, name
     proposeRecord: prepared, proposeDecision: prepared, advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: prepared,
     previewRoadmapWithImport: async () => ({ ok: true, patch: state.patch, importPatch: IMPORT_PATCH }),
   } as never, () => state.clock, {
-    readConfig: async () => (state.configured ? config : undefined),
+    readConfig: configFor(host, () => state.configured ? config : undefined),
     createDraft: publish, createResearchDraft: publish, createResearchReviewDraft: publish, createDecisionDraft: publish, createRecordDraft: publish,
     getProposalStatus: async (_c: unknown, number: number, proposal: FollowedProposal, linked: string) => {
       state.asked.push([number, proposal, linked]);

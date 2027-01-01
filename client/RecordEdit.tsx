@@ -5,6 +5,7 @@ import { Text, TextInput, View } from "react-native";
 import { recordCreateDraft, recordPrepareChange, type RecordChangeInput, type RecordChangeResult, type RecordDraftResult } from "../shared/record-contract.ts";
 import { Button } from "./controls.tsx";
 import { FollowNote, NextSteps } from "./NextSteps.tsx";
+import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
 import type { Styles } from "./styles.ts";
 
 const errors = {
@@ -188,7 +189,7 @@ export function RecordEdit({ styles, data }: { styles: Styles; data: RecordEditD
                   <Text style={styles.text.body}>{`Publishing sends this ${noun} file, with exactly the change shown below, to ${patch.draft.repository} as a draft pull request. It never merges.`}</Text>
                   <Button styles={styles} label={busy ? "Publishing draft PR" : "Create draft PR"} disabled={busy} onPress={() => void publish(patch)} />
                 </>
-              ) : null}
+              ) : <PatchOnlyNote styles={styles} />}
               {typeof copyText === "function" ? <Button styles={styles} label="Copy Git patch" onPress={() => void copy(patch.text)} /> : null}
               {notice ? <Text accessibilityRole="alert" style={notice.error ? styles.text.warning : styles.text.success}>{notice.text}</Text> : null}
               {copied && !pull ? <NextSteps styles={styles} kind="copy" /> : null}

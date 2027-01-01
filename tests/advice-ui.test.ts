@@ -131,7 +131,7 @@ test("Agree asks for a name once, says where it goes, and opens one draft pull r
   const s = mount({ repository: "example/project" });
   let tree = await s.toPage();
   assert.ok(has(tree, /draft pull request in example\/project/));
-  assert.ok(has(tree, /right place for netlens/), "one host publishes every project to one repository");
+  assert.ok(has(tree, /Settings names that repository for netlens/), "the destination belongs to the project");
   assert.equal(disabled(tree, "Agree"), true, "no name yet");
   tree = await s.type("Your name", "Ada");
   assert.equal(disabled(tree, "Agree"), false);

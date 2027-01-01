@@ -13,6 +13,7 @@ import { milestoneStatus } from "../shared/milestone-contract.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { reviewStatus } from "../shared/review-contract.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 // A small GitHub made of commits, each a whole set of files, and a real workspace folder. No test opens a connection.
 const config = { repository: "example/project", token: "github_pat_secret_value", workspacePath: "pilot" };
@@ -93,7 +94,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, name
   const stop = createPlugin(host.ctx as never, {
     exportPlanning: async () => ({ ok: true, data: exported, exportedAt: "2026-12-06T12:00:00Z", version: "0.8.0" }),
   } as never, () => Date.UTC(2026, 11, 6, 12), {
-    readConfig: async () => config, createDraft: async () => { throw new Error("nothing is published here"); },
+    readConfig: configFor(host, () => config), createDraft: async () => { throw new Error("nothing is published here"); },
     getStatus: (a, b, d, e) => getGitHubReviewStatus(a, b, d, e, send),
     getMilestoneStatus: (a, b, d, e) => getGitHubMilestoneStatus(a, b, d, e, send),
     getProposalStatus: (a, b, d, e) => getGitHubProposalStatus(a, b, d, e, send),

@@ -6,6 +6,7 @@ import { milestoneCreateDraft, milestonePrepareEditor, milestonePrepareMove, typ
 import { HORIZONS, PROOFS } from "../shared/roadmap-schema.ts";
 import { Button } from "./controls.tsx";
 import { NextSteps } from "./NextSteps.tsx";
+import { PatchOnlyNote } from "./PatchOnlyNote.tsx";
 import type { Styles } from "./styles.ts";
 
 const LABELS = { now: "Now", next: "Next", later: "Later" } as const;
@@ -233,7 +234,7 @@ export function MilestoneMove({ styles, milestone, horizon, checkpoints = [], ca
               <Text style={styles.text.body}>{`Publishing sends this milestone file to ${patch.draft.repository} as a draft pull request.`}</Text>
               <Button styles={styles} label={busy ? "Publishing draft PR" : "Create draft PR"} disabled={busy} onPress={() => void publish(patch)} />
             </>
-          ) : null}
+          ) : <PatchOnlyNote styles={styles} />}
           {patch.editor && typeof copyText === "function" ? (editor ? (
             <View style={styles.stack}>
               <Text style={styles.text.body}>Copy the proposed file, replace the editor contents, and compare the diff. Choose a new branch to open a pull request.</Text>

@@ -31,6 +31,9 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
     "react-native": { Text: "Text", View: "View", Pressable: "Pressable" },
     "./merged-note.ts": mergedNote,
+    // The real sentence on patches without a draft offer. Where drafts go is asked of the host, so a test loads that itself.
+    ...(!["PatchOnlyNote.tsx", "FixTemplate.tsx", "controls.tsx"].includes(file) ? { "./PatchOnlyNote.tsx": load("PatchOnlyNote.tsx") } : {}),
+    ...(file === "SettingsPage.tsx" ? { "./PublishingNote.tsx": { PublishingNote: () => null } } : {}),
     "../shared/unseen.ts": unseen,
     "./finding-draft.ts": findingDraft,
     // The Planning screen's queue card and module, for tests that predate them and stub only the rest.
@@ -43,7 +46,7 @@ export function load(file: string, modules: Record<string, unknown> = {}, global
       "./NeedsYouCard.tsx": load("NeedsYouCard.tsx", { react: modules.react, "../shared/sanitize.ts": sanitizeModule, "./controls.tsx": modules["./controls.tsx"] ?? load("controls.tsx") }),
     } : {}),
     // The real command-hint block, unless a test stubs it. Without hooks (a screen called as a plain function) it has no state.
-    ...(file !== "FixTemplate.tsx" && file !== "controls.tsx" && !("./FixTemplate.tsx" in modules) ? {
+    ...(file !== "FixTemplate.tsx" && file !== "controls.tsx" && file !== "PatchOnlyNote.tsx" && !("./FixTemplate.tsx" in modules) ? {
       "./FixTemplate.tsx": load("FixTemplate.tsx", {
         react: modules.react ?? { useState: (init: unknown) => [init, () => {}] },
         "@getpaseo/plugin/client/ui": { copyText: async (text: string) => void fixCopies.push(text) },

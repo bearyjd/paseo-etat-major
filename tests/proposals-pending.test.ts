@@ -8,6 +8,7 @@ import { createMilestoneLinkStore, createReviewLinkStore } from "../server/revie
 import { PROPOSAL_CHECK_LIMIT, ProposalsResult } from "../shared/contracts.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 const NAME = "etat-major.proposals.pending";
 const config = { repository: "example/project", token: "github_pat_secret_value", workspacePath: "pilot" };
@@ -38,7 +39,7 @@ async function setup(t: { after: (callback: () => Promise<void>) => void }, extr
     proposeMilestone: async () => ({ ok: false, code: "failed" }),
     previewRoadmap: async () => ({ ok: false, code: "unavailable" }), previewImport: async () => ({ ok: false, code: "unavailable" }), advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: async () => ({ ok: false, code: "unavailable" }), proposeDecision: async () => ({ ok: false, code: "unavailable" }), previewRoadmapWithImport: async () => ({ ok: false, code: "unavailable" }), proposeRecord: async () => ({ ok: false, code: "failed" }),
   }, () => state.clock, {
-    readConfig: async () => (state.configured ? config : undefined),
+    readConfig: configFor(host, () => state.configured ? config : undefined),
     createDraft: async () => ({ ok: true, number: 99, head }),
     createMilestoneDraft: async () => ({ ok: true, number: 21, head }),
     getStatus: async (_c: unknown, number: number, id: string) => {

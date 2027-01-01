@@ -83,6 +83,8 @@ export type PendingProposal = z.infer<typeof PendingProposal>;
 export const ProposalsResult = z.discriminatedUnion("kind", [
   // GitHub is not set up on this host: nothing was read and nothing was asked of GitHub.
   z.object({ kind: z.literal("not-configured") }).strict(),
+  // The host can publish, but not for this project, so links it saved before cannot be checked.
+  z.object({ kind: z.literal("no-destination") }).strict(),
   // The links or the planning export could not be read.
   z.object({ kind: z.literal("unavailable") }).strict(),
   // Draft, open or unavailable proposals, and merged ones the workspace is not known to have, newest first. complete is false when more links were left unchecked.

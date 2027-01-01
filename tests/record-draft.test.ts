@@ -11,6 +11,7 @@ import { createProposalLinkStore } from "../server/review-links.ts";
 import { prepareRecordDraftChange } from "../server/record-change.ts";
 import { PlanningPayload } from "../shared/planning-schema.ts";
 import { fakeServer } from "./fake-server.ts";
+import { configFor } from "./project-config.ts";
 
 // GitHub is always the mock below: no test here opens a connection.
 const config = { repository: "example/project", token: "github_pat_test", workspacePath: "pilot" };
@@ -99,7 +100,7 @@ function plugin(t: { after: (callback: () => void) => void }, root: string, gh: 
     proposeMilestone: async () => ({ ok: false, code: "failed" }), previewRoadmap: no, previewImport: no, advicePrompt: async () => ({ ok: false, code: "unavailable" }), adviceCheck: async () => ({ ok: false, code: "unavailable" }), adviceDecide: async () => ({ ok: false, code: "unavailable" }), proposeResearchReview: no, proposeDecision: no, previewRoadmapWithImport: no,
     proposeRecord: async () => state.reply,
   }, () => Date.UTC(2026, 11, 6, 12), {
-    readConfig: async () => state.configured ? config : undefined,
+    readConfig: configFor(host, () => state.configured ? config : undefined),
     createDraft: async () => { throw new Error("The task review publisher must not run."); },
     proposalLinks: createProposalLinkStore(join(root, "proposal-links")),
     createRecordDraft: (c, subject, change) => (state.published++, createGitHubRecordDraft(c, subject, change, gh.send)),

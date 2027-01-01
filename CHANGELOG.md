@@ -4,6 +4,11 @@ The entries below describe the changes shipped in each public plugin tag. [GitHu
 
 ## Unreleased
 
+- **Each project publishes to its own GitHub repository.** Before, one host sent the draft pull requests of every project to one repository. Now a project's drafts go to the **Repository** and **Workspace folder** it names in Settings, and only when the private GitHub file on the host allows that repository. Otherwise you get a patch to copy. Nothing falls back to another project's repository.
+- **Check your setup after updating.** A project without a repository in Settings no longer opens draft pull requests, even if it did before. Name its repository and folder there, exactly as in the private file. To allow more repositories, add `"repositories": ["owner/repo"]` to that file. A file from an earlier version still works. Until then, **Needs you** and the task and milestone screens do not follow pull requests the project opened before, and **Needs you** says so. Pull requests opened before you change a project's repository or folder are not followed either, and **Needs you** does not mention those.
+- Typing another project or workspace in Settings clears the repository and folder on the screen, so you can name the right ones before you save.
+- Settings shows where the current project's drafts go, or why there are none. Screens that offer only a patch say where to turn drafts on.
+
 ## 0.14.0 (2026-12-27)
 
 - **Install this version before État-major 0.10.0.** The plugin now accepts exporters `>=0.1.0 <0.11.0`, and the project research brief `>=0.5.1 <0.11.0`. Versions 0.12.0 and 0.13.0 refuse État-major 0.10.0.
